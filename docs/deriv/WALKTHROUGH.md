@@ -7,19 +7,22 @@ Status: describes `deriv.hpp` as of 5f84e14 and `math.hpp` as of cdf3214 (refres
 
 This document explains the header from the top down, in three parts.
 
-- **Part I, the shape.** What the header offers, the two ideas behind its six methods, its layers, and how a call
-  travels through them. Almost no code.
-- **Part II, the parts and their contracts.** Each component in the order a call meets it: its purpose, what it
-  needs, what it gives, how it fails, what calls it. Signatures, no bodies. The four rules that shape almost every
-  line are stated here once.
-- **Part III, how the parts work.** The code of every function, explained line by line. Part III still has its
-  earlier order (sections A, B and 0 to 14); it is to be reordered to follow the call path.
+- **Part I, the shape.** It describes what the header offers, the two ideas behind its six methods, the layers of
+  the code, and how a call travels through them. It shows almost no code.
+- **Part II, the parts and their contracts.** It takes each component in the order in which a call meets it, and
+  says what the component is for, what it needs, what it gives, how it fails and what calls it. It shows the
+  signatures but not the bodies, and it states, once, the four rules that shape almost every line of the header.
+- **Part III, how the parts work.** It shows the code of every function and explains it line by line. Part III
+  still has its earlier order (sections A, B and 0 to 14), and it is to be reordered so that it follows the call
+  path as well.
 
-Parts I and II each end with questions and, after them, the answers. Read the part, answer the questions without
-looking back, then check. An answer you could not give points to the section to reread.
+Parts I and II each end with questions, and the answers follow the questions. Read the part, answer the questions
+without looking back, and then check your answers: a question you could not answer tells you which section to read
+again.
 
-The mathematics (Taylor series, truncation against rounding, the choice of step, Richardson extrapolation) is in the
-book; Part I gives only what the code needs. Line numbers are those of `deriv.hpp` unless `math.hpp` is named.
+The mathematics behind the methods, that is Taylor series, truncation against rounding, the choice of step and
+Richardson extrapolation, is in the book, and Part I gives only as much of it as you need to follow the code. Line
+numbers refer to `deriv.hpp`, unless `math.hpp` is named.
 
 ---
 
@@ -27,7 +30,7 @@ book; Part I gives only what the code needs. Line numbers are those of `deriv.hp
 
 ## I.1 What the header offers
 
-Three functions, and the vocabulary they use:
+The header offers three functions, which use a small vocabulary of types:
 
 ```cpp
 namespace dv = nxx::deriv;
@@ -38,35 +41,40 @@ double const h0 = dv::default_step<dv::Ridders>(x);            // the step deriv
 auto const d = dv::derivative_of<dv::Ridders>(fn);             // d(x) is derivative<Ridders>(fn, x)
 ```
 
-- **`derivative<M, N>(fn, x [, h])`** estimates the N-th derivative (N = 1 to 4) of `fn` at `x` by the method `M`.
-  It returns `std::expected<Estimate<T>, error>`: either an `Estimate` (the value, and for the Ridders methods an
-  estimate of its error) or an `error`.
-- **`default_step<M, N>(x)`** is the step `derivative` uses when none is passed.
-- **`derivative_of<M, N>(fn)`** packages the same derivative as a callable, for algorithms that take a derivative as
-  a function, such as Newton's method in `nxx::roots`.
+- **`derivative<M, N>(fn, x [, h])`** estimates the N-th derivative of `fn` at `x` by the method `M`, for N from 1
+  to 4. It returns a `std::expected<Estimate<T>, error>`, which holds either an `Estimate` or an `error`. The
+  `Estimate` holds the value, and for the three Ridders methods also an estimate of its error.
+- **`default_step<M, N>(x)`** returns the step that `derivative` uses when you pass none.
+- **`derivative_of<M, N>(fn)`** packages the same derivative as a callable, for an algorithm that takes the
+  derivative as a function, such as Newton's method in `nxx::roots`.
 
-The vocabulary: `error` (a single value, `non_finite`), `Estimate<T>`, `order` (`first` to `fourth`), and six method
-tags. A method is a *type*, chosen at compile time: there is no run-time switch on the method, and every combination of
-method, order and real type is a separate function.
+The vocabulary consists of `error`, which has a single value, `non_finite`; `Estimate<T>`; `order`, whose values
+`first` to `fourth` name the orders 1 to 4; and six method tags. A method is a *type*, and it is chosen at compile
+time. There is therefore no run-time switch on the method, and every combination of method, order and real type
+compiles to a separate function.
 
 ## I.2 The two ideas behind the six methods
 
-**A stencil** estimates f^(N)(x) from `fn` at a few points x + k h, where the *nodes* k are small integers:
+**A stencil** estimates f^(N)(x) from the values of `fn` at a few points x + k h, where the *nodes* k are small
+integers:
 
     f^(N)(x) ~= sum_k c_k fn(x + k h) / (D h^N)
 
-with integer numerators c_k and one integer denominator D. `Central<2>` for f' has the nodes -1 and 1, the numerators
--1 and 1, and D = 2: (fn(x + h) - fn(x - h)) / 2h. The nodes fix the weights; the header computes them at compile
-time from the nodes and keeps them in a `Table`. The error has two parts: truncation, about h^P for a rule of
-accuracy order P, which shrinks with h; and rounding, about eps |f| / h^N, which grows as h shrinks. The default step
-balances the two. A stencil is one pass over P + N - 1 points (central) or P + N points (one-sided), and gives no
-error estimate: it computes one number, with nothing to compare it to. Its families are `Central<P>` (points on both
-sides), `Forward<P>` (x and above) and `Backward<P>` (x and below).
+The numerators c_k and the denominator D are integers. For f', `Central<2>` has the nodes -1 and 1, the numerators
+-1 and 1 and the denominator 2, which gives (fn(x + h) - fn(x - h)) / 2h. The nodes fix the weights, so the header
+computes the weights at compile time from the nodes and keeps them in a `Table`. The error of a stencil has two
+parts. The truncation error, about h^P for a rule of accuracy order P, shrinks as h shrinks, while the rounding
+error, about eps |f| / h^N, grows as h shrinks, and the default step is chosen to balance the two. A stencil makes
+one pass over its points, P + N - 1 of them for a central rule and P + N for a one-sided rule. It gives no error
+estimate, because it computes a single number and has nothing to compare it with. There are three families of
+stencils: `Central<P>` samples both sides of x, `Forward<P>` samples x and the points above it, and `Backward<P>`
+samples x and the points below it.
 
-**Ridders' method** evaluates one simple stencil, its *base*, at the steps h, h/2, h/4, ... and combines the results
-in Richardson's tableau. The base's error is a series in h with known powers (even powers for `Central<2>`, all powers
-for `Forward<1>`), so two neighbouring levels can be combined to remove the leading term, and each column of the
-tableau removes one more:
+**Ridders' method** evaluates one simple stencil, which is called its *base*, at the steps h, h/2, h/4, and so on,
+and it combines the results in Richardson's tableau. The error of the base is a series in h whose powers are known:
+`Central<2>` has only the even powers, and `Forward<1>` has every power. Because the powers are known, two
+neighbouring levels can be combined so that the leading term of the error cancels, and each further column of the
+tableau removes one more term:
 
 ```
 step       level   column 1   column 2
@@ -77,16 +85,17 @@ h/8        D_3     A[3][1]    A[3][2]   ...
            A[i][j] = A[i][j-1] + (A[i][j-1] - A[i-1][j-1]) / (r - 1),   r = 4^j (central) or 2^j (one-sided)
 ```
 
-The tableau holds many estimates of the same derivative, and the change of an entry from its parent estimates its
-error. The method keeps the entry with the smallest estimate. It stops when an entry equals its parent, when two
-levels in a row improve nothing (rounding has taken over), or when h reaches the resolution of x. It starts a new
-tableau at smaller steps when `fn` is not finite at a point it sampled, or when the result looks untrusted (a pole
-close to x). `Ridders` uses the base `Central<2>`, `ForwardRidders` uses `Forward<1>`, and `BackwardRidders` is
-`ForwardRidders` applied to fn(-t) at -x.
+The tableau holds many estimates of the same derivative, so the change of an entry from its parent can serve as an
+estimate of the entry's error, and the method keeps the entry whose estimate is smallest. It stops when an entry
+equals its parent, when h reaches the resolution of x, or when two levels in a row improve nothing, which means that
+rounding has taken over. It starts a new tableau at smaller steps when `fn` is not finite at one of the points it
+sampled, and also when the result looks untrusted, as it does when a pole lies close to x. `Ridders` uses the base
+`Central<2>` and `ForwardRidders` the base `Forward<1>`, while `BackwardRidders` applies `ForwardRidders` to the
+function fn(-t) at the point -x.
 
 ## I.3 The layers
 
-A call passes through three layers, with two more underneath that every layer uses:
+A call passes through three layers, and two more layers underneath serve all of them:
 
 ```
 PUBLIC         derivative<M,N>(fn, x)    derivative<M,N>(fn, x, h)    derivative_of<M,N>(fn)    default_step<M,N>(x)
@@ -109,16 +118,18 @@ UNDERNEATH     weight tables (make_table, built at compile time)    steps (scale
                overflow-safe arithmetic (fits, sum_fits, saturating_*)    math.hpp (real, callable, abs, isfinite)
 ```
 
-- **The public layer** decides at compile time whether a call is allowed (a valid method and order, a suitable `fn`,
-  weights that `T` holds exactly), and whether it warns (a derivative above the first in `float`). Its bodies are one
-  line each.
-- **The dispatch layer** validates the run-time inputs `x` and `h` once, supplies the default step, and chooses the
-  engine with `if constexpr`.
-- **The engines** compute: `stencil_derivative` in one pass; `ridders` in an adaptive loop, which asks
-  `ridders_level` for the base rule's value at each step.
-- **The building blocks** are where `fn` is called. Each checks every value before using it, and returns, beside the
-  result, the values and spacings that the rounding estimate needs.
-- **Underneath**: the weight tables, the default steps, and arithmetic that never overflows silently.
+- **The public layer** decides at compile time whether a call is allowed, that is whether the method and the order
+  are valid, whether `fn` is suitable, and whether `T` holds the method's weights exactly. It also decides whether
+  the call warns, as it does for a derivative above the first in `float`. Each of its function bodies is a single
+  line.
+- **The dispatch layer** validates the run-time inputs `x` and `h` once, supplies the default step when you pass
+  none, and chooses the engine with `if constexpr`.
+- **The engines** compute the derivative. `stencil_derivative` does so in one pass, while `ridders` runs an adaptive
+  loop that calls `ridders_level` for the value of the base rule at each step.
+- **The building blocks** are the functions that call `fn`. Each of them checks every value before it uses it, and
+  returns, beside its result, the values and spacings from which the rounding estimate is computed.
+- **Underneath** lie the weight tables, the default steps, and arithmetic that never lets an overflow pass
+  unnoticed.
 
 ## I.4 What is decided when
 
@@ -130,115 +141,130 @@ UNDERNEATH     weight tables (make_table, built at compile time)    steps (scale
 | whether the call warns (order > 1, coarse T)       | the step, when none is passed                   |
 | which engine runs; which base rule a level uses    | Ridders' levels, its stopping and its restarts  |
 
-Every function is `constexpr` (the table builders `consteval`), so the right-hand column can also run at compile
-time: a `static_assert` can compute a derivative.
+Every function is `constexpr`, and the functions that build the tables are `consteval`. The work in the right-hand
+column can therefore also run at compile time, so that a `static_assert` can compute a derivative.
 
 ## I.5 How failures travel
 
-There is one error, `error::non_finite`, for every failure: a non-finite `x`, a step that is not positive and finite,
-`fn` returning infinity or NaN, a point, sum or quotient that would overflow, or a step below the resolution of `x`.
-Each is detected *before* the arithmetic that would produce it, and returned as `std::unexpected(error::non_finite)`
-up through the layers unchanged. Nothing in the header throws; an exception thrown by `fn` or by `T` passes through.
+Every failure is reported as the same error, `error::non_finite`. It covers a non-finite `x`; a step that is not
+positive and finite; `fn` returning infinity or NaN; a point, sum or quotient that would overflow; and a step below
+the resolution of `x`. Each of these is detected *before* the arithmetic that would produce it, and the error is
+returned as `std::unexpected(error::non_finite)`, unchanged, up through the layers. Nothing in the header throws,
+but an exception that `fn` or `T` throws passes through to you.
 
-A stencil's `Estimate` has no `abs_error`. Ridders' has one: an estimate of the error, not a bound. Ridders does not
-fail when a tableau goes wrong: it restarts, and fails only when fn(x) is needed and not finite, or no tableau reaches
-two finite levels.
+The `Estimate` of a stencil has no `abs_error`. The `Estimate` of Ridders' method has one, which is an estimate of
+the error and not a bound on it. Ridders' method does not fail when a tableau goes wrong, because it restarts
+instead: it fails only when fn(x) is needed and is not finite, or when no tableau reaches two finite levels.
 
 ## I.6 Four rules behind almost every line
 
-Part II.9 states them in full; Part III shows them in the code.
+Part II.9 states these rules in full, and Part III shows them at work in the code.
 
-1. **Everything can run at compile time.** A constant evaluation rejects arithmetic that overflows or produces a NaN,
-   as a compile error. So the code checks before it computes, and failures become error values in a `static_assert`
-   too.
-2. **T is any real type**, including Boost.Multiprecision with expression templates: constants are written `T(2)`,
-   never `2.0`; intermediate values are `T const`, never `auto`; calls into the library are qualified.
-3. **No overflow is formed.** Where an overflow means failure, a predicate (`fits`, `sum_fits`) checks before the
-   operation. Where it only means "very large", as in an error estimate, the operation saturates at the largest value.
-4. **Rounding is accounted for** in Ridders' method: each level carries a *floor*, the rounding error of its value,
-   and no error estimate is allowed to fall below it.
+1. **Everything can run at compile time.** A constant evaluation turns arithmetic that overflows or produces a NaN
+   into a compile error. The code therefore checks before it computes, and a failure becomes an error value even
+   inside a `static_assert`.
+2. **T is any real type**, including a Boost.Multiprecision type with expression templates. Constants are therefore
+   written `T(2)`, never `2.0`; intermediate values are declared `T const`, never `auto`; and calls into the
+   library are qualified with their namespace.
+3. **No overflow is ever formed.** Where an overflow would mean failure, a predicate such as `fits` or `sum_fits`
+   checks the operation before it is carried out. Where an overflow would only mean "very large", as in an error
+   estimate, the operation saturates at the largest value of the type.
+4. **Rounding is accounted for** in Ridders' method. Each level carries a *floor*, which is the rounding error of
+   its value, and no error estimate is allowed to fall below the floor.
 
 ## I.7 Check yourself
 
-1. List the functions a call `derivative<Central<4>>(fn, x)` passes through, in order, and say what each checks.
+1. List the functions that a call `derivative<Central<4>>(fn, x)` passes through, in order, and say what each of
+   them checks.
 2. Which engine and which base rule does `derivative<BackwardRidders, 3>(fn, x)` reach? At which points does `fn`
    receive its arguments, and what happens to the sign of the result?
-3. For `derivative<Ridders, 2>(fn, 1.0f)`, name four things decided at compile time.
+3. For `derivative<Ridders, 2>(fn, 1.0f)`, name four things that are decided at compile time.
 4. Why does a stencil return no error estimate, while Ridders' method does?
-5. Name three different causes of `error::non_finite`. Why is each detected before the arithmetic it guards?
-6. Ridders' method meets a NaN from `fn` at its first step. Does the call fail? What does it do?
+5. Name three different causes of `error::non_finite`. Why is each of them detected before the arithmetic it
+   guards?
+6. Ridders' method receives a NaN from `fn` at its first step. Does the call fail, and if not, what does the method
+   do?
 
 ### Answers
 
-1. `derivative` (compile-time constraints only) -> `derivative_default` (checks that x is finite, computes
-   `default_step<Central<4>, 1>(x)`) -> `derivative_with_step` (checks h, and x again, chooses the stencil engine) ->
-   `stencil_derivative<Central<4>, 1>` (checks that the points and the divisor fit, that the points differ, and every
-   value and sum through `weighted_sum`).
-2. `ridders<Forward<1>, 3>` on `Mirrored`, the function t -> fn(-t), at -x. `fn` receives x and the points
-   x - h_i, x - 2 h_i, x - 3 h_i, so never a point above x. The derivative of fn(-t) of odd order has the opposite
-   sign, so the value is negated.
-3. That `Ridders` is a method and 2 a valid order; that `fn` is callable with a `float` and returns one; the weight
-   table of the base `Central<2>` for f'' and that `float` holds it exactly; that the order is above 1 in a coarse type,
-   which selects the deprecated twin and its warning; that the engine is `ridders<Central<2>, 2>` and the level the
-   second-difference branch.
-4. A stencil computes one number at one step: there is nothing to compare it to. Ridders' tableau holds many
-   estimates of the same derivative, and their differences measure the error.
-5. For example a NaN `x`, `h = 0`, `fn` returning infinity, a sum of terms beyond the largest value, `x + h == x`.
-   Because a constant evaluation turns NaN-producing or overflowing arithmetic into a compile error (rule 1), and
-   because a value formed from them would be silently wrong.
-6. No. The level fails, the whole tableau is discarded (every earlier level's interval contained the bad point), and a
-   new tableau starts at half the failing step. The call fails only if no tableau reaches two finite levels.
+1. The call passes through four functions. `derivative` checks only its compile-time constraints.
+   `derivative_default` checks that x is finite and computes `default_step<Central<4>, 1>(x)`.
+   `derivative_with_step` checks h, checks x again, and chooses the stencil engine. `stencil_derivative<Central<4>,
+   1>` checks that the points and the divisor fit, that the points differ from each other, and, through
+   `weighted_sum`, every value and every sum.
+2. It reaches `ridders<Forward<1>, 3>`, which runs on `Mirrored`, the function t -> fn(-t), at the point -x. `fn`
+   therefore receives x and the points x - h_i, x - 2 h_i and x - 3 h_i, and never a point above x. A derivative of
+   odd order of fn(-t) has the opposite sign to that of fn, so the value is negated.
+3. It is decided at compile time that `Ridders` is a method and 2 a valid order; that `fn` can be called with a
+   `float` and returns one; what the weight table of the base `Central<2>` for f'' is, and that `float` holds it
+   exactly; that the order is above 1 in a coarse type, which selects the deprecated twin and its warning; and that
+   the engine is `ridders<Central<2>, 2>`, whose levels take the branch of the second difference.
+4. A stencil computes one number at one step, so it has nothing to compare that number with. Ridders' tableau holds
+   many estimates of the same derivative, and the differences between them measure the error.
+5. A NaN `x`, a step `h = 0`, `fn` returning infinity, a sum of terms beyond the largest value, and `x + h == x` are
+   all examples. Each is detected first because a constant evaluation turns arithmetic that produces a NaN or
+   overflows into a compile error (rule 1), and because a value formed from such arithmetic would be wrong without
+   any sign of it.
+6. The call does not fail. The level fails, and the whole tableau is discarded, because the interval of every earlier
+   level contained the bad point as well. A new tableau then starts at half the failing step, and the call fails
+   only if no tableau reaches two finite levels.
 
 ---
 
 # Part II. The parts and their contracts
 
-The components in the order a call meets them. For each: its purpose, what it needs, what it gives, how it fails,
-and what uses it. Everything below the public layer is in `namespace nxx::deriv::detail`.
+This part describes the components in the order in which a call meets them. For each component it says what the
+component is for, what it needs, what it gives, how it fails and what uses it. Everything below the public layer
+lives in `namespace nxx::deriv::detail`.
 
 ## II.1 The public types
 
-**`error`** (50). An enumeration with one value, `non_finite`, for every failure (Part I.5). More may be added, so a
-`switch` on it should have a `default`. `std::format("{}", e)` writes its name, through the `std::formatter`
-specialisation at the end of the header (1932).
+**`error`** (50) is an enumeration with a single value, `non_finite`, which stands for every failure (Part I.5).
+More values may be added later, so a `switch` on it should have a `default`. `std::format("{}", e)` writes the name
+of the value, through the specialisation of `std::formatter` at the end of the header (1932).
 
-**`Estimate<T>`** (78). The result: `value`, and `abs_error`, a `std::optional<T>` that is empty for the stencils and
-holds Ridders' error estimate. It converts implicitly to `T`, so it can be used where a number is expected; its `==`
-compares both members.
+**`Estimate<T>`** (78) is the result of a successful call. It holds `value` and `abs_error`, a `std::optional<T>`
+that is empty for the stencils and holds the error estimate for the Ridders methods. It converts implicitly to `T`,
+so that you can use it where a number is expected, and its `==` compares both members.
 
-**`order`** (104). `first` to `fourth`, equal to 1 to 4, a readable alternative to the integer N.
+**`order`** (104) has the values `first` to `fourth`, which equal 1 to 4. It is a more readable alternative to the
+integer N.
 
-**The six method tags** (233-335). Empty types that only name a method: `Central<P>`, `Forward<P>`, `Backward<P>`
-(each with a `static_assert` on P), `Ridders`, `ForwardRidders`, `BackwardRidders`. All the behaviour is in the
-functions that take them as template arguments.
+**The six method tags** (233-335) are empty types that only name a method: `Central<P>`, `Forward<P>` and
+`Backward<P>`, each of which checks its P with a `static_assert`, and `Ridders`, `ForwardRidders` and
+`BackwardRidders`. All the behaviour of a method lies in the functions that take its tag as a template argument.
 
 ## II.2 The public functions
 
 **`derivative<M, N>(fn, x, h)`** (1746) and **`derivative<M, N>(fn, x)`** (1778).
-- *Purpose:* the N-th derivative of `fn` at `x` by `M`, with the step `h` or the default step.
-- *Needs (checked at compile time):* `method<M>`, `valid_order<N>`, `callable<F, T>`, `exact_weights<M, N, T>`.
-  `T` is deduced from `x` alone; `h` converts to `T`.
-- *Gives:* `std::expected<Estimate<T>, error>`.
-- *Calls:* `derivative_with_step` or `derivative_default`.
+- *Purpose.* They compute the N-th derivative of `fn` at `x` by the method `M`, with the step `h` or with the
+  default step.
+- *Needs.* Four constraints are checked at compile time: `method<M>`, `valid_order<N>`, `callable<F, T>` and
+  `exact_weights<M, N, T>`. `T` is deduced from `x` alone, and `h` is converted to `T`.
+- *Gives.* A `std::expected<Estimate<T>, error>`.
+- *Calls.* `derivative_with_step` when you pass a step, and `derivative_default` when you do not.
 
-**The deprecated twins** (1801, 1822). The same two overloads with the extra constraint `noisy<N, T>` (an order above
-1 in a coarse type such as `float`). Being more constrained, they win overload resolution when `noisy` holds, and
-their `[[deprecated]]` attribute makes the compiler warn at the caller's line. Their result is the same.
+**The deprecated twins** (1801, 1822) are the same two overloads with one more constraint, `noisy<N, T>`, which
+holds for an order above 1 in a coarse type such as `float`. When `noisy` holds, the twins are the more constrained
+candidates and win overload resolution, and their `[[deprecated]]` attribute makes the compiler warn at your line.
+They return the same result as the overloads they shadow.
 
-**`default_step<M, N>(x)`** (1669). The step `derivative<M, N>(fn, x)` uses, public so that a caller can see it or
-repeat a rule at twice or half the step. For a stencil eps^(1/(P+N)) max(|x|, 1); for `Ridders` max(|x|, 1) / 32 for
-f' and / 4 for f'' to f''''; for the one-sided Ridders methods max(|x|, 1) / 32. Non-finite for a non-finite x.
+**`default_step<M, N>(x)`** (1669) returns the step that `derivative<M, N>(fn, x)` uses. It is public so that you can
+see the step, or repeat a rule at twice or half the step. For a stencil it returns eps^(1/(P+N)) max(|x|, 1). For
+`Ridders` it returns max(|x|, 1) / 32 for f', and max(|x|, 1) / 4 for f'' to f''''. For the one-sided Ridders methods
+it returns max(|x|, 1) / 32 for every order. For a non-finite x, the step it returns is not finite either.
 
-**`derivative_of<M, N>(fn)`** (1914), returning a **`DerivativeOf<M, N, G>`** (1846).
-- *Purpose:* the derivative as a callable `d`, with `d(x)` equal to `derivative<M, N>(fn, x)`, bit for bit.
-- *Holds:* a copy of `fn`, decayed (or a `std::reference_wrapper` when the caller passes `std::ref(fn)`).
-- *Calls:* `derivative_default` directly, not `derivative`, so it never selects a deprecated twin: the warning could
-  not be silenced at the line of the algorithm that calls `d`.
+**`derivative_of<M, N>(fn)`** (1914), which returns a **`DerivativeOf<M, N, G>`** (1846).
+- *Purpose.* It turns the derivative into a callable `d`, for which `d(x)` equals `derivative<M, N>(fn, x)` bit for
+  bit.
+- *Holds.* A copy of `fn`, decayed, or a `std::reference_wrapper` to `fn` when you pass `std::ref(fn)`.
+- *Calls.* `derivative_default` directly, not `derivative`, so that it never selects a deprecated twin. The warning
+  would otherwise appear at the line inside the algorithm that calls `d`, where you could not silence it.
 
 ## II.3 The compile-time gates
 
-Each gate is a concept or a `constexpr` value; a failed gate removes the overload, so a wrong call is a "no matching
-function" error rather than an error deep inside the header.
+Each gate is a concept or a `constexpr` value. When a gate fails, the overload is removed from the candidates, so a
+wrong call gives a "no matching function" error instead of an error deep inside the header.
 
 | Gate (line)                                    | True when                                        |
 |------------------------------------------------|--------------------------------------------------|
@@ -252,78 +278,84 @@ function" error rather than an error deep inside the header.
 | `nxx::detail::callable<F, T>` (`math.hpp:96`)  | fn takes a `T const &` as an lvalue, returns a T |
 | `nxx::detail::value_of<R, T>` (`math.hpp:80`)  | R converts to T; for a class T, is T or built-in |
 
-`exact_weights` is built from **`holds_integers<T>(v)`** (161), true when radix^digits > v, and
-**`largest_weight_integer<M, N>`** (612), the largest integer in the table of `base<M>` for N. `noisy` is built from
-**`coarse<T>()`** (181) and **`precision_warning`** (191-200), which the macro `NUMERIXX_NO_PRECISION_WARNING` turns
-off. Both decide with integers, because `epsilon()` need not be `constexpr` for a user type.
+`exact_weights` is built from two pieces: **`holds_integers<T>(v)`** (161), which is true when radix^digits > v,
+and **`largest_weight_integer<M, N>`** (612), which is the largest integer in the table of `base<M>` for N. `noisy`
+is built from **`coarse<T>()`** (181) and **`precision_warning`** (191-200), which the macro
+`NUMERIXX_NO_PRECISION_WARNING` switches off. Both `holds_integers` and `coarse` decide with integers, because
+`epsilon()` need not be `constexpr` for a user's type.
 
-**`base<M>`** (392) is not a gate but a mapping: the stencil whose table method M evaluates. M itself for a stencil,
-`Central<2>` for `Ridders`, `Forward<1>` for the one-sided Ridders methods.
+**`base<M>`** (392) is a mapping rather than a gate. It names the stencil whose table the method M evaluates: M
+itself for a stencil, `Central<2>` for `Ridders`, and `Forward<1>` for the two one-sided Ridders methods.
 
 ## II.4 The dispatch
 
 **`derivative_default<M, N>(fn, x)`** (1698).
-- *Purpose:* the overload without a step.
-- *Does:* checks that x is finite (before computing a step from it, which would be NaN arithmetic), then calls
-  `derivative_with_step` with `default_step<M, N>(x)`. The public `default_step`, so both overloads agree by
-  construction.
-- *Called by:* `derivative(fn, x)`, its twin, and `DerivativeOf`.
+- *Purpose.* It implements the overload without a step.
+- *Does.* It checks that x is finite before it computes a step from x, because the step of a non-finite x would be
+  NaN arithmetic. It then calls `derivative_with_step` with `default_step<M, N>(x)`. Because it uses the public
+  `default_step`, the two overloads agree by construction.
+- *Called by.* `derivative(fn, x)`, its deprecated twin, and `DerivativeOf`.
 
 **`derivative_with_step<M, N>(fn, x, h)`** (1620).
-- *Purpose:* validate the run-time inputs once and choose the engine.
-- *Fails:* `non_finite` if h is not positive and finite, or x is not finite, before `fn` is called.
-- *Chooses (`if constexpr`):* `BackwardRidders` -> `ridders<Forward<1>, N>` on `Mirrored`, at -x, negating the value
-  for odd N; `Ridders`, `ForwardRidders` -> `ridders<base<M>, N>`; a stencil -> `stencil_derivative<M, N>`, its
-  plain value wrapped into an `Estimate` without `abs_error`.
+- *Purpose.* It validates the run-time inputs once and chooses the engine.
+- *Fails.* It returns `non_finite` if h is not positive and finite or x is not finite, before `fn` is called.
+- *Chooses.* It chooses with `if constexpr`. For `BackwardRidders` it runs `ridders<Forward<1>, N>` on `Mirrored`
+  at -x, and negates the value for odd N. For `Ridders` and `ForwardRidders` it runs `ridders<base<M>, N>`. For a
+  stencil it runs `stencil_derivative<M, N>` and wraps the plain value into an `Estimate` without `abs_error`.
 
-**`Mirrored<F, T>`** (1590). A function object holding a pointer to `fn`; calling it with t returns fn(-t). Negation
-is exact, so `fn` receives exactly the points x - k h. A struct rather than a lambda, because MSVC rejects the lambda
-in a constant evaluation.
+**`Mirrored<F, T>`** (1590) is a function object that holds a pointer to `fn`, and calling it with t returns fn(-t).
+Negation is exact, so `fn` receives exactly the points x - k h. It is a struct rather than a lambda because MSVC
+rejects the lambda in a constant evaluation.
 
 ## II.5 The engines
 
-**`stencil_derivative<S, N>(fn, x, h)`** (1166) `-> std::expected<T, error>`.
-- *Purpose:* one stencil, one pass.
-- *Needs:* h positive and finite (the dispatch checked it); x is checked by its first test.
-- *Does:* checks that every point and the divisor fit (`fits`); then one of three paths. Two nodes (the f' rules
-  `Central<2>`, `Forward<1>`, `Backward<1>`): `difference`, dividing by the distance of the points as rounded.
-  `Central<2>` for f'': `second_difference`, from the actual offsets. Every other rule: checks that h moves x and
-  that neighbouring points differ, then `weighted_sum` with the table, divided by D h, then N - 1 times by h
-  (`divide_by_powers`).
-- *Fails:* `non_finite` if the points or divisor do not fit, h is below the resolution of x, a value of `fn` is not
-  finite, or a sum or the final quotient overflows.
-- *Gives:* the value only.
+**`stencil_derivative<S, N>(fn, x, h)`** (1166), which returns `std::expected<T, error>`.
+- *Purpose.* It evaluates one stencil in one pass.
+- *Needs.* A positive and finite h, which the dispatch has checked. A non-finite x is caught by its first test.
+- *Does.* It first checks with `fits` that every point and the divisor can be formed, and then follows one of three
+  paths. For the two-node rules of f', which are `Central<2>`, `Forward<1>` and `Backward<1>`, it calls `difference`,
+  which divides by the distance between the points as they were rounded. For `Central<2>` and f'' it calls
+  `second_difference`, which uses the actual offsets of the points. For every other rule it checks that h moves x and
+  that neighbouring points differ, calls `weighted_sum` with the table, and then uses `divide_by_powers` to divide
+  the sum by D h and then N - 1 more times by h.
+- *Fails.* It returns `non_finite` if the points or the divisor cannot be formed, if h is below the resolution of
+  x, if a value of `fn` is not finite, or if a sum or the final quotient would overflow.
+- *Gives.* The value alone, without an error estimate.
 
-**`ridders<S, N>(fn, x, h)`** (1423) `-> std::expected<Estimate<T>, error>`.
-- *Purpose:* Ridders' extrapolation with the base S, `Central<2>` or `Forward<1>`, from the initial step h.
-- *Does:* evaluates fn(x) once if the base's table has node 0. Then builds tableaux: per level, checks that the
-  points fit and differ (else stops at the resolution of x), asks `ridders_level` for the base value and its floor,
-  extrapolates the row with r = 4^j (central) or 2^j (one-sided), and keeps the entry with the smallest error
-  estimate. Stops a tableau when an entry equals its parent or after two levels without improvement. A failed level
-  discards the tableau and restarts below the failing step. A finished tableau's result is *untrusted* when its
-  estimate is at least a quarter of the value and far above its floor; then it is kept as a fallback and a new
-  tableau starts below the smallest step tried.
-- *Limits:* at most `ridders_levels` = 32 levels in all, restarts included (1248).
-- *Gives:* the best entry, with `abs_error` = max(its change from its parent, its floor, its distance to the latest
-  diagonal entry). If the levels run out during restarts, the last untrusted result.
-- *Fails:* `non_finite` if fn(x) is needed and not finite, or no tableau reached two finite levels.
+**`ridders<S, N>(fn, x, h)`** (1423), which returns `std::expected<Estimate<T>, error>`.
+- *Purpose.* It runs Ridders' extrapolation from the initial step h, with the base S, which is `Central<2>` or
+  `Forward<1>`.
+- *Does.* It evaluates fn(x) once, if the table of the base has the node 0, and then builds tableaux. At each level
+  it checks that the points can be formed and differ from each other, and stops at the resolution of x if they do
+  not. It asks `ridders_level` for the value of the base rule and its floor, extrapolates the row with r = 4^j for the
+  central base or 2^j for the one-sided base, and keeps the entry with the smallest error estimate. A tableau ends
+  when an entry equals its parent, or after two levels without improvement. When a level fails, the method discards
+  the tableau and starts a new one below the failing step. When a finished tableau's estimate is at least a quarter of
+  its value and far above its floor, the result is *untrusted*: the method keeps it as a fallback and starts a new
+  tableau below the smallest step it tried.
+- *Limits.* It uses at most `ridders_levels` = 32 levels in all, restarts included (1248).
+- *Gives.* The best entry, with an `abs_error` that is the largest of three quantities: the entry's change from its
+  parent, its floor, and its distance to the latest diagonal entry. If the levels run out during the restarts, it
+  gives the last untrusted result instead.
+- *Fails.* It returns `non_finite` if fn(x) is needed and is not finite, or if no tableau reached two finite levels.
 
-**`ridders_level<S, N>(fn, x, f0, h)`** (1313) `-> std::expected<Level<T>, error>`.
-- *Purpose:* one entry of column 0: the base rule of order N at step h, and its rounding floor, as a **`Level<T>`**
-  (1275: `value`, `floor`).
-- *Does:* f' and f'' from the points as rounded (`difference`, `difference_of`, `second_difference`,
-  `second_difference_of`), with their floors (`rounding_floor`, `second_floor`). f''' and f'''' from the base table
-  with the nominal step (`weighted_sum`), with a floor of two parts: `fn`'s rounding, and the rounding of the points
-  times the slope of `fn`.
-- *Needs:* `f0` = fn(x) where the table has node 0; the points already checked by `ridders`.
+**`ridders_level<S, N>(fn, x, f0, h)`** (1313), which returns `std::expected<Level<T>, error>`.
+- *Purpose.* It computes one entry of column 0: the value of the base rule of order N at the step h, together with
+  its rounding floor, as a **`Level<T>`** (1275), which holds `value` and `floor`.
+- *Does.* For f' and f'' it works from the points as they were rounded, with `difference`, `difference_of`,
+  `second_difference` or `second_difference_of`, and computes the floor with `rounding_floor` or `second_floor`. For
+  f''' and f'''' it applies the table of the base with the nominal step through `weighted_sum`, and its floor then
+  has two parts: the rounding of the values of `fn`, and the rounding of the points multiplied by the slope of `fn`.
+- *Needs.* `f0` = fn(x) when the table has the node 0, and points that `ridders` has already checked.
 
-**`propagated_floor(f_new, f_old, r)`** (1379). The floor of an extrapolated entry from the floors of its two parents,
-(r f_new + f_old) / (r - 1), saturated. Used only by the one-sided methods, whose columns amplify rounding more; the
-central method uses the newest level's floor.
+**`propagated_floor(f_new, f_old, r)`** (1379) computes the floor of an extrapolated entry from the floors of its
+two parents, as (r f_new + f_old) / (r - 1), saturated at every step. Only the one-sided methods use it, because
+their columns amplify rounding more; the central method takes the floor of the newest level instead.
 
 ## II.6 The building blocks
 
-These call `fn`, and each returns the values and spacings beside the result, for the rounding floor.
+The building blocks call `fn`. Each of them returns, beside its result, the values and spacings from which the
+rounding floor is computed.
 
 | Function (line)                  | Computes                                  | Gives                       |
 |----------------------------------|-------------------------------------------|-----------------------------|
@@ -336,40 +368,47 @@ These call `fn`, and each returns the values and spacings beside the result, for
 | `second_floor` (1037)            | the rounding error of a second difference | T, saturated                |
 | `value_rounding` (795)           | eps abs(f), at least the subnormal step   | T                           |
 
-- The differences divide by the distance of the points *as rounded*, not by the nominal h: the rounding of the points
-  would otherwise be an error as large as the one aimed for.
-- `weighted_sum` checks every value, every term and every partial sum before forming it. With `Magnitude` it also
-  sums |c_k| eps |f_k| for Ridders' floor, and it records fn at nodes -1 and +1 for the slope in that floor.
-- All fail with `non_finite` when a value is not finite or a difference, term, sum or quotient would overflow;
-  `difference` also when the two points coincide.
+- The differences divide by the distance between the points as they were rounded, not by the nominal h, because the
+  rounding of the points would otherwise add an error as large as the one the method aims for.
+- `weighted_sum` checks every value, every term and every partial sum before it forms it. With `Magnitude` set, it
+  also sums |c_k| eps |f_k| for Ridders' floor, and it records the values of `fn` at the nodes -1 and +1, from which
+  that floor takes the slope of `fn`.
+- All of them fail with `non_finite` when a value is not finite, or when a difference, term, sum or quotient would
+  overflow. `difference` also fails when its two points coincide.
 
 ## II.7 The tables and the steps
 
-**`Table<Size>`** (405). The weights of one rule: `nodes` (strictly increasing integers), `numerators`, `denominator`
-(all integers, so exact in every T with 24 significant bits or more) and `order` (the accuracy order P).
+**`Table<Size>`** (405) holds the weights of one rule: `nodes`, which are strictly increasing integers,
+`numerators` and `denominator`, which are integers as well and therefore exact in every T with 24 significant bits
+or more, and `order`, the accuracy order P.
 
-**`lagrange_table(nodes, n, p)`** (467), `consteval`. The weights for the n-th derivative on the given nodes, from
-the Lagrange formula in exact rational arithmetic, put over one denominator. A value beyond 24 bits calls the
-non-`constexpr` **`table_value_too_large`** (438), which stops the compilation. **`factorial`** (427) is its n!.
+**`lagrange_table(nodes, n, p)`** (467) is `consteval`. It computes the weights for the n-th derivative on the given
+nodes from the Lagrange formula, in exact rational arithmetic, and puts them over one denominator. A value that needs
+more than 24 bits calls **`table_value_too_large`** (438), which is not `constexpr`, so the compilation stops.
+**`factorial`** (427) computes the n! that the formula needs.
 
-**`make_table<N>(Tag{})`** (521, 540, 557), `consteval`. Which nodes each family uses: `Central<P>` the P + N - 1
-integers around 0 (without 0 for odd N); `Forward<P>` 0 to P + N - 1; `Backward<P>` -(P + N - 1) to 0.
+**`make_table<N>(Tag{})`** (521, 540, 557) is `consteval` and chooses the nodes of each family. `Central<P>` uses the
+P + N - 1 integers around 0, leaving out 0 for odd N; `Forward<P>` uses 0 to P + N - 1; and `Backward<P>` uses
+-(P + N - 1) to 0.
 
-**`largest_node(t)`** (1126) is K, the largest node in magnitude: the points lie within K h of x. **`reach(t)`**
-(1142) is max(2K, D), the q that `fits` needs.
+**`largest_node(t)`** (1126) returns K, the largest node in magnitude, so that all the points lie within K h of x.
+**`reach(t)`** (1142) returns max(2K, D), which is the q that `fits` needs.
 
-**`scale(x)`** (574) is max(|x|, 1), the scale on which the default steps assume `fn` varies. **`stencil_step<P+N>(x)`**
-(598) is eps^(1/(P+N)) times it, from **`math::root_epsilon`** (`math.hpp:138`). **`ridders_divisors`** (1258) =
-{32, 4, 4, 4} and **`one_sided_divisor`** (1268) = 32 are the divisors of Ridders' initial steps. **`filled<N>(v)`**
-(1232) makes an array of N copies of v, so that T need not be default-constructible.
+**`scale(x)`** (574) returns max(|x|, 1), the scale on which the default steps assume that `fn` varies.
+**`stencil_step<P+N>(x)`** (598) returns eps^(1/(P+N)) times the scale, with the root computed by
+**`math::root_epsilon`** (`math.hpp:138`). **`ridders_divisors`** (1258), which is {32, 4, 4, 4}, and
+**`one_sided_divisor`** (1268), which is 32, are the divisors of Ridders' initial steps. **`filled<N>(v)`** (1232)
+makes an array of N copies of v, so that T need not be default-constructible.
 
 ## II.8 Overflow-safe arithmetic and rounding
 
-Two kinds of helper, for two situations:
+The helpers come in two kinds, because an overflow means different things in different places.
 
-- **Predicates**, where an overflow means failure: the caller tests first and returns `non_finite`.
-- **Saturating operations**, where an overflow only means "very large": they return the largest value instead. Used
-  for the rounding floors and error estimates, where "at least max" is still a correct statement.
+- **A predicate** is used where an overflow means failure. The caller tests the operation first and returns
+  `non_finite` if it would overflow.
+- **A saturating operation** is used where an overflow only means that the result is very large. It returns the
+  largest value of the type instead. The rounding floors and the error estimates use these operations, because "at
+  least the largest value" is still a correct statement about an error.
 
 | Helper (line)                            | Kind       | Meaning                                        |
 |------------------------------------------|------------|------------------------------------------------|
@@ -383,87 +422,100 @@ Two kinds of helper, for two situations:
 | `saturating_product(a, b)` (777)         | saturating | a * b, a, b >= 0                               |
 | `divide_by_powers<N, S>(a, dh, h)` (823) | either     | a / (dh h^(N-1)), no spurious under/overflow   |
 
-From `math.hpp`: **`math::abs`** and **`math::isfinite`** (`math.hpp:110-125`), written with comparisons only so that
-they work for any `real` and in constant evaluation.
+From `math.hpp`, the header uses **`math::abs`** and **`math::isfinite`** (`math.hpp:110-125`). They are written
+with comparisons only, so that they work for any `real` and in a constant evaluation.
 
 ## II.9 The four rules in full
 
-**1. Check before computing.** A constant evaluation (a `static_assert`, a `constexpr` variable) rejects arithmetic
-that overflows or produces a NaN: the program does not compile. A run-time check *after* the arithmetic would come
-too late. So every operation that could overflow is preceded by a predicate (II.8), x and h are validated before
-anything is computed from them (II.4), and `fn`'s values are tested before they enter a sum. Part III, section A.
+**1. Check before computing.** A constant evaluation, such as a `static_assert` or the initialiser of a `constexpr`
+variable, rejects arithmetic that overflows or produces a NaN, and the program then does not compile. A check after
+the arithmetic would come too late, so every operation that could overflow is preceded by a predicate (II.8), x and
+h are validated before anything is computed from them (II.4), and the values of `fn` are tested before they enter a
+sum. Part III, section A, explains this in detail.
 
-**2. Any real type.** `T` may be `float`, `double`, `long double` or a user type such as Boost.Multiprecision's.
-- Constants are `T(1)`, `T(2)`: a `double` literal would carry only 53 bits into a wider type.
-- Boost's expression templates make `a + b` an object that refers to `a` and `b`; held in an `auto` variable, it can
-  dangle. So intermediates are `T const`, and expressions are wrapped in `T(...)` to evaluate them on the spot. For the
-  same reason `fn` must return a `T`, not an expression (`value_of`, II.3).
-- Calls into the library are qualified (`detail::fits`, `math::abs`), so argument-dependent lookup cannot pick a
-  function from the namespace of a user's type.
-- `T` need not be default-constructible (`filled`), and nothing assumes `epsilon()` is `constexpr` (the gates decide
-  with integers).
-Part III, section B.
+**2. Any real type.** `T` may be `float`, `double`, `long double`, or a user's type such as one from
+Boost.Multiprecision, and the code is written for all of them:
+- Constants are written `T(1)` and `T(2)`, because a `double` literal would carry only 53 bits into a wider type.
+- With Boost's expression templates, `a + b` is an object that refers to `a` and `b`, and if such an object is held
+  in an `auto` variable, it can outlive them and dangle. Intermediate values are therefore declared `T const`, and
+  expressions are wrapped in `T(...)` so that they are evaluated on the spot. For the same reason `fn` must return a
+  `T` rather than an expression (`value_of`, II.3).
+- Calls into the library are qualified, as in `detail::fits` and `math::abs`, so that argument-dependent lookup
+  cannot pick a function with the same name from the namespace of your type.
+- `T` need not be default-constructible, which is why `filled` exists, and nothing assumes that `epsilon()` is
+  `constexpr`, which is why the gates decide with integers.
 
-**3. No silent overflow.** Every point, difference, term, sum and quotient is either checked (failure:
-`non_finite`) or saturated (an estimate of at least the largest value). A result is never a silent infinity, NaN or
-0 from an intermediate that overflowed or underflowed (`divide_by_powers`). Part III, section 6.
+Part III, section B, explains these habits in detail.
 
-**4. Rounding is accounted for.** Ridders' error estimate is the change of an entry from its parent, but the minimum
-of noisy changes is biased low. So each level carries a floor, the rounding error of its value when `fn` is accurate
-to about eps (`value_rounding`, `rounding_floor`, `second_floor`, the two-part floor of f''' and f''''), carried into
-the extrapolated entries (`propagated_floor`), and no estimate falls below it. Part III, sections 7 and 9.
+**3. No silent overflow.** Every point, difference, term, sum and quotient is either checked, so that an overflow
+becomes the error `non_finite`, or saturated, so that it becomes an estimate of at least the largest value. A result
+is therefore never an infinity, a NaN or a 0 that came silently from an intermediate value that overflowed or
+underflowed; `divide_by_powers` exists for the last of these. Part III, section 6, explains the helpers.
+
+**4. Rounding is accounted for.** Ridders' error estimate is the change of an entry from its parent, but the
+smallest of several noisy changes tends to be too small. Each level therefore carries a floor, the rounding error of
+its value when `fn` is accurate to about eps. The floors come from `value_rounding`, `rounding_floor` and
+`second_floor`, and from the two-part floor of f''' and f''''. `propagated_floor` carries them into the
+extrapolated entries, and no estimate is allowed to fall below its floor. Part III, sections 7 and 9, explain the
+floors.
 
 ## II.10 Check yourself
 
-1. `derivative(fn, NaN)`: which function returns the error, and why there rather than in the engine?
-2. `derivative<Central<2>>(fn, 1.0, 0.0)`: which function returns the error, and which test catches it?
+1. For `derivative(fn, NaN)`, which function returns the error, and why does it return it there rather than in the
+   engine?
+2. For `derivative<Central<2>>(fn, 1.0, 0.0)`, which function returns the error, and which test catches it?
 3. `fn` returns infinity at x + h, for `Central<2>` and f'. Which function detects it?
 4. Why are there both `sum_fits` and `saturating_sum`? Give a use of each.
 5. Why does a `Table` hold integers over one denominator, rather than the weights as numbers of type T?
-6. Would `derivative<Central<10>, 4>` compile for a half-precision type with 11 significant bits? Which gate decides?
-7. What is the difference between `largest_node` and `reach`, and which function uses each?
+6. Would `derivative<Central<10>, 4>` compile for a half-precision type with 11 significant bits, and which gate
+   decides?
+7. What is the difference between `largest_node` and `reach`, and which function uses each of them?
 8. Why does `derivative_of` call `derivative_default` rather than `derivative`?
-9. In Ridders' method, what is the floor of an extrapolated entry for `Ridders`, and for `ForwardRidders`?
+9. In Ridders' method, what is the floor of an extrapolated entry for `Ridders`, and what is it for
+   `ForwardRidders`?
 10. What does `ridders` return when every tableau ended untrusted and the levels ran out?
 
 ### Answers
 
-1. `derivative_default`: it checks x before computing `default_step(x)`, which would be NaN arithmetic, rejected in a
-   constant evaluation (rule 1).
-2. `derivative_with_step`, with `!(h > T(0))`; written that way so that a NaN h fails it too.
-3. `difference_of`, called by `difference` from `stencil_derivative`'s two-node path: it tests both values with
-   `math::isfinite` before subtracting.
-4. A value that would overflow is a failure: `sum_fits` guards the sums in `weighted_sum` and Ridders' extrapolation,
-   which then return `non_finite`. An estimate that would overflow is still an estimate: `saturating_sum` adds the two
-   parts of a floor, and returns the largest value.
-5. Integers are exact in every type with 24 bits or more, so the rule keeps its accuracy order in any `T`, and they
-   are built once, at compile time, without knowing `T`. A weight such as -2/3 as a `T` would be rounded, differently
-   in every type.
-6. No. `exact_weights` fails: the table's largest integer, 6,222,216, needs 23 bits. The overload is removed, and the
-   call does not compile.
-7. `largest_node` is K, the farthest node: `ridders_level` uses it for the rounding of the points. `reach` is
-   max(2K, D): `stencil_derivative` and `ridders` pass it to `fits`.
-8. So that it never selects a deprecated twin: the warning would appear inside the algorithm that calls `d`, in a
-   header, where the user could not silence it at the line.
-9. For `Ridders`, the floor of the newest level; for `ForwardRidders`, `propagated_floor` of the parents' floors,
-   because its columns, divided by 2^j - 1, amplify rounding more.
-10. The last untrusted result, its `abs_error` large; the caller sees an estimate of at least a quarter of the value.
+1. `derivative_default` returns it. It checks x before it computes `default_step(x)`, because computing a step from
+   a NaN would be NaN arithmetic, which a constant evaluation rejects (rule 1).
+2. `derivative_with_step` returns it, through the test `!(h > T(0))`. The test is written that way so that a NaN h
+   fails it as well, since every comparison with a NaN is false.
+3. `difference_of` detects it. `stencil_derivative` calls `difference` on its two-node path, and `difference` calls
+   `difference_of`, which tests both values with `math::isfinite` before it subtracts them.
+4. A value that would overflow is a failure, so `sum_fits` guards the sums in `weighted_sum` and in Ridders'
+   extrapolation, which then return `non_finite`. An estimate that would overflow is still an estimate, so
+   `saturating_sum` adds the two parts of a floor and returns the largest value when their sum would overflow.
+5. Integers are exact in every type with 24 significant bits or more, so the rule keeps its accuracy order in any
+   `T`, and the tables can be built once, at compile time, without knowing `T`. A weight such as -2/3 stored as a
+   `T` would be rounded, and rounded differently in every type.
+6. It would not compile. `exact_weights` fails, because the largest integer in the table, 6,222,216, needs 23 bits.
+   The overload is removed, and no other overload matches the call.
+7. `largest_node` returns K, the node farthest from 0, which `ridders_level` uses for the rounding of the points.
+   `reach` returns max(2K, D), which `stencil_derivative` and `ridders` pass to `fits`.
+8. It calls `derivative_default` so that it never selects a deprecated twin. The warning would otherwise appear
+   inside the algorithm that calls `d`, in a header, where you could not silence it at your own line.
+9. For `Ridders` it is the floor of the newest level. For `ForwardRidders` it is `propagated_floor` of the floors of
+   the two parents, because the columns of the one-sided method, which divide by 2^j - 1, amplify rounding more.
+10. It returns the last untrusted result, whose `abs_error` is large: the caller sees an error estimate of at least a
+    quarter of the value.
 
 ---
 
 # Part III. How the parts work
 
-Part III goes through every declaration with its code. It still has its earlier order: two sections on the rules of II.9
-(A and B), the map (0), the public vocabulary and a call from the top (1, 2), the parts from the bottom of the call path
-up (3 to 9), the remaining public pieces (10 to 12), the habits (13) and questions (14). Each section shows the exact
-code of every function it explains, copied from the header with the doc comments removed (the text explains them; the
-`//` comments in the code are kept), so you don't need the header open. Inside the explanations, some fragments are
-repeated in a shortened form; they are marked as such. Short notes marked **C++ note** explain a language feature where
-the code uses one that isn't everyday C++.
+Part III goes through every declaration together with its code, and it still has its earlier order. It opens with
+two sections on the rules of II.9 (A and B) and the map (0). The public vocabulary and a call followed from the top
+come next (1 and 2), then the parts from the bottom of the call path upwards (3 to 9), and then the remaining public
+pieces (10 to 12), the habits (13) and the questions (14). Each section shows the exact code of every function it
+explains, copied from the header with the doc comments removed, since the text explains them, and with the `//`
+comments kept, so that you do not need the header open beside it. Some fragments of code are repeated in a shortened
+form inside the explanations, and they are marked as such. Notes marked **C++ note** explain a language feature
+wherever the code uses one that is not everyday C++.
 
-The numbers in the examples come from running the library (GCC 16, double). The tables that show the inside of
-Ridders' method, which the library doesn't expose, come from the Python prototype `.scratch/onesided/ridders5.py`,
-which gives the same results bit for bit.
+The numbers in the examples come from running the library, compiled with GCC 16, in double. The library does not
+expose the inside of Ridders' method, so the tables that show it come from the Python prototype
+`.scratch/onesided/ridders5.py`, which gives the same results bit for bit.
 
 ## A. Constant evaluation, and why the code checks before it computes
 
