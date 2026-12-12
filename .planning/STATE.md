@@ -5,15 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: 10
 current_phase_name: The roots chapter of the manual
 status: executing
-last_updated: "2026-12-12T18:18:51.871Z"
+last_updated: "2026-12-12T18:46:53.969Z"
 last_activity: 2026-12-12
 last_activity_desc: stage 3 (draft) committed, 41db947, CI green (run 49002394020); the project moved to GSD
-state_head: a224d006b570aa2f13f854115ff3233c1925ef02
+state_head: ed40eba674553031fa74ff12dc91713d1d7af8d4
 progress:
-  total_phases: 5
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -54,10 +55,6 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 
 - Phase 10, stage 3 left every page 10 to 30% over its budget (5,637 prose words against about 5,440); stage 4
   settles it.
-
-### Roadmap Evolution
-
-- Phase 10.1 inserted after Phase 10: Deriv stencils by nodes: one table builder, no public API change (URGENT)
 
 ## Deferred Items
 

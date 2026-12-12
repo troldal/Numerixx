@@ -32,7 +32,6 @@ at 10, so that the manual's Phase 10 keeps the number its commits and review fil
 first part; the scope of the release itself is decided in Phase 13.
 
 - [ ] **Phase 10: The roots chapter of the manual** - rewritten through the manual's workflow (stage 4 of 7 next)
-- [ ] **Phase 10.1: Deriv stencils by nodes: one table builder, no public API change**
 - [ ] **Phase 11: The quadrature chapter of the manual** - the same workflow
 - [ ] **Phase 12: From the deriv book to the general book** - *Numerical Methods with Numerixx*, deriv as its part
 - [ ] **Phase 13: Release 2.0** - hosting, versioning, the release itself (scope to be decided by the user)
@@ -49,16 +48,6 @@ first part; the scope of the release itself is decided in Phase 13.
   2. Review round, decision letter and revision done (`docs/sphinx/reviews/P10-*.md`)
   3. All five toolchains, the site and the PDF, CI; the Codex review and its adopted findings
 **Plans**: the manual's stages 4 to 7 (edit, review, revision, release)
-
-### Phase 10.1: Deriv stencils by nodes: one table builder, no public API change (INSERTED)
-
-**Goal:** [Urgent work - to be planned]
-**Requirements**: TBD
-**Depends on:** Nothing (deriv code; independent of the roots chapter)
-**Plans:** 0 plans
-
-Plans:
-- [ ] TBD (run /gsd-plan-phase 10.1 to break down)
 
 ### Phase 11: The quadrature chapter of the manual
 **Goal**: The `nxx::quadrature` chapter through the same workflow
@@ -135,7 +124,10 @@ breaking the API, so none needs a hook now). For `nxx::quadrature` the open meth
   nonlinear least squares in scope): design `derivative_method` (`docs/open-closed/ANALYSIS.md` 6.5) against it then,
   so that it takes the library's stencils and Ridders, a complex step, or an adaptor around a user's automatic
   differentiation. The internal half of 6.5 (stencils by nodes, one table builder, the `Central<2>` fast paths
-  tested on the table's nodes) changes no API: moved to Phase 10.1 (2026-12-12).
+  tested on the table's nodes) changes no API, but on its own it adds structure without simplifying: three node
+  functions and one builder for three table functions, and a node comparison for an obvious identity test. Inserted
+  as Phase 10.1 and removed the same day (2026-12-12); it comes back with the first stencil whose nodes no family
+  gives (`Stencil<-1, 0, 1, 2>` below) or with `derivative_method`, whichever comes first.
 - fn's noise level (fn accurate to eta rather than eps), attached to fn, e.g. `with_noise(fn, 1e-10)`, for every
   method: Ridders' floor and the stencils' default step. The only item with a numerical case: at relative noise 1e-8
   Ridders' estimate covered the error in 90.7% of the book's cases, against 100% on clean fn, and a caller cannot fix
