@@ -3,7 +3,40 @@
 The root `CLAUDE.md` describes the documentation's layout and its build targets; the deriv book
 (`docs/deriv-book/`) has its own `CLAUDE.md`. How much theory a manual page holds, and what goes in the book instead,
 is in `docs/design.md`, Documentation; the manual's rules, roles and process are in `docs/sphinx/CLAUDE.md`. This file
-holds how the user manual (`docs/sphinx/`) makes its figures.
+holds the voice of the walkthroughs, and how the user manual (`docs/sphinx/`) makes its figures.
+
+## The voice of the walkthroughs
+
+A walkthrough (`docs/<module>/WALKTHROUGH.md`) explains a module's header to the user, so that they understand code
+that Claude wrote. The voice is that of the design manual in `C:\Dev\PEDM` (its `.planning/book-plan.md` 5.1 and
+`book-plan/voice.md`), adapted to code; the manual's own rule of short sentences (`docs/sphinx/CLAUDE.md`) does not
+apply here.
+
+- **A colleague explaining the code at the desk**, patiently and without pomp. The reader knows C++ and calculus well;
+  a C++23 feature that is not everyday C++, and a term of numerical analysis (ulp, truncation error, a tableau), is
+  explained at first use.
+- **Each sentence carries a whole step of the argument**, with the words that join it to the next ("because", "so",
+  "which means"). Where in doubt, the longer sentence: a sentence compressed to save words hides its message. One
+  complete thought to a sentence, and a new sentence only where the thought changes; a qualification, cause or
+  consequence stands next to what it changes.
+- **The reader is "you"** wherever that reads naturally. No contractions ("does not", "it is"). British English,
+  -ise spellings; identifiers and quoted compiler messages keep their own spelling.
+- **Wit from the content only**: a wry remark where the code or a measurement offers one (a check that a compiler
+  forced, a precision that is false), each carrying a judgement, and never a run of them. Delete the remark: if the
+  reader loses a judgement it stays, if only the rhythm, it goes.
+- **Concrete**: say what goes wrong (the sum becomes inf - inf, a static_assert fails to compile), not that
+  "problems can arise".
+- **Code may act**: a function checks, returns, calls; the compiler rejects. Code has no will ("the engine insists",
+  "the tableau wants"), and the text does not act ("section 9 shows"; give the reference in brackets instead).
+- **The signs of machine-written prose** to avoid (PEDM `book-plan.md` 5.1, which describes each): the clincher (a
+  short dramatised sentence, often without a verb); the compressed sentence; the counted opener ("three things");
+  contrast for effect ("not X but Y" where it does not inform); rhythm in place of content; stage directions and
+  stress ("note that", "simply", "here is", italics); inflated words; ideas cut loose from what they change; the
+  staged run-up ("What X does decide is ..."); the sentence that only restates the one before; the heading written
+  for effect (a heading is a label); two names for one thing; mannered phrasing; the same shape of remark repeated
+  across the document.
+- **The review**: an independent Codex language review of the document (read-only, without earlier reviews), a voice
+  pass on its findings that changes wording only, then a check of the pass's diff for changed facts.
 
 ## Plots in the manual
 
