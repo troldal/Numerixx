@@ -40,6 +40,12 @@ A module may use another module's public API, never its `detail`.
 - `.planning/research/` research briefs and source checks (`zotero-researcher`), git-ignored because they quote the
   sources; what is worth keeping goes into a module's `design.md` with its citation, and the work into
   `docs/references.bib`. Research folder: `.planning/research/`.
+- `.planning/capabilities/numerixx-research/` the GSD capability that brings the research into GSD's phases: a
+  Zotero-first brief by `zotero-researcher` at `discuss:pre`, citation rules for the researcher, planner and checker
+  at `plan:pre`, a source check at `verify:pre`, the sources for cross-AI reviewers at `review:pre` (its fragments
+  say what each does). GSD loads it from `.gsd/` (git-ignored) only with the user's consent: after editing it, and
+  once on each machine, run `node ~/.claude/gsd-core/bin/gsd-tools.cjs capability install
+  ./.planning/capabilities/numerixx-research --scope project --yes`; check with `gsd-tools capability list`.
 - `docs/Doxyfile` the API documentation settings, used by the docs targets in `docs/CMakeLists.txt`
 - `docs/sphinx/` the user manual, built as a site (root `index.md`) and a PDF (root `manual.md`), so worded for both,
   organised by module (`roots/`, `deriv/`, each with its overview, tutorial, guide pages and reference;

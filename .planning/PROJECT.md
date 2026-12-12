@@ -64,7 +64,7 @@ modules' `design.md` files and the pre-GSD plan, each with its date.
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
 | Run the project on GSD (D1) | A code project; context and state kept between sessions | Pending: pilot on the next code phase |
-| Mathematics researched Zotero-first (D2) | Implementation traced to published works | Pending: the research capability |
+| Mathematics researched Zotero-first (D6, D7) | Implementation traced to published works | Capability `numerixx-research` installed; first use pending |
 
 ---
 *Last updated: 2026-12-12 after the move to GSD*

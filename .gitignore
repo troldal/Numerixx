@@ -54,3 +54,7 @@ __pycache__/
 
 # Research briefs and source checks (they quote copyrighted sources)
 /.planning/research/
+
+# GSD capabilities installed from .planning/capabilities/ (the install copy and its ledger; consent lives in the user folder)
+/.gsd/
+/.gsd-capabilities.json

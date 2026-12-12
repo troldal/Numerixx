@@ -34,14 +34,15 @@ Progress: [----------] 0%
 
 Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md.
 
-- 2026-12-12: D1 to D6, the move to GSD (milestones are releases, phases numbered on from 10, the old plan archived,
-  the commit policy, research Zotero-first)
+- 2026-12-12: D1 to D7, the move to GSD (milestones are releases, phases numbered on from 10, the old plan archived,
+  the commit policy, research Zotero-first, the research capability)
 
 ### Pending Todos
 
-- The research capability (`.gsd/capabilities/`): `zotero-researcher` at `discuss:pre` (step 2 of the move to GSD)
-- The project skills for GSD's agents: the C++ and user-type rules, the five-toolchain check, the research rules
-- `docs/references.bib`
+- The project skills for GSD's agents: the C++ and user-type rules, the five-toolchain check, the API first
+  (`PHASE<n>_API.md` and its three reviewers before any implementation plan)
+- `docs/references.bib` holds no entries yet: the citations in the modules' `design.md` move there when a phase
+  touches the module
 
 ### Blockers/Concerns
 

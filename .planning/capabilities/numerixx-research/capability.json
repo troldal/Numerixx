@@ -1,0 +1,99 @@
+{
+  "id": "numerixx-research",
+  "role": "feature",
+  "version": "1.0.0",
+  "title": "Numerixx: mathematics researched from published works",
+  "description": "Traces every algorithm, error bound, tolerance and default to a published work: a Zotero-first research brief (zotero-researcher) before a phase is discussed, citations required in plans, a source check before verification, and the sources given to cross-AI reviewers.",
+  "tier": "full",
+  "requires": [],
+  "engines": {
+    "gsd": ">=1.23.0"
+  },
+  "runtimeCompat": {
+    "supported": [
+      "*"
+    ],
+    "unsupported": []
+  },
+  "skills": [],
+  "agents": [],
+  "hooks": [],
+  "activationKey": "numerixx_research.enabled",
+  "config": {
+    "numerixx_research.enabled": {
+      "type": "boolean",
+      "default": true,
+      "description": "Master toggle: research brief at discuss:pre, citation rules at plan:pre, source check at verify:pre, source rules for reviewers."
+    }
+  },
+  "steps": [],
+  "contributions": [
+    {
+      "point": "discuss:pre",
+      "into": "orchestrator",
+      "fragment": {
+        "path": "fragments/discuss-research.md"
+      },
+      "produces": [],
+      "consumes": [],
+      "when": "numerixx_research.enabled",
+      "onError": "skip"
+    },
+    {
+      "point": "plan:pre",
+      "into": "researcher",
+      "fragment": {
+        "path": "fragments/plan-researcher.md"
+      },
+      "produces": [],
+      "consumes": [],
+      "when": "numerixx_research.enabled",
+      "onError": "skip"
+    },
+    {
+      "point": "plan:pre",
+      "into": "planner",
+      "fragment": {
+        "path": "fragments/plan-planner.md"
+      },
+      "produces": [],
+      "consumes": [],
+      "when": "numerixx_research.enabled",
+      "onError": "skip"
+    },
+    {
+      "point": "plan:pre",
+      "into": "checker",
+      "fragment": {
+        "path": "fragments/plan-checker.md"
+      },
+      "produces": [],
+      "consumes": [],
+      "when": "numerixx_research.enabled",
+      "onError": "skip"
+    },
+    {
+      "point": "verify:pre",
+      "into": "orchestrator",
+      "fragment": {
+        "path": "fragments/verify-source-check.md"
+      },
+      "produces": [],
+      "consumes": [],
+      "when": "numerixx_research.enabled",
+      "onError": "skip"
+    },
+    {
+      "point": "review:pre",
+      "into": "reviewer",
+      "fragment": {
+        "path": "fragments/review-sources.md"
+      },
+      "produces": [],
+      "consumes": [],
+      "when": "numerixx_research.enabled",
+      "onError": "skip"
+    }
+  ],
+  "gates": []
+}
