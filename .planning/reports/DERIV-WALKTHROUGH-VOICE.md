@@ -49,3 +49,20 @@ computed derivative that nobody reads is almost certainly a bug." (909-910).
    openers are fixed in the same pass.
 3. **After each pass**: a Codex fidelity check of the diff for changed facts (a number, a condition, a qualifier
    moved), every finding checked before it is fixed; then a short re-read for patterns the pass introduced.
+
+## Step 1 done: Parts I and II (2026-12-12)
+
+The voice pass on Parts I and II and the opening of Part III is 71324cb (base f8f3523). The Codex fidelity check of
+that diff (`DERIV-WALKTHROUGH-CODEX-FIDELITY.md`) reported 24 findings, each checked against the header and the old
+text:
+
+- Fixed, wrong or misleading: fid-5 (the pass made a nearby pole the cause of an untrusted result; the test reads
+  only the estimate, and the header documents poles that escape it), fid-6 ("four functions" on the call path, which
+  also calls `default_step` and the helpers), fid-7 ("four constraints", where `real T` is a fifth), fid-18 ("every
+  comparison with a NaN is false"; `!=` is true). The same NaN claim in Part III, section 2, is corrected too.
+- Fixed, narrower, wider or ambiguous: fid-4 (a hedge, "can serve as"), fid-13 ("its value" with no clear owner),
+  fid-17 (`divide_by_powers` tied to underflow only), fid-19 ("can be built"), fid-23 ("wherever").
+- Kept, true by the header: the fifteen notes (an explicit count or qualifier added, each checked).
+
+A re-read of the new text for patterns the pass introduced found no repeated connective or sentence shape;
+a run of "which is" clauses around Ridders' divisors (II.7) was rewritten.
