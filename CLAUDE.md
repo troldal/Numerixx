@@ -34,8 +34,9 @@ A module may use another module's public API, never its `detail`.
   `build/<preset>/demo/numerixx_deriv_demo`
 - `cmake/CPM.cmake` fetches the test dependencies; the library itself has none
 - `CMakePresets.json` one preset per toolchain, used locally and in CI (`.github/workflows/ci.yml`)
-- `.planning/` the plan and the work's state (GSD, above); `docs/design.md` the decisions for every module;
-  `docs/<module>/` per module (above)
+- `.planning/` the plan and the work's state (GSD, above), and reports in `.planning/reports/`; the project root
+  holds only `README.md`, `CLAUDE.md` and the build files. `docs/design.md` the decisions for every module;
+  `docs/<module>/` per module (above), with its walkthrough of the header (`WALKTHROUGH.md`) and its studies
 - `.planning/research/` research briefs and source checks (`zotero-researcher`), git-ignored because they quote the
   sources; what is worth keeping goes into a module's `design.md` with its citation, and the work into
   `docs/references.bib`. Research folder: `.planning/research/`.
