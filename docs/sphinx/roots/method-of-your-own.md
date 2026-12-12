@@ -1,28 +1,17 @@
 # A method of your own
 
-Sometimes none of the library's methods is the one you need: a textbook method you must reproduce, a variant tuned to
-the functions you meet every day, or a method with a parameter you want to set at run time. In `nxx::roots` a method
-is a type, and `solve` accepts any type that behaves as a method. Your type then gets what the library's methods get:
-the validation of the bracket or the guess, the stop test, the bound on the error, and the same call. Adding a method
-edits nothing in the library.
-
-## Two kinds of method
-
-A method takes one step at a time. After its start and after each step it reports a
-{cpp:struct}`nxx::roots::Step`: two points, the values of $f$ there, and its estimate of the root, its *point*.
-`solve` checks each report and decides when to stop, so your method needs no stop test and no bound of its own. Which
-start it takes makes it one of two *concepts*, C++ requirements that the compiler checks:
-
-- A {cpp:concept}`nxx::roots::bracketing_method` starts from a *bracket*, an interval at whose ends $f$ has opposite
-  signs, and must keep a smaller bracket at every step.
-- An {cpp:concept}`nxx::roots::open_method` starts from a guess, and reports its last two iterates until they show a
-  sign change.
+When none of the library's methods is the one you need, write your own.
+A method is a type that takes one step at a time and reports a {cpp:struct}`nxx::roots::Step` after each: two points,
+the values of $f$ there, and its estimate of the root, its *point*. `solve` checks each report, decides when to stop and
+forms the bound, so your method gets the library's checks and guarantee. A
+{cpp:concept}`nxx::roots::bracketing_method` starts from a *bracket*, an interval at whose ends $f$ has opposite signs;
+an {cpp:concept}`nxx::roots::open_method` starts from a guess.
 
 ## A bracketing method
 
-The Pegasus method of Dowell and Jarratt (1972) is false position, the zero of the line through the bracket's ends,
-with a twist: when the same end is kept twice, its value of $f$ is scaled down, so that the line tilts and the next
-point lands on the other side of the root. Here it is, with one parameter, `inside`:
+The Pegasus method is false position, the zero of the line through the bracket's ends, with a twist: when the same end
+is kept twice, its value of $f$ is scaled down, so that the line tilts and the next point lands on the other side of
+the root. Here it is, with one parameter, `inside` (the examples write `rt` for `nxx::roots`):
 
 ```{literalinclude} ../examples/roots_method_of_your_own.cpp
 :start-after: // <pegasus>
@@ -33,22 +22,12 @@ point lands on the other side of the root. Here it is, with one parameter, `insi
 A method has two `const` members. `start` receives the bracket as {cpp:struct}`nxx::roots::Start`, already checked and
 in order, and returns a state of the method's own type, holding the `Step` so far. `advance` takes one step, here one
 evaluation of `fn`, and updates `state.step`; it takes the state by non-const reference, since a copy would never
-change. Both receive the caller's {cpp:struct}`nxx::roots::Tolerance`: `tol.at(x)` is $\text{tol}(x) =
-\text{abs\_tol} + \text{rel\_tol}\,|x|$, the resolution the caller asked for at $x$. The `static_assert` checks the
-type against the concept where it is defined, so the compiler names a missed requirement there. The program needs
-these headers:
+change. Both receive the caller's {cpp:struct}`nxx::roots::Tolerance`: `tol.at(x)` is $\text{tol}(x)$, the resolution
+the caller asked for at $x$ ([Set tolerances](tolerances.md)). The `static_assert` checks the type against the concept
+where it is defined.
 
-```{literalinclude} ../examples/roots_method_of_your_own.cpp
-:start-after: // <includes>
-:end-before: // </includes>
-```
-
-`advance` shows four habits a correct step needs. It subtracts and adds halves, of the values of $f$ and of the
-ends, so that nothing overflows where they lie near the largest `double`, and it forms the quotient first, a number
-in $[0, 1]$, so that the step stays inside the bracket. It tests signs with `(fx < 0) != (f1 < 0)`, not with
-`fx * f1 < 0`, which underflows to 0 where both values are tiny. Its fallback midpoint is `lo / 2 + hi / 2`. And its
-report holds the true values of $f$, never the scaled `g0`: `solve` cannot check them, and they make the result a
-verified sign change.
+The report holds the true values of $f$, never the scaled ones, and the sign test compares signs rather than
+multiplying values, which could underflow; the program's comments explain the rest of its arithmetic.
 
 ## Calling it
 
@@ -68,33 +47,25 @@ $x^3 - 2x - 5$ over $[2, 3]$, beside the library's `AndersonBjorck`:
 ```
 
 All three find the root to a few units in the last place. With `inside = 0`, the textbook method, Pegasus takes 33
-evaluations instead of 10. After nine, its lower end is the `double` just below the root, and the secant keeps
-proposing that end. The stop test, a bracket at most $2\,\text{tol}(x)$ wide, then waits for the midpoint fallback,
-which about halves the bracket with each of the remaining 24. A point kept about $\text{tol}(x)$ inside the ends
-lands on the other side of the root instead, and the bracket closes at once. That is the first rule for
+evaluations instead of 10: after nine, its lower end is the `double` just below the root, and only the midpoint
+fallback narrows the bracket, by half each time. A point kept $\text{tol}(x)$ inside the ends lands across the root
+instead, and the bracket closes at once. That is the first rule for
 convergence: `solve` cannot check it, but every library method keeps it.
-
-`solve<Pegasus>(fn, bracket)` uses `Pegasus{}`, the default of every member, so a method with a required parameter is
-given as a value.
 
 ## What `solve` checks
 
-After the start and after every step, `solve` checks the report. A number that is not finite ends the solve with
-{cpp:enumerator}`nxx::roots::error::non_finite`. The point must lie between the two ends, the ends inside the bracket
-`start` received, and either $f$ must change sign between them or be exactly 0 at the point; each bracket must be nested
-in the last, with neither end outside it and not both ends the same: Pegasus keeps one end and moves the other. A report
-that breaks one of these ends the solve with {cpp:enumerator}`nxx::roots::error::invalid_step`, which says the method,
-not the function, is at fault. Because each bracket is nested in the last, every method ends. Your method's own errors
-pass through: return `non_finite` where `fn` is not finite, and {cpp:enumerator}`nxx::roots::error::not_converged` where
-the method cannot place a point. The reference entry of {cpp:concept}`nxx::roots::bracketing_method` states the contract
-in full.
+After the start and after every step, `solve` checks the report: its numbers finite, the point between the two ends,
+the ends inside the bracket `start` received, a sign change between them or $f$ exactly 0 at the point, and each
+bracket nested in the last. A report that breaks one of these ends the solve with
+{cpp:enumerator}`nxx::roots::error::invalid_step`, which says the method, not the function, is at fault, or with
+`non_finite` for a number that is not finite. Your method's own errors pass through, such as `not_converged` where it
+cannot place a point; the reference entry of {cpp:concept}`nxx::roots::bracketing_method` states the contract in full.
 
 ## An open method
 
-Chebyshev's method steps from a guess with $f$, $f'$ and $f''$: Newton's step with a correction for the curvature,
-cubic near a simple root, as Halley's is. Like the library's `Secant` and `Steffensen`, it continues as Brent's method
-once two iterates show a sign change, and holds Brent's state in its own,
-{cpp:type}`nxx::roots::bracketing_state_t` of `Brent`:
+Chebyshev's method steps from a guess with $f$, $f'$ and $f''$: Newton's step with a correction for the curvature, as
+Halley's is. Like the library's open methods, it continues as Brent's method once two iterates show a sign change, and
+holds Brent's state in its own, {cpp:type}`nxx::roots::bracketing_state_t` of `Brent`:
 
 ```{literalinclude} ../examples/roots_method_of_your_own.cpp
 :start-after: // <chebyshev>
@@ -104,7 +75,7 @@ once two iterates show a sign change, and holds Brent's state in its own,
 
 `values = 3` says how many values the method needs from `fn` at a point. `solve` then accepts the derivatives as
 separate callables, as it does for `Halley`, or one `fn` returning the three values, which a method given as a value
-or an observer needs:
+or [an observer](handle-failures.md#watch-the-steps) needs:
 
 ```{literalinclude} ../examples/roots_method_of_your_own.cpp
 :start-after: // <open-call>
@@ -118,30 +89,15 @@ or an observer needs:
 :end-before: )";
 ```
 
-Chebyshev's method costs what Halley's does. Without its minimum step, `min_step = 0`, it never finds the root: from 2
-its iterates approach the root from below and never cross it, so no two show a sign change. `solve` counts the steps
-without one, and at its cap, 4 times the bits of the type (212 for a `double`), returns `not_converged`: the guess
-and 212 steps, 213 evaluations. That is the second rule: from a guess, steps of at least $\text{tol}(x)$, so that an
-iterate next to the root steps across it. The reference entry of {cpp:concept}`nxx::roots::open_method` states the
-rest.
+Chebyshev's method costs what Halley's does. Without its minimum step, `min_step = 0`, its iterates approach the root
+from below and never cross it, so no two show a sign change. `solve` counts such steps, and at its cap, 4 times the
+bits of the type (212 for a `double`), returns `not_converged`: the guess and 212 steps, 213 evaluations. That is the
+second rule: from a guess, steps of at least $\text{tol}(x)$, so that an iterate next to the root steps across it. The
+reference entry of {cpp:concept}`nxx::roots::open_method` states the rest.
 
-## Watching the steps
-
-To see what a method does, pass `observer(o)` before `fn`: `o` is called with each report. Here Pegasus on the cubic,
-with a relative tolerance of $10^{-6}$:
+The program needs:
 
 ```{literalinclude} ../examples/roots_method_of_your_own.cpp
-:start-after: // <observe>
-:end-before: // </observe>
-:dedent:
+:start-after: // <includes>
+:end-before: // </includes>
 ```
-
-```{literalinclude} ../examples/roots_method_of_your_own.cpp
-:language: text
-:start-after: observe_output = R"(
-:end-before: )";
-```
-
-The upper end stays at 3 for the start and four steps while the lower end climbs. Then the scaled value tilts the
-line, and the point lands above the root. The last point, kept $\text{tol}(x)$ inside the upper end, closes the
-bracket. An observed solve computes exactly what an unobserved one does.

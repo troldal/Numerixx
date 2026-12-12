@@ -16,9 +16,11 @@ namespace rt = nxx::roots;
 
 #include "printed.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -78,5 +80,16 @@ int main(int, char **argv)
     double const eps = std::numeric_limits<double>::epsilon();
     if (!(std::abs(root->value - reference) <= root->abs_error + 2e-16 + 2.3e-16)) return 4;
     if (!(root->abs_error <= 2 * (std::numeric_limits<double>::denorm_min() + 2 * eps * root->value))) return 5;
+
+    // "From a guess of 300 the search tries 294 and 306, then 291 and 309, then 286.5 and 313.5": the steps 300 / 50 = 6
+    // and 6 (3/2)^k, each point exact in a double. A function positive everywhere, so that the search goes on.
+    std::vector<double> tried;
+    auto const positive = [&tried](double x) {
+        tried.push_back(x);
+        return 1.0;
+    };
+    (void)rt::search(positive, 300.0);
+    std::vector<double> const first{300.0, 294.0, 306.0, 291.0, 309.0, 286.5, 313.5};
+    if (!(tried.size() > first.size() && std::equal(first.begin(), first.end(), tried.begin()))) return 7;
     return 0;
 }

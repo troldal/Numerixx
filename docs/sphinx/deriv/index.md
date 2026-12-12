@@ -93,8 +93,6 @@ Numerixx](../basics.md#what-a-result-holds) says how to read a result.
 
 ## Tutorial
 
-The tutorial differentiates a function that is itself computed by a root solve.
-
 ```{toctree}
 :maxdepth: 1
 
@@ -103,7 +101,7 @@ tutorial
 
 ## Guide
 
-Each section solves one task. Start with [Choose a method](choose-a-method.md).
+Start with [Choose a method](choose-a-method.md).
 
 ```{toctree}
 :maxdepth: 1
@@ -117,8 +115,6 @@ handle-failures
 ```
 
 ## Reference
-
-The methods' costs side by side, the API, and the book on `nxx::deriv`, which explains the theory in full.
 
 ```{toctree}
 :maxdepth: 1

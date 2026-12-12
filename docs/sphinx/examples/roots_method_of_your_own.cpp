@@ -235,30 +235,9 @@ min_step = 0     not_converged, 213 evaluations
 Halley           2.0945514815423265 +- 8.9e-16, 5 evaluations
 )";
 
-    // clang-format off
-    // <observe>
-    auto const show = [](rt::Step<double> const &s) {
-        std::println("[{:.17g}, {:.17g}] point {:.17g}", s.lower, s.upper, s.point);
-    };
-    auto const r = rt::solve<Pegasus>(rt::observer(show), cubic, rt::Bracket{ 2.0, 3.0 }, { .rel_tol = 1e-6 });
-    // </observe>
-    // clang-format on
-    n = 0;
-
-    constexpr std::string_view observe_output = R"(
-[2, 3] point 2
-[2.0588235294117645, 3] point 2.0588235294117645
-[2.0812636598450229, 3] point 2.0812636598450229
-[2.0927546010136555, 3] point 2.0927546010136555
-[2.0945279947670867, 3] point 2.0945279947670867
-[2.0945279947670867, 2.0945515006841915] point 2.0945515006841915
-[2.0945494061326908, 2.0945515006841915] point 2.0945515006841915
-)";
-
     std::string expected;
     expected += docs::quoted(call_output);
     expected += docs::quoted(open_output);
-    expected += docs::quoted(observe_output);
     if (!(docs::printed() == expected)) return 1;
 
     // Each check states what must hold, so that a NaN, which fails every comparison, fails it.
@@ -271,6 +250,10 @@ Halley           2.0945514815423265 +- 8.9e-16, 5 evaluations
         return x && std::abs(x->value - wallis) <= x->abs_error + 10.0 * eps * 9.0 / 11.2;
     };
     auto const plain = [](double x) { return (x * x - 2.0) * x - 5.0; };
+    // An observed run (not shown), for the checks on observation: Pegasus at a relative tolerance of 1e-6.
+    int observed = 0;
+    auto const tally = [&observed](rt::Step<double> const &) { ++observed; };
+    auto const r = rt::solve<Pegasus>(rt::observer(tally), plain, rt::Bracket{ 2.0, 3.0 }, { .rel_tol = 1e-6 });
     if (!(near(rt::solve<Pegasus>(plain, rt::Bracket{ 2.0, 3.0 }))
           && near(rt::solve(Pegasus{ .inside = 0.0 }, plain, rt::Bracket{ 2.0, 3.0 }))
           && near(rt::solve<Chebyshev>(plain, df, d2f, 2.0)) && near(r)))
@@ -293,8 +276,8 @@ Halley           2.0945514815423265 +- 8.9e-16, 5 evaluations
     auto const count = [&at_three](rt::Step<double> const &s) { at_three += s.upper == 3.0 ? 1 : 0; };
     (void)rt::solve<Pegasus>(rt::observer(count), plain, rt::Bracket{ 2.0, 3.0 }, { .rel_tol = 1e-6 });
     if (!(at_three == 5)) return 4;
-    // "An observed solve computes exactly what an unobserved one does".
-    if (!(r == rt::solve<Pegasus>(plain, rt::Bracket{ 2.0, 3.0 }, { .rel_tol = 1e-6 }))) return 5;
+    // "An observed solve computes exactly what an unobserved one does": the same result, after seven reports.
+    if (!(observed == 7 && r == rt::solve<Pegasus>(plain, rt::Bracket{ 2.0, 3.0 }, { .rel_tol = 1e-6 }))) return 5;
     // The reports of a run, for the claims about the stall and the crossing.
     auto const reports = [&plain](Pegasus const &m, rt::Criteria<double> const &c) {
         std::vector<rt::Step<double>> steps;

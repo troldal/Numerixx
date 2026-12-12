@@ -166,8 +166,6 @@ for oscillating integrands on an infinite interval, such as $\sin x / x$ on $[0,
 
 ## Tutorial
 
-The tutorial computes the period of a pendulum, step by step.
-
 ```{toctree}
 :maxdepth: 1
 
@@ -176,8 +174,7 @@ tutorial
 
 ## Guide
 
-Each section of the guide solves one task. [Choose a method](choose-a-method.md) says which method suits which
-integrand.
+Start with [Choose a method](choose-a-method.md).
 
 ```{toctree}
 :maxdepth: 1
@@ -192,8 +189,6 @@ method-of-your-own
 ```
 
 ## Reference
-
-[Costs](costs.md) compares the methods on a few functions, and the [reference](reference.md) documents every name.
 
 ```{toctree}
 :maxdepth: 1

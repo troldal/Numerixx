@@ -91,11 +91,10 @@ int main(int, char **argv)
     if (in_bin50) std::println("{}", in_bin50->value.str(50));
     // </multiprecision>
 
-    // <expression-templates>
+    // Not shown: a decimal type with expression templates, its derivative pair with the element types named.
     using dec50 = boost::multiprecision::cpp_dec_float_50; // expression templates on
     auto const fdf = [](dec50 const &x) { return std::pair<dec50, dec50>{x * x - 2, 2 * x}; };
     auto const in_dec50 = rt::solve<rt::Newton>(fdf, dec50(1));
-    // </expression-templates>
     // clang-format on
 
     constexpr std::string_view output = R"(
