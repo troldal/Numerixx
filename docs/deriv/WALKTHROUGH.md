@@ -1,7 +1,7 @@
 # A walkthrough of `include/numerixx/deriv.hpp`
 
-Status: describes `deriv.hpp` as of 904d289 (2026-10-28). Later changes to the header:
-`git log 904d289..HEAD -- include/numerixx/deriv.hpp`.
+Status: describes `deriv.hpp` as of 5f84e14 and `math.hpp` as of cdf3214 (refreshed 2026-12-12). Later changes:
+`git log 5f84e14..HEAD -- include/numerixx/deriv.hpp include/numerixx/math.hpp`.
 
 ## How to read this document
 
@@ -54,19 +54,20 @@ constant evaluation, half of that code would be unnecessary.
 
 ## B. User-defined real types and expression templates
 
-The algorithms accept any type `T` that satisfies the concept `nxx::real` (`math.hpp:38`): `float`, `double`,
+The algorithms accept any type `T` that satisfies the concept `nxx::real` (`math.hpp:42`): `float`, `double`,
 `long double`, or a user type such as Boost.Multiprecision's `cpp_bin_float_50` (50 decimal digits). This shapes the
 code in three ways.
 
-**The concept** (math.hpp, lines 29-52; its `//` comment explains each requirement):
+**The concept** (math.hpp, lines 32-56; its `//` comment explains each requirement):
 
 ```cpp
 // Constructible from int, because constants are written T(1), T(2): a double literal would silently lose precision
 // in a wider type. The operators' results need only convert to T, because Boost.Multiprecision with expression
 // templates returns an expression object from a + b, not a T. The numeric_limits members are those the headers
 // read: radix and digits in constant expressions (the exact-weights and float-warning constraints of derivative),
-// radix at least 2 because root_epsilon and the overflow guards scale by it; epsilon() and max() are
-// copy-initialised into T, while denorm_min() is read as T(denorm_min()), so a type that inherits
+// radix at least 2 because root_epsilon and the overflow guards scale by it, digits at least 2 because with one
+// digit epsilon is 1 and no relative accuracy is expressible; epsilon() and max() are copy-initialised into T,
+// while denorm_min() is read as T(denorm_min()), so a type that inherits
 // numeric_limits<double> and constructs from double only explicitly is accepted. An object type first: for a
 // function type, which overload resolution may try as a deduced T (a derivative passed as a free function), the
 // standard library's numeric_limits is ill-formed, a hard error rather than a failed constraint.
@@ -75,7 +76,7 @@ concept real = std::is_object_v<T> && std::numeric_limits<T>::is_specialized && 
                && std::numeric_limits<T>::is_bounded && !std::numeric_limits<T>::is_exact
                && std::constructible_from<T, int> && std::copyable<T> && std::totally_ordered<T>
                && requires(T const a, T const b) {
-                      requires std::numeric_limits<T>::radix >= 2 && std::numeric_limits<T>::digits >= 1;
+                      requires std::numeric_limits<T>::radix >= 2 && std::numeric_limits<T>::digits >= 2;
                       { std::numeric_limits<T>::epsilon() } -> std::convertible_to<T>;
                       { (std::numeric_limits<T>::max)() } -> std::convertible_to<T>;
                       requires std::constructible_from<T, decltype(std::numeric_limits<T>::denorm_min())>;
@@ -98,6 +99,12 @@ The catch: the object holds *references* to `a` and `b`. Write `auto s = a + b;`
 number. If `a` was a temporary, `s` now refers to a destroyed value. So the code writes `T const s = T(a + b);`, or
 wraps an expression in `T(...)`, to force evaluation on the spot. You'll see `T(...)` wrapped around many expressions
 that look as if they didn't need it; that is why.
+
+The same danger applies to what `fn` returns. A `fn` written as `return t * t;` for a Boost type with expression
+templates (`cpp_dec_float_50`, for instance) returns an object that refers to `fn`'s parameter `t`, which is gone by
+the time the library converts the object to `T`. Nothing could catch that at run time, so the library rejects it at
+compile time: `fn` must return `T` itself, a built-in number, or, for a built-in `T`, anything convertible to it
+(the concept `value_of`, section 2). The user writes `return T(t * t);`.
 
 **3. Calls into the library are qualified (`detail::fits(...)`, `math::abs(...)`).** C++ looks up an unqualified
 function name in the namespaces of its arguments too: this is argument-dependent lookup, ADL. If a user's type `T`
@@ -158,7 +165,7 @@ From `math.hpp` the header uses:
 #include <utility>
 ```
 
-**The two helpers** (math.hpp, lines 83-98):
+**The two helpers** (math.hpp, lines 110-125):
 
 ```cpp
 template<real T>
@@ -197,7 +204,7 @@ are the only code lines this document leaves out.
 
 ---
 
-## 1. The public vocabulary (lines 43-109, 222-330)
+## 1. The public vocabulary (lines 43-109, 222-335)
 
 ### `error` (50-58)
 
@@ -270,7 +277,7 @@ the two mean the same. It is a *scoped* enum, so `first` and `second` don't leak
 doesn't convert to `int` by accident. That last property is why the public templates take their order as `auto N`
 rather than `int N` (section 2).
 
-### The method tags (222-330)
+### The method tags (222-335)
 
 ```cpp
 template<int P>
@@ -322,7 +329,7 @@ true.
 
 ---
 
-## 2. Following a call from the top (lines 1707-1824, 1617-1640, 1695-1703)
+## 2. Following a call from the top (lines 1710-1829, 1620-1643, 1698-1706)
 
 Take `derivative<Central<2>>(fn, 1.0)` and follow it down.
 
@@ -335,7 +342,7 @@ Take `derivative<Central<2>>(fn, 1.0)` and follow it down.
 | 1796  | same as 1742, marked `[[deprecated("...")]]`                       | `&& detail::noisy<N, T>` |
 | 1817  | same as 1773, marked `[[deprecated("...")]]`                       | `&& detail::noisy<N, T>` |
 
-**The code** (deriv.hpp, lines 1740-1824; the two `//` lines belong to the first overload):
+**The code** (deriv.hpp, lines 1744-1829; the two `//` lines belong to the first overload):
 
 ```cpp
 // h is a non-deduced context (type_identity_t), so T comes from x alone and a double step converts to a
@@ -383,8 +390,8 @@ requires detail::method<M> && detail::valid_order<N> && nxx::detail::callable<F,
          && detail::exact_weights<M, N, T>
 ```
 
-Read it as: M is one of the six methods, N is an order from 1 to 4, `fn` can be called with a `T` and returns
-something convertible to `T`, and `T` can hold the method's integer weights exactly. If any of these fails, the
+Read it as: M is one of the six methods, N is an order from 1 to 4, `fn` can be called with a `T` and returns a
+`T` (not an expression, section B), and `T` can hold the method's integer weights exactly. If any of these fails, the
 overload isn't a candidate, and the compiler reports that no overload matches.
 
 ### Why there are "deprecated twins"
@@ -437,24 +444,34 @@ function object, a function. It would usually be passed on with `std::forward<F>
 passed as `fn`, a named lvalue, because the algorithms call `fn` many times. Moving from it on the first call would
 break the second.
 
-For the same reason the check `nxx::detail::callable<F, T>` (`math.hpp:68`) asks whether `F &` (an lvalue) can be
+For the same reason the check `nxx::detail::callable<F, T>` (`math.hpp:96`) asks whether `F &` (an lvalue) can be
 invoked with a `T const &` (a constant lvalue). It checks the exact way the library will call it. The algorithms
 always call `fn` with a *named* `T const` variable, never a temporary. So a user callable that only accepts lvalues
 works, and so does a member function pointer such as `&MyType::square`, through `std::invoke`.
 
-**The concept** (math.hpp, lines 68-70):
+**The concepts** (math.hpp, lines 80-83 and 96-97):
 
 ```cpp
+template<typename R, typename T>
+concept value_of = std::convertible_to<R, T>
+                   && (!std::is_class_v<T> || std::same_as<std::remove_cvref_t<R>, T>
+                       || std::is_arithmetic_v<std::remove_cvref_t<R>>); // return T, not an expression
+
 template<typename F, typename T>
-concept callable =
-    std::invocable<F &, T const &> && std::convertible_to<std::invoke_result_t<F &, T const &>, T>;
+concept callable = std::invocable<F &, T const &> && value_of<std::invoke_result_t<F &, T const &>, T>;
 ```
+
+`value_of` is the rule of section B on what `fn` returns. For a built-in `T` it only asks for a conversion, since a
+`float` or an `int` holds no references. For a class type `T` it asks for `T` itself (by value or by reference) or a
+built-in arithmetic type, which excludes an expression template. A reference to `T` is allowed: it is part of `fn`'s
+signature, compilers warn when it refers to a local, and a reference to a member of `fn` is valid. The comment above
+`value_of` (math.hpp, lines 62-79) gives the full reasoning.
 
 **The order of the constraints matters.** `exact_weights<M, N, T>` builds the weight table of method M for order N,
 which is only possible for a valid method and order. C++ checks a `&&` of constraints left to right and stops at the
 first false one, like `&&` at run time. Placing `exact_weights` after `method<M>` and `valid_order<N>` means the
 table is only built when it can be. Otherwise an invalid M would produce a hard error inside the table generator
-instead of a clean "no matching overload". The comment at lines 621-622 records this.
+instead of a clean "no matching overload". The comment at lines 626-627 records this.
 
 **`[[nodiscard]]`.** It makes the compiler warn if the result is ignored. A computed derivative that nobody reads is
 almost certainly a bug.
@@ -467,7 +484,7 @@ return detail::derivative_with_step<M, static_cast<int>(N)>(fn, x, h);
 
 It is qualified (`detail::...`) because of ADL (section B).
 
-### `derivative_default` (1695-1703): the overload without a step
+### `derivative_default` (1698-1706): the overload without a step
 
 ```cpp
 template<typename M, int N, real T, typename F>
@@ -495,19 +512,20 @@ This function computes the default step and passes it on. Two details matter.
 tests for success, `r->value` and `*r` read the success value, and `r.error()` reads the error. `.transform(f)`
 applies `f` to the success value and passes a failure through unchanged; the library uses it in a few places.
 
-### `derivative_with_step` (1617-1640): validate the step, then choose the engine
+### `derivative_with_step` (1620-1643): validate the step, then choose the engine
 
-**The code** (deriv.hpp, lines 1617-1640):
+**The code** (deriv.hpp, lines 1620-1643):
 
 ```cpp
 template<typename M, int N, real T, typename F>
 constexpr std::expected<Estimate<T>, error> derivative_with_step(F &fn, T const &x, T const &h)
 {
-    // The step is the caller's input, often computed: validated here, before fn is called, the same way in
-    // debug and release builds and in constant expressions (comparisons only, so a NaN is no arithmetic).
-    if (!(h > T(0)) || !math::isfinite(h)) return std::unexpected(error::non_finite);
+    // The step and the point are the caller's input, often computed: validated here, before fn is called, the
+    // same way in debug and release builds and in constant expressions (comparisons only, so a NaN is no
+    // arithmetic). Ridders evaluates fn(x) before its first overflow check; a stencil's check rejects a
+    // non-finite x as well.
+    if (!(h > T(0)) || !math::isfinite(h) || !math::isfinite(x)) return std::unexpected(error::non_finite);
     if constexpr (std::same_as<M, BackwardRidders>) {
-        if (!math::isfinite(x)) return std::unexpected(error::non_finite);
         // ForwardRidders on fn(-t) at -x. Negation is exact and rounding symmetric, so fn receives exactly the
         // points x - k h, and the result is that of a backward base by construction; a Backward<1> table would
         // sum its terms from x - N h and round differently. The N-th derivative changes sign for odd N.
@@ -517,7 +535,6 @@ constexpr std::expected<Estimate<T>, error> derivative_with_step(F &fn, T const 
             return e;
         });
     } else if constexpr (detail::extrapolation<M>) {
-        if (!math::isfinite(x)) return std::unexpected(error::non_finite);
         return detail::ridders<detail::base<M>, N>(fn, x, h);
     } else {
         return detail::stencil_derivative<M, N>(fn, x, h).transform(
@@ -526,10 +543,10 @@ constexpr std::expected<Estimate<T>, error> derivative_with_step(F &fn, T const 
 }
 ```
 
-**First, the step is checked:**
+**First, the step and the point are checked:**
 
 ```cpp
-if (!(h > T(0)) || !math::isfinite(h)) return std::unexpected(error::non_finite);
+if (!(h > T(0)) || !math::isfinite(h) || !math::isfinite(x)) return std::unexpected(error::non_finite);
 ```
 
 It is written as `!(h > 0)` rather than `h <= 0` on purpose. Every comparison with a NaN is false, so `h <= 0` is
@@ -541,9 +558,9 @@ programming error, and inputs are validated at the boundary.
 
 ```cpp
 if constexpr (std::same_as<M, BackwardRidders>) {
-    // check x; run the forward Ridders engine on the mirrored function (section 10)
+    // run the forward Ridders engine on the mirrored function (section 10)
 } else if constexpr (detail::extrapolation<M>) {
-    // check x; return detail::ridders<detail::base<M>, N>(fn, x, h);
+    return detail::ridders<detail::base<M>, N>(fn, x, h);
 } else {
     return detail::stencil_derivative<M, N>(fn, x, h).transform(
         [](T const &d) { return Estimate<T>{ d, std::nullopt }; });
@@ -557,13 +574,14 @@ test of the method happens. Each method and order is its own separately compiled
 **The stencil branch converts the result.** `stencil_derivative` returns `std::expected<T, error>`, a plain number.
 `.transform` wraps a success into an `Estimate` with no error estimate and passes a failure through unchanged.
 
-**Why the stencils don't check `x` here.** Their engine starts with `fits()`, which rejects a non-finite `x`
-anyway: `abs(NaN) <= ...` is false. The Ridders engine evaluates `fn(x)` before it calls `fits`, so it needs the
-check first.
+**Why `x` is checked here, once.** The Ridders engine evaluates `fn(x)` before it calls `fits`, so a non-finite `x`
+must be stopped before the engine starts. A stencil's engine starts with `fits()`, which would reject it anyway
+(`abs(NaN) <= ...` is false) with the same error, so one check at the top covers every method and changes no
+result. Until 5f84e14 the check sat in each Ridders branch instead.
 
 ---
 
-## 3. Compile-time gates (lines 112-219, 332-389, 597-629)
+## 3. Compile-time gates (lines 112-219, 337-394, 602-634)
 
 These pieces decide, while the call is compiled, whether it is allowed and whether it warns. They are all
 `constexpr` functions, variable templates or concepts, and none of them runs at run time.
@@ -597,7 +615,7 @@ Any integer type except `bool` (`derivative<M, true>` would be silly), or the en
 An integer is compared *in its own type*. Had it been cast to `int` first, a huge `std::size_t` value could wrap
 around into 1..4.
 
-### Which types are methods (339-389)
+### Which types are methods (344-394)
 
 ```cpp
 template<typename S>
@@ -633,7 +651,7 @@ body, so its `static_assert` doesn't fire. A bad P simply gives `false`.
 new tag type: `derivative` would reject it. This was a deliberate design decision (`docs/design.md`). An open "method
 protocol" was discussed and deferred until a second algorithm in the library needs it.
 
-**`base<M>` (387-389)** maps each method to the stencil whose weight table it evaluates:
+**`base<M>` (392-394)** maps each method to the stencil whose weight table it evaluates:
 
 ```cpp
 template<typename M>
@@ -650,9 +668,9 @@ using base = std::
 
 Two places use it: the exact-weights check (just below), and the dispatch in `derivative_with_step`.
 
-### Can `T` hold the weights exactly? (160-169, 607-629)
+### Can `T` hold the weights exactly? (160-169, 612-634)
 
-**The code** (deriv.hpp, lines 160-169, 607-629):
+**The code** (deriv.hpp, lines 160-169, 612-634):
 
 ```cpp
 template<typename T>
@@ -689,7 +707,7 @@ silently loses its order. Every type with at least 24 significant bits, float an
   `long long` and stops early, so it never overflows; for `double` it would otherwise compute 2^53. Integer
   arithmetic is used because `std::numeric_limits<T>::epsilon()` isn't guaranteed to be `constexpr` for a user
   type, while `radix` and `digits` are.
-- **`largest_weight_integer<M, N>` (607-613)** is the largest integer in method M's table for order N: the largest
+- **`largest_weight_integer<M, N>` (612-618)** is the largest integer in method M's table for order N: the largest
   numerator in absolute value, or the denominator, whichever is larger.
 
   ```cpp
@@ -707,7 +725,7 @@ silently loses its order. Every type with at least 24 significant bits, float an
   compile time.
 
   Over all rules the largest value is 6,222,216 (`Central<10>`, f''''), under 2^24 = 16,777,216.
-- **`exact_weights<M, N, T>` (628-629)** is the concept that ties them together:
+- **`exact_weights<M, N, T>` (633-634)** is the concept that ties them together:
   `holds_integers<T>(largest_weight_integer<M, N>)`. It is one of `derivative`'s constraints. For `float` and wider
   it always holds. For a narrower type it removes the high-order rules from overload resolution, so they don't
   compile.
@@ -756,13 +774,13 @@ for Ridders, and noise for `ForwardRidders` f''''.
 
 ---
 
-## 4. Weight tables: where the formulas come from (lines 391-558)
+## 4. Weight tables: where the formulas come from (lines 396-563)
 
 Section B derived two formulas by hand. The library needs dozens: five central orders, six forward and six backward
 orders, each for four derivative orders. Rather than type them in, which invites typos, it **generates** each table
 at compile time from its list of points.
 
-### What a table holds (400-414)
+### What a table holds (405-419)
 
 ```cpp
 template<std::size_t Size>
@@ -792,9 +810,9 @@ For example, `Central<2>` for f' has the nodes {-1, 1}, the numerators {-1, 1}, 
 - **Integers are exact** in every real type: the weight -2/3 can't be stored exactly in binary, but -8 and 12 can.
 - **One denominator means one division at the end** instead of one per weight.
 
-### `factorial` and `table_value_too_large` (422-433)
+### `factorial` and `table_value_too_large` (427-438)
 
-**The code** (deriv.hpp, lines 422-433):
+**The code** (deriv.hpp, lines 427-438):
 
 ```cpp
 constexpr long long factorial(std::size_t n)
@@ -817,9 +835,9 @@ not allowed. Since the generator is `consteval`, it is *always* evaluated at com
 a compile error that points at the call. That is how the generator reports "a weight would be inexact in float" with
 nothing at run time. No current table reaches it; it guards against a future change.
 
-### `lagrange_table(nodes, n, p)` (462-506): computing the weights
+### `lagrange_table(nodes, n, p)` (467-511): computing the weights
 
-**The code** (deriv.hpp, lines 462-506):
+**The code** (deriv.hpp, lines 467-511):
 
 ```cpp
 template<std::size_t Size>
@@ -922,9 +940,9 @@ easily in `long long`.
 an error. That fits here: tables are always fixed by template arguments, and the run-time code only ever reads the
 finished integers.
 
-### `make_table<N>(Tag{})` (516-558): which nodes each family uses
+### `make_table<N>(Tag{})` (521-563): which nodes each family uses
 
-**The code** (deriv.hpp, lines 516-558):
+**The code** (deriv.hpp, lines 521-563):
 
 ```cpp
 template<int N, int P>
@@ -963,7 +981,7 @@ passes it. Overload resolution picks the overload whose parameter type matches (
 `Backward<P>`) and deduces `P` from it. The tag object itself is never used. This is how generic code such as
 `make_table<N>(detail::base<M>{})` gets the right table for any method.
 
-**`Central<P>` (516-526)** uses `P + N - 1` nodes, symmetric around 0. For odd N, node 0 is left out (an odd
+**`Central<P>` (521-531)** uses `P + N - 1` nodes, symmetric around 0. For odd N, node 0 is left out (an odd
 derivative gives it weight 0 anyway); for even N it is included. The code walks `k` from `-m` to `m` with
 `m = count / 2` and skips 0 for odd N:
 
@@ -975,20 +993,20 @@ derivative gives it weight 0 anyway); for even N it is included. The code walks 
 | `Central<2>`, f'''' | 5     | -2 ... 2     | 1, -4, 6, -4, 1 / 1      |
 | `Central<4>`, f'    | 4     | -2, -1, 1, 2 | 1, -8, 8, -1 / 12        |
 
-**`Forward<P>` (535-541)** uses the nodes `0, 1, ..., P + N - 1`: `P + N` points, one more than a central rule (symmetry
+**`Forward<P>` (540-546)** uses the nodes `0, 1, ..., P + N - 1`: `P + N` points, one more than a central rule (symmetry
 saves a central rule one point), and one of
 them is `x` itself. `Forward<1>` gives the classic forward differences: {-1, 1}, {1, -2, 1}, {-1, 3, -3, 1},
 {1, -4, 6, -4, 1}, each over 1.
 
-**`Backward<P>` (552-558)** uses the nodes `-(P + N - 1), ..., 0`. No special mirroring code is needed: the same
+**`Backward<P>` (557-563)** uses the nodes `-(P + N - 1), ..., 0`. No special mirroring code is needed: the same
 generator, given the negative nodes, produces the right weights automatically. As the comment notes, they come out
 as `(-1)^N` times the forward weights in reverse.
 
 ---
 
-## 5. Default steps (lines 560-595, 1245-1265, 1644-1680; `math.hpp:111`)
+## 5. Default steps (lines 565-600, 1248-1268, 1647-1683; `math.hpp:138`)
 
-**The code** (deriv.hpp, lines 569-571, 593-595 and 1666-1680; the divisors, lines 1245-1265, are shown in section 9):
+**The code** (deriv.hpp, lines 574-576, 598-600 and 1669-1683; the divisors, lines 1248-1268, are shown in section 9):
 
 ```cpp
 template<real T>
@@ -1018,18 +1036,18 @@ requires detail::method<M> && detail::valid_order<N>
 
 These functions compute the default steps; the book explains how they were chosen.
 
-**`scale(x)` (569-571) returns max (|x|, 1).** The default step is proportional to it, which makes the step relative to
+**`scale(x)` (574-576) returns max (|x|, 1).** The default step is proportional to it, which makes the step relative to
 `x` for large `|x|` (at `x = 1e6` a step of 6e-6 would be below the spacing of the doubles near `x`) and absolute
 near 0 (at `x = 1e-20` a relative step would be absurdly small). It encodes the assumption that `fn` varies on a
 scale of about `max(|x|, 1)`. When that is false, the user should pass a step.
 
-**`stencil_step<P+N>(x)` (593-595) returns eps^ (1/ (P+N)) times `scale(x)`,** the step that balances truncation
+**`stencil_step<P+N>(x)` (598-600) returns eps^ (1/ (P+N)) times `scale(x)`,** the step that balances truncation
 against rounding when `fn` varies on that scale, without the constant factors; the comment at 579-586 records what
 dropping them costs. The exponent `P + N` is a template parameter, because `root_epsilon` takes it as one. In double
 at `x = 1` this gives 6.06e-6 for `Central<2>` f' (eps^ (1/3)), 2^-13 for its f'' (eps^ (1/4)), 7.4e-4 for
 `Central<4>` f' (eps^ (1/5)) and 1.49e-8 for `Forward<1>` f' (eps^ (1/2)).
 
-**`math::root_epsilon<N, T>()` (`math.hpp:111-153`) computes `eps^(1/N)`.** It can't call `std::pow`, which isn't
+**`math::root_epsilon<N, T>()` (`math.hpp:138-180`) computes `eps^(1/N)`.** It can't call `std::pow`, which isn't
 `constexpr` and doesn't exist for every `real` type, so it uses + - * / only, in two steps.
 
 1. **Scale epsilon into (radix^-N, 1].** It multiplies eps by `radix^N` as long as the result stays at most 1, and
@@ -1045,7 +1063,7 @@ The comments prove that the result is within an ulp (a unit in the last place), 
 written as `y + (...)/N` rather than the textbook `((N - 1) y + scaled / y^(N-1)) / N`: that form rounds a larger
 sum and could stop 1.8 ulps above the root.
 
-**The code** (math.hpp, lines 111-153):
+**The code** (math.hpp, lines 138-180):
 
 ```cpp
 template<int N, real T>
@@ -1093,22 +1111,22 @@ constexpr T root_epsilon()
 }
 ```
 
-**Ridders' initial step (1255).** `ridders_divisors = {32, 4, 4, 4}`, so the initial step is `scale(x) / 32` for f'
+**Ridders' initial step (1258).** `ridders_divisors = {32, 4, 4, 4}`, so the initial step is `scale(x) / 32` for f'
 and `scale(x) / 4` for f'' to f''''. This is only the *starting* step, since the method halves it level by level.
 The comment records the prototype measurements behind these numbers. For f', `s/2` was fooled by `sin(20x)` and
 `s/128` lost a digit. For higher orders a larger start pays, because the rounding error grows like `1/h^N`. The
 divisors are powers of two, so `x + k h` and the halvings are as exact as they can be.
 
-**The one-sided initial step (1265).** `one_sided_divisor = 32`, for every order, tuned in Phase 5 (the comment has
+**The one-sided initial step (1268).** `one_sided_divisor = 32`, for every order, tuned in Phase 5 (the comment has
 the numbers).
 
-**The public `default_step<M, N>(x)` (1666-1680)** chooses one of these with `if constexpr`. For a stencil it reads
+**The public `default_step<M, N>(x)` (1669-1683)** chooses one of these with `if constexpr`. For a stencil it reads
 the accuracy order from the table, `make_table<n>(M{}).order`, so the exponent `P + N` comes from the same place as
 the rule's weights and can't disagree with them.
 
 ---
 
-## 6. Overflow-safe arithmetic (lines 631-836)
+## 6. Overflow-safe arithmetic (lines 636-840)
 
 Section E explained why: in constant evaluation an overflow or a NaN is a compile error, so the code must find out
 whether an operation would overflow *without performing it*. This section is a small toolkit for that. Each helper
@@ -1119,7 +1137,7 @@ is short, but each one exists because the obvious version failed somewhere.
 saturating helpers are used only for *rounding floors* (error estimates), where `max` reads as "huge or unknown". The
 *values* of derivatives are never saturated: they get `non_finite` instead.
 
-### `fits(x, h, q)` (647-652): can the points and the divisor be formed?
+### `fits(x, h, q)` (651-656): can the points and the divisor be formed?
 
 ```cpp
 template<real T>
@@ -1140,7 +1158,7 @@ The comment explains why the margin is `2K` and not just `K`. `max - q h` is its
 point could round *up* to infinity. The check can't overflow itself: it only divides `max`, multiplies `q` by an `h`
 already known to be small, and subtracts from `max`. As a bonus, it rejects a NaN or infinite `x`.
 
-### `sum_fits(a, b)` (666-672): is `a + b` finite?
+### `sum_fits(a, b)` (670-676): is `a + b` finite?
 
 ```cpp
 template<real T>
@@ -1157,9 +1175,9 @@ is exactly what must be avoided. The trick: divide both by the radix (2 for bina
 lowers the exponent, so it is exact, and now `a/2 + b/2` can't overflow, since each half is at most `max/2`. Then
 `a + b > max` exactly when `a/2 + b/2 > max/2`. Subtraction is the same test with `-b`.
 
-### `distance(a, b)` (682-687): `|a - b|`, saturated
+### `distance(a, b)` (686-691): `|a - b|`, saturated
 
-**The code** (deriv.hpp, lines 682-687):
+**The code** (deriv.hpp, lines 686-691):
 
 ```cpp
 template<real T>
@@ -1173,9 +1191,9 @@ constexpr T distance(T const &a, T const &b)
 `|a - b|` can overflow when `a` and `b` have opposite signs (`1e308 - (-1e308)`). The function checks with `sum_fits`
 and returns `max` if it would overflow. Ridders uses it to measure the change between tableau entries.
 
-### `saturating_quotient(a, b)` (698-704) and `quotient_fits(a, b)` (717-722): division
+### `saturating_quotient(a, b)` (702-708) and `quotient_fits(a, b)` (721-726): division
 
-**The code** (deriv.hpp, lines 698-704, 717-722):
+**The code** (deriv.hpp, lines 702-708, 721-726):
 
 ```cpp
 template<real T>
@@ -1202,9 +1220,9 @@ with `b / 2`. Both of those divisions only make numbers smaller, so neither can 
 - `quotient_fits(a, b)` just answers yes or no, conservatively: it also says no for quotients between `max / 2` and
   `max`. It is used for the intermediate quotients of the second difference.
 
-### `saturating_sum(a, b)` (732-737)
+### `saturating_sum(a, b)` (736-741)
 
-**The code** (deriv.hpp, lines 732-737):
+**The code** (deriv.hpp, lines 736-741):
 
 ```cpp
 template<real T>
@@ -1217,9 +1235,9 @@ constexpr T saturating_sum(T const &a, T const &b)
 
 `a + b` for non-negative `a` and `b`, saturated, using `sum_fits`.
 
-### `product_fits(a, b)` (754-763) and `saturating_product(a, b)` (773-778): multiplication
+### `product_fits(a, b)` (758-767) and `saturating_product(a, b)` (777-782): multiplication
 
-**The code** (deriv.hpp, lines 754-763, 773-778):
+**The code** (deriv.hpp, lines 758-767, 777-782):
 
 ```cpp
 template<real T>
@@ -1256,7 +1274,7 @@ The current version reasons as follows:
 
 `saturating_product` uses this to return `max` or the product.
 
-### `value_rounding(f)` (791-798): how wrong is one value of `fn`?
+### `value_rounding(f)` (795-802): how wrong is one value of `fn`?
 
 ```cpp
 template<real T>
@@ -1275,9 +1293,9 @@ shrinks with `|f|`: it stays at `denorm_min`, about 5e-324. So the error of a no
 `denorm_min`. The comment records the case that prompted this. Without it, a `fn` with subnormal values got a floor
 of exactly 0, and Ridders reported a result that was 192 `denorm_min` off with an error estimate of 0.
 
-### `divide_by_powers<N, Saturating>(a, dh, h)` (819-836): dividing by `h^N` safely
+### `divide_by_powers<N, Saturating>(a, dh, h)` (823-840): dividing by `h^N` safely
 
-**The code** (deriv.hpp, lines 819-836):
+**The code** (deriv.hpp, lines 823-840):
 
 ```cpp
 template<int N, bool Saturating, real T>
@@ -1317,15 +1335,15 @@ is checked with `isfinite` afterwards.
 
 ---
 
-## 7. Building blocks: differences and their rounding (lines 838-1143)
+## 7. Building blocks: differences and their rounding (lines 842-1147)
 
 These functions compute the parts that the two engines (sections 8 and 9) are made of. Each one evaluates `fn`, or
 takes values already evaluated, checks everything before computing, and returns either a result or `non_finite`.
 Several of them also return what Ridders needs to estimate the rounding error.
 
-### First differences (845-927)
+### First differences (849-931)
 
-**The code** (deriv.hpp, lines 845-859, 871-876, 889-900, 917-927):
+**The code** (deriv.hpp, lines 849-863, 875-880, 893-904, 921-931):
 
 ```cpp
 template<real T>
@@ -1373,10 +1391,10 @@ constexpr std::expected<Difference<T>, error> difference(F &fn, T const &x_lo, T
 }
 ```
 
-**`Difference<T>` (845-859)** holds the result of `(f_hi - f_lo) / dx` and the three inputs it came from. The
+**`Difference<T>` (849-863)** holds the result of `(f_hi - f_lo) / dx` and the three inputs it came from. The
 stencils only use `.value`; Ridders also needs `f_lo`, `f_hi` and `dx` for its rounding floor.
 
-**`difference_of(f_lo, f_hi, dx)` (889-900)** does the arithmetic, in a carefully checked order:
+**`difference_of(f_lo, f_hi, dx)` (893-904)** does the arithmetic, in a carefully checked order:
 
 1. both values must be finite: `fn` may have returned inf or NaN;
 2. `f_hi - f_lo` must fit (`sum_fits`): two huge values of opposite sign;
@@ -1388,7 +1406,7 @@ already have produced a NaN, which in constant evaluation is a compile error rat
 separate function from `difference` because the forward f' level of Ridders already has `fn(x)` and needs only this
 arithmetic.
 
-**`difference(fn, x_lo, x_hi)` (917-927)** evaluates `fn` at both points and calls `difference_of`. Two choices here
+**`difference(fn, x_lo, x_hi)` (921-931)** evaluates `fn` at both points and calls `difference_of`. Two choices here
 are deliberate.
 
 - **It divides by the distance between the points as actually evaluated, `x_hi - x_lo`, not by the nominal `2h`.**
@@ -1405,7 +1423,7 @@ are deliberate.
 If the two points round to the same number (`dx == 0`), the step is below the resolution of `x`, and the function
 returns `non_finite` before calling `fn`.
 
-**`rounding_floor(d)` (871-876)** estimates how much of `d.value` is rounding noise: each value is off by about
+**`rounding_floor(d)` (875-880)** estimates how much of `d.value` is rounding noise: each value is off by about
 `eps |f|` (`value_rounding`), and the difference divides that by `dx`, so
 
 ```
@@ -1415,9 +1433,9 @@ floor = (eps |f_lo| + eps |f_hi|) / dx
 with saturation in case `dx` is tiny. Ridders uses this "floor" so that it never claims an error smaller than
 rounding can explain.
 
-### Second differences (934-1040)
+### Second differences (938-1044)
 
-**The code** (deriv.hpp, lines 934-951, 973-993, 1009-1018, 1033-1040):
+**The code** (deriv.hpp, lines 938-955, 977-997, 1013-1022, 1037-1044):
 
 ```cpp
 template<real T>
@@ -1438,7 +1456,7 @@ template<real T>
 constexpr std::expected<SecondDifference<T>, error>
     second_difference_of(T const &f_lo, T const &f_mid, T const &f_hi, T const &h_lo, T const &h_hi)
 {
-    // Every difference is checked before it is formed, as in difference(): two first differences that
+    // Every difference is checked before it is formed, as in difference_of(): two first differences that
     // overflow with the same sign would otherwise give inf - inf.
     if (!math::isfinite(f_lo) || !math::isfinite(f_mid) || !math::isfinite(f_hi))
         return std::unexpected(error::non_finite);
@@ -1477,7 +1495,7 @@ constexpr T second_floor(SecondDifference<T> const &d, T const &f_mid)
 }
 ```
 
-**`second_difference_of(f_lo, f_mid, f_hi, h_lo, h_hi)` (973-993)** computes f'' from three points that need not be
+**`second_difference_of(f_lo, f_mid, f_hi, h_lo, h_hi)` (977-997)** computes f'' from three points that need not be
 evenly spaced:
 
 ```
@@ -1507,12 +1525,12 @@ of each other is exact. For `x_hi = fl(x + h)` with `0 < h <= |x|`, `x_hi` and `
 Only then does it divide by the half-sum of the offsets, and it checks that result too. `h^2` is never formed: in
 double it underflows for `h` below about 1.5e-154.
 
-**`second_difference(fn, x, f0, x_lo, x_hi)` (1009-1018)** computes the real offsets `x - x_lo` and `x_hi - x`,
+**`second_difference(fn, x, f0, x_lo, x_hi)` (1013-1022)** computes the real offsets `x - x_lo` and `x_hi - x`,
 evaluates the two outer points, and takes `f0 = fn(x)` from the caller, who has it already. The comment to the
 previous function records that in the prototype, using the nominal step instead of the real offsets made the worst
 case for float 8.7 times the error estimate, against 1.4.
 
-**`second_floor(d, f_mid)` (1033-1040)** propagates each value's rounding through the same formula, so it is the
+**`second_floor(d, f_mid)` (1037-1044)** propagates each value's rounding through the same formula, so it is the
 rounding floor of a second difference:
 
 ```
@@ -1522,9 +1540,9 @@ rounding floor of a second difference:
 It saturates at every step, because each step can overflow on its own. The comment gives one example for each case:
 `fn = 1e300` with `h = 1e-300` overflows the inner division, while `fn = 1` with `h = 1e-170` overflows only the last.
 
-### Weighted sums (1047-1113): the general case
+### Weighted sums (1051-1117): the general case
 
-**The code** (deriv.hpp, lines 1047-1061, 1084-1113):
+**The code** (deriv.hpp, lines 1051-1065, 1088-1117):
 
 ```cpp
 template<real T>
@@ -1573,13 +1591,13 @@ constexpr std::expected<WeightedSum<T>, error>
 
 Rules with more than three points use their table directly.
 
-**`WeightedSum<T>` (1047-1061)** holds four things:
+**`WeightedSum<T>` (1051-1065)** holds four things:
 
 - the sum itself;
 - its "magnitude", the sum of each term's rounding, for Ridders' floor;
 - the values at nodes -1 and +1, if the rule has them. Ridders uses these to estimate `f'` (section 9).
 
-**`weighted_sum<Magnitude>(fn, table, x, h, f0)` (1084-1113)** loops over the nodes. For each:
+**`weighted_sum<Magnitude>(fn, table, x, h, f0)` (1088-1117)** loops over the nodes. For each:
 
 1. **Get the value `fk`.** If the node is 0 and the caller passed `f0` (an `std::optional`), use it: Ridders
    evaluates `fn(x)` once and reuses it for every level. Otherwise form the point `x + node * h` as a named `T const`
@@ -1597,9 +1615,9 @@ and `-inf + inf` is NaN, a compile error in a `static_assert`. With the checks, 
 `Magnitude` is a template parameter, not a run-time flag, so the stencils, which pass `false`, don't pay for the
 extra arithmetic: `if constexpr` removes it.
 
-### `largest_node` and `reach` (1122-1143)
+### `largest_node` and `reach` (1126-1147)
 
-**The code** (deriv.hpp, lines 1122-1143):
+**The code** (deriv.hpp, lines 1126-1147):
 
 ```cpp
 template<std::size_t Size>
@@ -1626,9 +1644,9 @@ For `Central<2>` that is 2, 2, 4, 4 for f' to f''''; for `Forward<1>` it is `2N`
 
 ---
 
-## 8. `stencil_derivative`: the fixed-step methods (lines 1145-1219)
+## 8. `stencil_derivative`: the fixed-step methods (lines 1149-1222)
 
-**The code** (deriv.hpp, lines 1162-1219), explained below:
+**The code** (deriv.hpp, lines 1166-1222), explained below:
 
 ```cpp
 template<typename S, int N, real T, typename F>
@@ -1669,10 +1687,9 @@ constexpr std::expected<T, error> stencil_derivative(F &fn, T const &x, T const 
             // denominator * h, then h N - 1 more times, never h^N (h^4 underflows below 1.2e-77 in double):
             // with dyadic x and a power-of-two h the result is then exact for polynomials of degree up to
             // N + order - 1. The divisions are ordered so that they neither underflow nor overflow
-            // spuriously (divide_by_powers). Node rounding adds about
-            // S / 2 * eps * |x f'| / h^N, the same order as fn's rounding. Neighbouring points must differ:
-            // at h near 0.6 ulp(x), x + h and x + 2h round to the same value, and the rule would return a
-            // finite but wrong value.
+            // spuriously (divide_by_powers). Node rounding adds about S / 2 * eps * |x f'| / h^N, the same
+            // order as fn's rounding. Neighbouring points must differ: at h near 0.6 ulp(x), x + h and x + 2h
+            // round to the same value, and the rule would return a finite but wrong value.
             for (std::size_t k = 1; k < size; ++k) {
                 int const a = table.nodes[k - 1];
                 int const b = table.nodes[k];
@@ -1747,7 +1764,7 @@ values. The rounding of the points adds about `S / 2 * eps * |x f'| / h^N`, the 
 
 ---
 
-## 9. Ridders' extrapolation (lines 1221-1575)
+## 9. Ridders' extrapolation (lines 1224-1578)
 
 This is the most complex part of the file. A short summary of the tableau the code builds comes first, then the
 pieces, then the main function from top to bottom, then three worked examples.
@@ -1775,9 +1792,9 @@ of `h` only, and `2^j` for the forward base, whose error has every power.
 The method estimates the error of every entry, keeps the entry with the smallest estimate, and stops when further
 levels only add rounding. Each halving of `h` multiplies the base rule's rounding by `2^N`.
 
-### The constants (1221-1265)
+### The constants (1224-1268)
 
-**The code** (deriv.hpp, lines 1229-1234, 1245-1265):
+**The code** (deriv.hpp, lines 1232-1237, 1248-1268):
 
 ```cpp
 template<std::size_t N, real T>
@@ -1794,20 +1811,20 @@ inline constexpr std::array<int, 4> ridders_divisors{ 32, 4, 4, 4 };
 inline constexpr int one_sided_divisor = 32;
 ```
 
-- **`filled<N>(v)` (1229-1234)** returns a `std::array<T, N>` with every element equal to `v`.
+- **`filled<N>(v)` (1232-1237)** returns a `std::array<T, N>` with every element equal to `v`.
 
   **C++ note: why not `std::array<T, 32> a{};`?** That needs `T` to be default-constructible, which `nxx::real` does
   not require. `filled` builds the array by repeating `v` through a parameter pack: `((void)I, v)...` expands to
   `v, v, v, ...`, once per index in `std::make_index_sequence<N>`. The `(void)I,` part only uses `I` to make the
   expansion happen.
-- **`ridders_levels = 32` (1245)** is the total number of levels the method may compute, *including restarts*. It
+- **`ridders_levels = 32` (1248)** is the total number of levels the method may compute, *including restarts*. It
   caps the cost, but it is only a guard: the comment notes that a typical f' result takes 5 to 11 levels. With 2
   evaluations per level for central f', that caps the cost at 64. The other limits are in the comment.
 - **`ridders_divisors`, `one_sided_divisor`** are the initial steps from section 5.
 
-### `Level<T>` and `ridders_level<S, N>` (1272-1361): one entry of column 0
+### `Level<T>` and `ridders_level<S, N>` (1275-1364): one entry of column 0
 
-**The code** (deriv.hpp, lines 1272-1280, 1310-1361):
+**The code** (deriv.hpp, lines 1275-1283, 1313-1364):
 
 ```cpp
 template<real T>
@@ -1847,7 +1864,7 @@ constexpr std::expected<Level<T>, error> ridders_level(F &fn, T const &x, T cons
         return Level<T>{ d->value, detail::second_floor(*d, f_1) };
     } else {
         constexpr auto table = detail::make_table<N>(S{});
-        constexpr int reach = detail::largest_node(table);
+        constexpr int k_max = detail::largest_node(table);
         std::optional<T> const cached = f0;
         auto const s = detail::weighted_sum<true>(fn, table, x, h, cached);
         if (!s) return std::unexpected(s.error());
@@ -1860,7 +1877,7 @@ constexpr std::expected<Level<T>, error> ridders_level(F &fn, T const &x, T cons
         T const slope = central
                             ? detail::saturating_quotient(detail::distance(s->f_plus, s->f_minus), T(T(2) * h))
                             : detail::saturating_quotient(detail::distance(s->f_plus, f0), h);
-        T const spread = T(T(eps / T(2)) * T(math::abs(x) + T(reach) * h)) * T(weights);
+        T const spread = T(T(eps / T(2)) * T(math::abs(x) + T(k_max) * h)) * T(weights);
         T const divisor = T(table.denominator) * h;
         T const value = detail::divide_by_powers<N, false>(s->value, divisor, h);
         T const rounding = detail::divide_by_powers<N, true>(s->magnitude, divisor, h);
@@ -1906,12 +1923,12 @@ Every step saturates, and the two parts are added with `saturating_sum`. The com
 the second part: the prototype's central f''' of `exp(10x)` on [1, 3] was covered by the estimate (estimate at least
 the actual error) in 96.3% of the cases without it, and 99.0% with it.
 
-**A naming detail.** Inside this branch, `constexpr int reach = detail::largest_node(table);` (1339) is K, not the
-`q` returned by the function `detail::reach()`. The local name shadows the function's name, harmlessly, since the
-function is always called with its `detail::` qualification. `weights` is the sum of absolute numerators, computed by
-a small `constexpr` lambda.
+**A naming detail.** Inside this branch, `constexpr int k_max = detail::largest_node(table);` (1342) is K, the
+largest node, not the `q` returned by the function `detail::reach()`. (Until 5f84e14 the local was called `reach`,
+which shadowed the function's name.) `weights` is the sum of absolute numerators, computed by a small `constexpr`
+lambda.
 
-### `propagated_floor(f_new, f_old, r)` (1376-1383): the floor of an extrapolated entry
+### `propagated_floor(f_new, f_old, r)` (1379-1386): the floor of an extrapolated entry
 
 An entry is `A[i][j] = (r a - b) / (r - 1)`, where `a = A[i][j-1]` and `b = A[i-1][j-1]` (the difference form,
 rearranged). If `a` carries a rounding error of up to `fa` and `b` up to `fb`, then `A[i][j]` carries up to
@@ -1938,9 +1955,9 @@ coefficients alternate in sign, so the formula gives exactly `sum |coefficient_k
 which is small (1, 3, 7, ...), so rounding is amplified about 3.5 times by the time it reaches a useful entry. In the
 central tableau, dividing by `4^j - 1` (3, 15, 63, ...) amplifies it only about 1.4 times.
 
-### `ridders<S, N>(fn, x, h)` (1420-1575), from top to bottom
+### `ridders<S, N>(fn, x, h)` (1423-1578), from top to bottom
 
-**The code** (deriv.hpp, lines 1420-1575). The whole function comes first; the steps below go through it piece by piece,
+**The code** (deriv.hpp, lines 1423-1578). The whole function comes first; the steps below go through it piece by piece,
 and their fragments are shortened, with checks summarised as comments:
 
 ```cpp
@@ -2014,7 +2031,7 @@ constexpr std::expected<Estimate<T>, error> ridders(F &fn, T const &x, T const &
                 T factor = T(1);
                 // Both the difference and the sum are checked before they are formed: finite entries of
                 // opposite sign can differ by more than max.
-                for (std::size_t j = 1; j <= i && finite; ++j) {
+                for (std::size_t j = 1; j <= i; ++j) {
                     factor = T(factor * T(ratio));
                     finite = detail::sum_fits(row[j - 1], T(T(0) - prev[j - 1]));
                     if (!finite) break;
@@ -2105,7 +2122,7 @@ constexpr std::expected<Estimate<T>, error> ridders(F &fn, T const &x, T const &
 The function runs one tableau after another (restarts), each one level after another, until it can return a
 result it trusts or runs out of levels.
 
-#### Setup (1423-1453)
+#### Setup (1426-1456)
 
 Facts fixed at compile time, from S's table:
 
@@ -2135,7 +2152,7 @@ Then the working storage:
 - **`h_start`:** the initial step of the current tableau.
 - **`budget`:** the levels left, starting at 32.
 
-#### The outer loop: one tableau per pass (1455-1572)
+#### The outer loop: one tableau per pass (1458-1575)
 
 It runs while budget remains. At the start of each pass it resets the per-tableau state:
 
@@ -2144,7 +2161,7 @@ It runs while budget remains. At the start of each pass it resets the per-tablea
 - `stall`: how many levels in a row brought no improvement;
 - the flags `restart` and `resolution`.
 
-#### The inner loop: one level per pass (1466-1546)
+#### The inner loop: one level per pass (1469-1549)
 
 ```cpp
 for (std::size_t i = 0; budget > 0; ++i, h_i = T(h_i / T(2))) {
@@ -2153,7 +2170,7 @@ for (std::size_t i = 0; budget > 0; ++i, h_i = T(h_i / T(2))) {
 Level `i` uses the step `h_i = h_start / 2^i`. The halving happens at the *end* of each pass, which turns out to
 matter for restarts.
 
-**Step 1: can this step be used at all? (1471-1478)**
+**Step 1: can this step be used at all? (1474-1481)**
 
 ```cpp
 bool const fit = detail::fits(x, h_i, q);
@@ -2168,7 +2185,7 @@ coincide. When either fails, we've reached the **resolution** of `x`: the step c
 meaningful. The flag `resolution` records that, and the tableau ends. The points are only formed when `fit` holds,
 so forming them can't overflow.
 
-**Step 2: compute the level (1479-1482)**
+**Step 2: compute the level (1482-1485)**
 
 ```cpp
 --budget;
@@ -2179,7 +2196,7 @@ The level costs one unit of budget. A step too large to fit (only possible for `
 counts as a non-finite level without calling `fn`. It is then handled like any other non-finite level, by
 restarting with a smaller step.
 
-**Step 3: extend the row (1483-1500)**
+**Step 3: extend the row (1486-1503)**
 
 ```cpp
 row[0] = level->value;  floor_row[0] = level->floor;
@@ -2198,7 +2215,7 @@ This is exactly the tableau formula from "What the code implements". Level `i` h
 `row[i]`. Both the
 difference and the sum are checked first: entries of opposite sign can be far apart.
 
-**Step 4: a non-finite level restarts the tableau (1504-1508)**
+**Step 4: a non-finite level restarts the tableau (1507-1511)**
 
 ```cpp
 if (!finite) { restart = true; h_start = T(h_i / T(2)); break; }
@@ -2210,7 +2227,7 @@ a *wider* interval around `x` than this one. If `fn` is bad somewhere within thi
 within theirs too: their values came from a function that isn't smooth there, and an extrapolation built on them
 means nothing. So a fresh tableau starts below the failing step, at `h_i / 2`.
 
-**Step 5: find the best entry (1515-1534)**
+**Step 5: find the best entry (1518-1537)**
 
 ```cpp
 for (j = 1; j <= i; ++j) {
@@ -2238,7 +2255,7 @@ seen in this tableau.
   to learn. This happens for polynomials, and for a derivative that is exactly 0. The comment notes that such a
   derivative then costs 4 to 6 evaluations instead of 64.
 
-**Step 6: bookkeeping (1535-1538)**
+**Step 6: bookkeeping (1538-1541)**
 
 ```cpp
 diagonal = row[i];
@@ -2250,7 +2267,7 @@ if (exact) break;
 check after the tableau. The swap makes the current row the "previous" one for the next level; the old previous row
 becomes scratch space.
 
-**Step 7: the stall rule (1542-1545)**
+**Step 7: the stall rule (1545-1548)**
 
 ```cpp
 if (i > 0) { stall = improved ? 0 : stall + 1; if (stall == 2) break; }
@@ -2260,7 +2277,7 @@ If two levels in a row bring no better estimate, rounding has started to win, an
 worse: each halving multiplies the rounding of `D` by `2^N`. So the tableau ends. Why two and not one? The comment
 records a Runge-function case that stopped too early, with an error of 3.7e-5, when one level was allowed.
 
-#### After a tableau (1547-1572)
+#### After a tableau (1550-1575)
 
 ```cpp
 if (restart) continue;          // a non-finite level: start the next tableau (h_start was set in step 4)
@@ -2270,7 +2287,7 @@ if (!have_best) break;          // not even two levels: give up
 `have_best` needs at least two levels, because the first level has no extrapolated entry. It can be false when the
 resolution of `x` was reached almost at once, or the budget ran out.
 
-**The diagonal check (1552-1554):**
+**The diagonal check (1555-1557):**
 
 ```cpp
 T const disagreement = detail::distance(best, diagonal);
@@ -2282,7 +2299,7 @@ neighbouring entries happen to agree while both are wrong. This is aliasing, whi
 functions. Requiring agreement with the latest, most extrapolated entry catches most such cases; the comment says it
 cut the prototype's uncovered cases from 3.9% to under 1%.
 
-**The untrusted test (1562):**
+**The untrusted test (1565):**
 
 ```cpp
 bool const untrusted = abs_error >= T(math::abs(best) / T(4)) && T(abs_error / T(64)) > best_floor;
@@ -2302,7 +2319,7 @@ Condition 2 protects a derivative that is truly 0 or tiny. Its estimate is about
 (`abs_error / 64`, not `64 * best_floor`) because the floor may be `max` and a multiplication could overflow. The
 comment records how the factors 4 and 64 were chosen.
 
-**Return, or restart (1563-1571):**
+**Return, or restart (1566-1574):**
 
 ```cpp
 if (!untrusted || resolution) return result;
@@ -2323,7 +2340,7 @@ This "fast descent" was added in Phase 5, for all three Ridders methods. Before 
 of a pole close to `x`. The comment lists what that broke (central Ridders missed poles 1e-3 and 1e-4 from `x`; the
 one-sided methods failed for `sqrt` and `log` at 1e-6 and 1e-8) and what was tried instead.
 
-**The end (1573-1574):** when the budget is spent, the last untrusted result is better than nothing, so it is
+**The end (1576-1577):** when the budget is spent, the last untrusted result is better than nothing, so it is
 returned if there is one. Otherwise the call fails with `non_finite`.
 
 ### Worked example 1: a smooth function, f' of exp at x = 1 from h = 1/32
@@ -2437,7 +2454,7 @@ steps form one unbroken sequence from 1/32 down to 2^-20. Only the tableau aroun
 
 ---
 
-## 10. `BackwardRidders` and `Mirrored` (lines 1577-1603, 1623-1632)
+## 10. `BackwardRidders` and `Mirrored` (lines 1580-1606, 1628-1636)
 
 `BackwardRidders` must evaluate `fn` only at `x` and below. The trick: reflect the function. Let `g(t) = fn(-t)`.
 Then the points above `-x` for `g` are the points below `x` for `fn`, and by the chain rule
@@ -2467,7 +2484,7 @@ return detail::ridders<Forward<1>, N>(mirrored, T(-x), h)
 - **A `Backward<1>` table would differ.** Its nodes would be -N to 0, so it would sum its terms starting from
   `x - N h`, which rounds differently. And the engine's one-sided logic tests "the first node is 0".
 
-**`Mirrored<F, T>` (1587-1603)** is the function `g`:
+**`Mirrored<F, T>` (1590-1606)** is the function `g`:
 
 ```cpp
 template<typename F, real T>
@@ -2495,9 +2512,9 @@ type overloads `operator&`.
 
 ---
 
-## 11. `derivative_of`: a derivative as a callable (lines 1826-1911)
+## 11. `derivative_of`: a derivative as a callable (lines 1831-1917)
 
-**The code** (deriv.hpp, lines 1840-1870, 1908-1911):
+**The code** (deriv.hpp, lines 1845-1875, 1914-1917):
 
 ```cpp
 template<typename M, int N, typename G>
@@ -2530,7 +2547,7 @@ auto d = derivative_of<Ridders, 2>(fn);   // d(x) gives the same result as deriv
 auto r = d(1.0);                          // a std::expected<Estimate<double>, error>
 ```
 
-**`derivative_of(F &&fn)` (1908-1911)** returns a `DerivativeOf<M, N, std::decay_t<F>>` holding a *copy* of `fn`.
+**`derivative_of(F &&fn)` (1914-1917)** returns a `DerivativeOf<M, N, std::decay_t<F>>` holding a *copy* of `fn`.
 
 - **`std::decay_t<F>`** is "the type you'd get by passing `fn` by value": a reference is removed, and a function type
   becomes a function pointer. So a lambda is copied (or moved, if passed as a temporary), and a free function is
@@ -2540,7 +2557,7 @@ auto r = d(1.0);                          // a std::expected<Estimate<double>, e
 - **The constraint.** It is only `std::constructible_from<std::decay_t<F>, F>`. At this point the real type `T` isn't
   known (it is decided at each call `d(x)`), so the callable and exactness checks can't be made yet.
 
-**`DerivativeOf<M, N, G>` (1840-1870)** has one member, `G fn`, and two functions.
+**`DerivativeOf<M, N, G>` (1845-1875)** has one member, `G fn`, and two functions.
 
 **The constructor:**
 
@@ -2583,9 +2600,9 @@ header, where the user couldn't put a pragma, so a warning there could not be si
 
 ---
 
-## 12. `std::formatter<nxx::deriv::error>` (lines 1915-1951)
+## 12. `std::formatter<nxx::deriv::error>` (lines 1921-1957)
 
-**The code** (deriv.hpp, lines 1916-1951):
+**The code** (deriv.hpp, lines 1922-1957):
 
 ```cpp
 namespace std {
