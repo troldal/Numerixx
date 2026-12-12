@@ -640,8 +640,7 @@ namespace nxx::deriv {
          * called. A point lies within K h of x, so it stays at least about K h below max: max - q h is rounded by at
          * most half an ulp of max, and K h of margin keeps a rounded point from tying up to infinity, as it could with
          * a margin of 0 (q = K). The divisor is at most q h <= max / 2. The check cannot overflow itself: q h <= max /
-         * 2, and max - q h only subtracts. For Central<2> and f', and for Ridders' levels of f' and f'', q = 2; for
-         * Ridders' levels of f''' and f'''', which reach x +- 2h, q = 4.
+         * 2, and max - q h only subtracts. q is reach() of the rule's table (of the base stencil for Ridders' levels).
          *
          * @tparam T The real type.
          * @param x The point, finite.
@@ -979,7 +978,7 @@ namespace nxx::deriv {
         constexpr std::expected<SecondDifference<T>, error>
             second_difference_of(T const &f_lo, T const &f_mid, T const &f_hi, T const &h_lo, T const &h_hi)
         {
-            // Every difference is checked before it is formed, as in difference(): two first differences that
+            // Every difference is checked before it is formed, as in difference_of(): two first differences that
             // overflow with the same sign would otherwise give inf - inf.
             if (!math::isfinite(f_lo) || !math::isfinite(f_mid) || !math::isfinite(f_hi))
                 return std::unexpected(error::non_finite);
@@ -1202,10 +1201,9 @@ namespace nxx::deriv {
                     // denominator * h, then h N - 1 more times, never h^N (h^4 underflows below 1.2e-77 in double):
                     // with dyadic x and a power-of-two h the result is then exact for polynomials of degree up to
                     // N + order - 1. The divisions are ordered so that they neither underflow nor overflow
-                    // spuriously (divide_by_powers). Node rounding adds about
-                    // S / 2 * eps * |x f'| / h^N, the same order as fn's rounding. Neighbouring points must differ:
-                    // at h near 0.6 ulp(x), x + h and x + 2h round to the same value, and the rule would return a
-                    // finite but wrong value.
+                    // spuriously (divide_by_powers). Node rounding adds about S / 2 * eps * |x f'| / h^N, the same
+                    // order as fn's rounding. Neighbouring points must differ: at h near 0.6 ulp(x), x + h and x + 2h
+                    // round to the same value, and the rule would return a finite but wrong value.
                     for (std::size_t k = 1; k < size; ++k) {
                         int const a = table.nodes[k - 1];
                         int const b = table.nodes[k];
@@ -1341,7 +1339,7 @@ namespace nxx::deriv {
                 return Level<T>{ d->value, detail::second_floor(*d, f_1) };
             } else {
                 constexpr auto table = detail::make_table<N>(S{});
-                constexpr int reach = detail::largest_node(table);
+                constexpr int k_max = detail::largest_node(table);
                 std::optional<T> const cached = f0;
                 auto const s = detail::weighted_sum<true>(fn, table, x, h, cached);
                 if (!s) return std::unexpected(s.error());
@@ -1354,7 +1352,7 @@ namespace nxx::deriv {
                 T const slope = central
                                     ? detail::saturating_quotient(detail::distance(s->f_plus, s->f_minus), T(T(2) * h))
                                     : detail::saturating_quotient(detail::distance(s->f_plus, f0), h);
-                T const spread = T(T(eps / T(2)) * T(math::abs(x) + T(reach) * h)) * T(weights);
+                T const spread = T(T(eps / T(2)) * T(math::abs(x) + T(k_max) * h)) * T(weights);
                 T const divisor = T(table.denominator) * h;
                 T const value = detail::divide_by_powers<N, false>(s->value, divisor, h);
                 T const rounding = detail::divide_by_powers<N, true>(s->magnitude, divisor, h);
@@ -1492,7 +1490,7 @@ namespace nxx::deriv {
                         T factor = T(1);
                         // Both the difference and the sum are checked before they are formed: finite entries of
                         // opposite sign can differ by more than max.
-                        for (std::size_t j = 1; j <= i && finite; ++j) {
+                        for (std::size_t j = 1; j <= i; ++j) {
                             factor = T(factor * T(ratio));
                             finite = detail::sum_fits(row[j - 1], T(T(0) - prev[j - 1]));
                             if (!finite) break;
@@ -1622,11 +1620,12 @@ namespace nxx::deriv {
         template<typename M, int N, real T, typename F>
         constexpr std::expected<Estimate<T>, error> derivative_with_step(F &fn, T const &x, T const &h)
         {
-            // The step is the caller's input, often computed: validated here, before fn is called, the same way in
-            // debug and release builds and in constant expressions (comparisons only, so a NaN is no arithmetic).
-            if (!(h > T(0)) || !math::isfinite(h)) return std::unexpected(error::non_finite);
+            // The step and the point are the caller's input, often computed: validated here, before fn is called, the
+            // same way in debug and release builds and in constant expressions (comparisons only, so a NaN is no
+            // arithmetic). Ridders evaluates fn(x) before its first overflow check; a stencil's check rejects a
+            // non-finite x as well.
+            if (!(h > T(0)) || !math::isfinite(h) || !math::isfinite(x)) return std::unexpected(error::non_finite);
             if constexpr (std::same_as<M, BackwardRidders>) {
-                if (!math::isfinite(x)) return std::unexpected(error::non_finite);
                 // ForwardRidders on fn(-t) at -x. Negation is exact and rounding symmetric, so fn receives exactly the
                 // points x - k h, and the result is that of a backward base by construction; a Backward<1> table would
                 // sum its terms from x - N h and round differently. The N-th derivative changes sign for odd N.
@@ -1636,7 +1635,6 @@ namespace nxx::deriv {
                     return e;
                 });
             } else if constexpr (detail::extrapolation<M>) {
-                if (!math::isfinite(x)) return std::unexpected(error::non_finite);
                 return detail::ridders<detail::base<M>, N>(fn, x, h);
             } else {
                 return detail::stencil_derivative<M, N>(fn, x, h).transform(
