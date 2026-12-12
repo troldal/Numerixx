@@ -58,3 +58,6 @@ __pycache__/
 # GSD capabilities installed from .planning/capabilities/ (the install copy and its ledger; consent lives in the user folder)
 /.gsd/
 /.gsd-capabilities.json
+
+# GSD's machine-readable state, rewritten at every phase and state command from ROADMAP.md and STATE.md
+/.planning/state.json
