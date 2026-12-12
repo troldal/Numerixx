@@ -51,3 +51,6 @@ build/
 
 # Python bytecode (the documentation extension)
 __pycache__/
+
+# Research briefs and source checks (they quote copyrighted sources)
+/.planning/research/

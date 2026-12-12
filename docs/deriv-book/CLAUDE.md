@@ -6,8 +6,8 @@ the library's rules). `BRIEF.md` holds the approved approach and the starting ma
 holds the outline, the targets and the ownership, and wins over `BRIEF.md` once approved.
 
 The book is to become *Numerical Methods with Numerixx*, a part per module, and to lose its API reference
-(`docs/design.md`, Documentation; `docs/plan.md`, Milestone 5). Until Milestone 5's Phase 1 rewrites these rules, they
-hold as written for the deriv book.
+(`docs/design.md`, Documentation; `.planning/ROADMAP.md`, Phase 12). Until Phase 12 rewrites these rules, they hold
+as written for the deriv book.
 
 ## Decisions by the author (fixed)
 

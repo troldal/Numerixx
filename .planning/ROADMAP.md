@@ -1,0 +1,168 @@
+# Roadmap: Numerixx
+
+## Overview
+
+Numerixx 2 grows one module at a time, each with its chapter in the user manual and, over time, its part in the
+book *Numerical Methods with Numerixx*. Milestones are releases. Phase numbers run on across milestones; they start
+at 10, so that the manual's Phase 10 keeps the number its commits and review files carry.
+
+## Milestones
+
+- **Before GSD**: Milestones 1 to 5 of the old plan (deriv, roots, the manual's Phases 1 to 9, quadrature, the book's
+  plan), archived with their evidence in `.planning/milestones/pre-gsd-plan.md`
+- **v2.0 First release of Numerixx 2** - Phases 10-13 (in progress)
+- **Later releases**: the modules of the proposal of 2026-10-29 (`nxx::optimize`, `nxx::interpolate`, `nxx::lsq`,
+  `nxx::multiroots`, `nxx::poly`, the book's parts), each a milestone when the user starts it:
+  `.planning/milestones/module-proposal-2026-10-29.md`
+
+## Phases
+
+<details>
+<summary>Before GSD (shipped to dev, 2026-10-20 to 2026-12-12)</summary>
+
+- `nxx::deriv` (Milestone 1, Phases 1-5), `nxx::roots` (Milestone 2, Phases 1-7), the manual (Milestone 3,
+  Phases 1-9), `nxx::quadrature` (Milestone 4, Phases 1-5), the book's first plan (Milestone 5): see
+  `.planning/milestones/pre-gsd-plan.md`.
+
+</details>
+
+### v2.0 First release of Numerixx 2 (In Progress)
+
+**Milestone Goal:** deriv, roots and quadrature released with their manual chapters, the API reference and the book's
+first part; the scope of the release itself is decided in Phase 13.
+
+- [ ] **Phase 10: The roots chapter of the manual** - rewritten through the manual's workflow (stage 4 of 7 next)
+- [ ] **Phase 11: The quadrature chapter of the manual** - the same workflow
+- [ ] **Phase 12: From the deriv book to the general book** - *Numerical Methods with Numerixx*, deriv as its part
+- [ ] **Phase 13: Release 2.0** - hosting, versioning, the release itself (scope to be decided by the user)
+
+## Phase Details
+
+### Phase 10: The roots chapter of the manual
+**Goal**: The `nxx::roots` chapter rewritten to the theory cap and the budgets, through the manual's workflow
+(`docs/sphinx/CLAUDE.md`), to the approved plan `docs/sphinx/PHASE10_PLAN.md`
+**Depends on**: Nothing (in progress before GSD; stages 1 to 3 done: 41db947)
+**Requirements**: DOC-01
+**Success Criteria** (what must be TRUE):
+  1. Every page within its budget or with the editor's reason in the plan; `numerixx_docs` builds with no warning
+  2. Review round, decision letter and revision done (`docs/sphinx/reviews/P10-*.md`)
+  3. All five toolchains, the site and the PDF, CI; the Codex review and its adopted findings
+**Plans**: the manual's stages 4 to 7 (edit, review, revision, release)
+
+### Phase 11: The quadrature chapter of the manual
+**Goal**: The `nxx::quadrature` chapter through the same workflow
+**Depends on**: Phase 10
+**Requirements**: DOC-02
+**Success Criteria** (what must be TRUE):
+  1. Plan approved after the critic's review; evidence, draft, edit, review and revision done
+  2. All five toolchains, the site and the PDF, CI; the Codex review and its adopted findings
+**Plans**: TBD
+
+### Phase 12: From the deriv book to the general book
+**Goal**: The deriv book becomes *Numerical Methods with Numerixx*, with deriv as its first part and no API reference
+left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
+**Depends on**: Phase 10
+**Requirements**: BOOK-01
+**Success Criteria** (what must be TRUE):
+  1. Plan approved (title, names, structure, the book's rules for several modules, the API material taken out)
+  2. `numerixx_book` builds with no warning and the book's examples pass on all five toolchains
+**Plans**: TBD
+
+### Phase 13: Release 2.0
+**Goal**: Numerixx 2.0 released; the open decisions of the manual settled
+**Depends on**: Phases 10, 11, 12
+**Requirements**: REL-01
+**Success Criteria** (what must be TRUE):
+  1. The user has decided hosting (GitHub Pages from CI, or Read the Docs) and versioning, with `linkcheck` and the
+     install section of getting-started
+  2. The release scope is decided and met; the pull request to `master` is opened when the user asks
+**Plans**: TBD
+
+## Progress
+
+| Phase | Milestone | Plans Complete | Status | Completed |
+|-------|-----------|----------------|--------|-----------|
+| 10. The roots chapter of the manual | v2.0 | 0/4 | In progress | - |
+| 11. The quadrature chapter of the manual | v2.0 | 0/0 | Not started | - |
+| 12. From the deriv book to the general book | v2.0 | 0/0 | Not started | - |
+| 13. Release 2.0 | v2.0 | 0/0 | Not started | - |
+
+## Backlog
+
+The deferred features of the old plan, each with the trigger that brings it back. A feature leaves the backlog as a
+phase when the user chooses it.
+
+
+### Documentation
+
+- The same purpose-first Doxygen pass for `roots.hpp`, `deriv.hpp` and `math.hpp`, if the user wants it after
+  `quadrature.hpp`'s.
+- In the quadrature chapter: combinators over methods (a substitution as a method), until a reader asks.
+- The reference in print (Milestone 3 Phase 6's read of the PDF, items 6 and 7): `@code` examples in the headers that
+  lose their indentation (on the site too); header comments that cite internal files (`PHASE4_API.md`,
+  `docs/<module>/design.md`, `costs.py`); ASCII math and curly-quoted code in reference prose; `@tparam` on a concept
+  rendered as "tparam T"; declarations split from their template line at page breaks, near-empty pages, and the
+  hyphenated headers of the roots costs table. Changes to `include/` need the user's approval.
+
+### Derivatives (`nxx::deriv`)
+
+- Gradients and Jacobians, until a module needs them.
+- For `derivative_of` (`docs/roots/PHASE3_API.md`): a step or scale (a lambda around `derivative(fn, x, h)` does it
+  now), and a second call operator that takes fn(x) from the caller, so that Halley's numerical f'' need not evaluate
+  it again.
+
+Customization (reviewed 2026-10-25 with a usage sketch and a simplicity review; every item can be added without
+breaking the API, so none needs a hook now). For `nxx::quadrature` the open method protocol is Phase 3a
+(`docs/quadrature/PHASE3A_API.md`, approved 2026-11-02); the same for deriv and roots follows it
+(`docs/open-closed/ANALYSIS.md`, section 10):
+- An open method protocol, so that a user's method works in `derivative<M>`: method objects with a const member
+  template, which also carry parameters. Until a library algorithm is generic in the method (gradients, Jacobians,
+  `derivatives<M, N>`) and a user needs a method of their own in it. A spike compiled it in constant expressions on
+  GCC, Clang and MSVC. Reconsidered after roots' Phase 7 (2026-11-09) and kept deferred: unlike `solve` and
+  `integrate`, `derivative<M>` owns no loop, stop test or bound to give a user's method, and roots already takes any
+  derivative callable. The trigger is the first gradient or Jacobian routine, whichever module it lands in (the
+  nonlinear least squares in scope): design `derivative_method` (`docs/open-closed/ANALYSIS.md` 6.5) against it then,
+  so that it takes the library's stencils and Ridders, a complex step, or an adaptor around a user's automatic
+  differentiation. The internal half of 6.5 (stencils by nodes, one table builder, the `Central<2>` fast paths
+  tested on the table's nodes) changes no API and may come earlier, when deriv is touched anyway.
+- fn's noise level (fn accurate to eta rather than eps), attached to fn, e.g. `with_noise(fn, 1e-10)`, for every
+  method: Ridders' floor and the stencils' default step. The only item with a numerical case: at relative noise 1e-8
+  Ridders' estimate covered the error in 90.7% of the book's cases, against 100% on clean fn, and a caller cannot fix
+  that from outside. Until a caller needs a reliable estimate on noisy fn; a prototype study first (coverage, and the
+  untrusted test that a larger floor weakens, on the pole set).
+- Ridders' cost and tolerance (an evaluation cap, an early stop at a tolerance), returning the best estimate so far
+  rather than an error. Until a measured need that a passed step cannot meet.
+- Stencils from arbitrary nodes (`Stencil<-1, 0, 1, 2>`), from the existing generator. Until a node set no built-in
+  family gives; the accuracy order of symmetric sets is not nodes - N, which the default step must account for.
+- Not planned: a scale parameter (pass `default_step<M, N>(x) / max(|x|, 1) * w` for fn's scale w), exposing
+  Ridders' tuned constants, observers (wrap fn), non-uniform points (run-time weights).
+
+Complex numbers (2026-10-25; `docs/deriv/DERIV_TECHNIQUES.md` 2.5 and 2.7):
+- A complex value for a real argument (f: R -> C): the same algorithms, with a value type separate from the argument
+  type, the modulus in the floors and estimates, and overflow guards per component. Until a caller differentiates a
+  complex-valued fn.
+- A complex argument for an analytic fn: the same stencils and Ridders along a real step, and the Cauchy contour
+  method, which gives every order to near machine precision from one set of samples. Needs a generic fn and a complex
+  type; until a module needs derivatives of analytic functions (a root finder for analytic, non-polynomial fn, or
+  Taylor coefficients).
+- Non-analytic fn of a complex argument (Wirtinger derivatives, the 2x2 real Jacobian): with gradients and Jacobians.
+- The complex step (one evaluation, about eps for f'): needs fn written for complex arguments; Boost.Math has
+  `complex_step_derivative`. With the contour method, if ever.
+- Polynomials (planned) get exact derivatives from Horner's scheme and synthetic division, not from `nxx::deriv`. Their
+  complex type (a concept for real and multiprecision types, with `abs` and `isfinite`) is the foundation the items
+  above would reuse.
+
+### Build and tests
+
+- Clang 23 (23.1.4, WSL, 2026-11-03) fails `test_quadrature_tanh_sinh.cpp`: `ts_reciprocal_result`, 1/x on [0, 1] run
+  to the cap in constant evaluation, exceeds the default constexpr step limit ("hit maximum step limit" in
+  `nodes.each`, `quadrature.hpp`), where CI's Clang 22 passes. Before CI moves to Clang 23: the test's budget or the
+  library's step count.
+- With Clang, a class-type real (the tests' `Wrapped` and `Capped`) makes TanhSinh build its levels in constant
+  evaluation during code generation: 31 s and 68 s of a test file's compile, where `double` costs under a second
+  (`-ftime-trace`, 2026-11-03). A user with a type of their own pays it in every file that integrates with it. A
+  question for `include/`, with the user's approval.
+- CI runs clang-cl only on pull requests, pushes to master and manual runs (2026-11-03): ccache cannot keep its
+  dependency files (`CMakeLists.txt`), so it is the one slow job. Run it on `dev` by hand
+  (`gh workflow run ci.yml --ref dev`) when a change could differ there.
+

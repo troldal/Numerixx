@@ -1,8 +1,8 @@
-// The examples in quadrature.hpp's comments (docs/plan.md, Milestone 4 Phase 5a): each block's calls as written, with
-// its free names defined, and the claims its comments make that the other files do not already assert (those are marked
-// where they are). The blocks with a method of one's own (Midpoint, SquareAtLowerEnd, Trapezoid) are asserted in
-// test_quadrature_protocol.cpp, beside those types. References are closed forms (quadrature_check.hpp); tolerances are
-// justified where they are used.
+// The examples in quadrature.hpp's comments (.planning/milestones/pre-gsd-plan.md, Milestone 4 Phase 5a): each
+// block's calls as written, with its free names defined, and the claims its comments make that the other files do not
+// already assert (those are marked where they are). The blocks with a method of one's own (Midpoint,
+// SquareAtLowerEnd, Trapezoid) are asserted in test_quadrature_protocol.cpp, beside those types. References are closed
+// forms (quadrature_check.hpp); tolerances are justified where they are used.
 
 #include "quadrature_check.hpp"
 

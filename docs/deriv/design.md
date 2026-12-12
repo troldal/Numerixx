@@ -1,7 +1,8 @@
 # Design: derivatives (`nxx::deriv`)
 
 Decisions in force for `nxx::deriv`. Each one says why; change it here before changing the code. What holds for every
-module (the library, real types, the general test rules) is in `docs/design.md`; the phases are in `docs/plan.md`.
+module (the library, real types, the general test rules) is in `docs/design.md`; the phases are in `.planning/`
+(before GSD: `.planning/milestones/pre-gsd-plan.md`).
 
 ## Derivatives (`deriv.hpp`)
 

@@ -6,15 +6,18 @@ as in the STL. Numerixx 1.x is at the tag `v1.1.0-legacy`.
 
 ## Modules and milestones
 
-One module per namespace and header. `docs/plan.md` holds a milestone per module with its phases and checkboxes, and
-the deferred features; a phase is done when its `static_assert` and run-time tests pass on every toolchain below,
-locally and in CI.
+One module per namespace and header. The work is planned and tracked with GSD (OpenGSD) in `.planning/`: `STATE.md`
+(where the work stands; read it first), `ROADMAP.md` (milestones, which are releases, their phases numbered on from 10,
+and the backlog of deferred features), `REQUIREMENTS.md`, `PROJECT.md`, `decisions/` (D-numbers by date), `phases/`
+and `config.json`. The plan before GSD, with the evidence of every earlier phase, is
+`.planning/milestones/pre-gsd-plan.md`. A phase is done when its `static_assert` and run-time tests pass on every
+toolchain below, locally and in CI.
 
 | Module | Header | Documents | Test cases | Status |
 |---|---|---|---|---|
-| `nxx::deriv`: derivatives of a scalar function | `deriv.hpp` | `docs/deriv/` | `deriv:*`, `orders:*`, `ridders:*`, `onesided:*` | Milestone 1, done |
-| `nxx::roots`: roots of a real function of one variable | `roots.hpp` | `docs/roots/` | `roots:*` | Milestone 2, Phase 7 current |
-| `nxx::quadrature`: integrals of a function of one variable | `quadrature.hpp` | `docs/quadrature/` | `quadrature:*` | Milestone 4, done |
+| `nxx::deriv`: derivatives of a scalar function | `deriv.hpp` | `docs/deriv/` | `deriv:*`, `orders:*`, `ridders:*`, `onesided:*` | done |
+| `nxx::roots`: roots of a real function of one variable | `roots.hpp` | `docs/roots/` | `roots:*` | done; manual chapter in Phase 10 |
+| `nxx::quadrature`: integrals of a function of one variable | `quadrature.hpp` | `docs/quadrature/` | `quadrature:*` | done |
 
 A module's folder holds its design record (`design.md`: the decisions in force for the module, its primary sources
 and its test rules), its phase specifications (`PHASE<n>_API.md`) and its briefs and surveys. Read the module's
@@ -31,7 +34,11 @@ A module may use another module's public API, never its `detail`.
   `build/<preset>/demo/numerixx_deriv_demo`
 - `cmake/CPM.cmake` fetches the test dependencies; the library itself has none
 - `CMakePresets.json` one preset per toolchain, used locally and in CI (`.github/workflows/ci.yml`)
-- `docs/plan.md` the plan; `docs/design.md` the decisions for every module; `docs/<module>/` per module (above)
+- `.planning/` the plan and the work's state (GSD, above); `docs/design.md` the decisions for every module;
+  `docs/<module>/` per module (above)
+- `.planning/research/` research briefs and source checks (`zotero-researcher`), git-ignored because they quote the
+  sources; what is worth keeping goes into a module's `design.md` with its citation, and the work into
+  `docs/references.bib`. Research folder: `.planning/research/`.
 - `docs/Doxyfile` the API documentation settings, used by the docs targets in `docs/CMakeLists.txt`
 - `docs/sphinx/` the user manual, built as a site (root `index.md`) and a PDF (root `manual.md`), so worded for both,
   organised by module (`roots/`, `deriv/`, each with its overview, tutorial, guide pages and reference;
@@ -90,8 +97,10 @@ Presets: `clang-cl`, `cl`, `gcc`, `clang`, `emscripten`; each builds Debug into 
 
 ## Project-specific constraints
 
-- **Workflow.** Work happens on `dev`. Claude commits and pushes to `dev` after each step the user approves; a PR to
-  `master` is opened only when the user asks. One small step at a time, and the user decides the next one. Since the
+- **Workflow.** Work happens on `dev`, through GSD's phase workflow (`/gsd-discuss-phase`, `/gsd-plan-phase`,
+  `/gsd-execute-phase`, `/gsd-verify-work`; `/gsd-progress` says where the work stands). GSD commits locally on `dev`
+  as it works; a push needs the user's approval and all five toolchains (D5). A PR to `master` is opened only when the
+  user asks. One small step at a time, and the user decides the next one. Since the
   library is header-only, every step changes the public API: propose its API before writing it, as
   `docs/<module>/PHASE<n>_API.md`, reviewed by `numerics-reviewer`, `simplicity-critic` and `usage-sketcher` before it
   goes to the user. Before pushing, build and test on all five toolchains; after pushing, check CI

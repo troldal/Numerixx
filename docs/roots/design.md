@@ -2,7 +2,8 @@
 
 Decisions in force for `nxx::roots`. Each one says why; change it here before changing the code. What holds for every
 module (the library, real types, the general test rules) is in `docs/design.md`; the architecture is in `BRIEF.md`,
-the phases in `docs/plan.md`, and each phase's specification and evidence in `PHASE<n>_API.md`.
+the phases in `.planning/` (before GSD: `.planning/milestones/pre-gsd-plan.md`), and each phase's specification and
+evidence in `PHASE<n>_API.md`.
 
 ## Sources
 
