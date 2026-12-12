@@ -1,9 +1,13 @@
 # A walkthrough of `include/numerixx/roots.hpp`
 
+Status: describes `roots.hpp` as of 904d289 (2026-10-28), before Phase 7 (c73dbe0 to 132d50a) rebuilt the methods on
+the method protocol: what it says of the methods' loops, stop tests and bounds is out of date, and a refresh is in the
+backlog (`.planning/ROADMAP.md`). Later changes: `git log 904d289..HEAD -- include/numerixx/roots.hpp`.
+
 ## How to read this document
 
 This is a walkthrough of the implementation: what each part of the code does, how the parts fit together, and why
-they are written the way they are. It is the companion of `DERIV-WALKTHROUGH.md` and follows its plan. There is no
+they are written the way they are. It is the companion of `docs/deriv/WALKTHROUGH.md` and follows its plan. There is no
 book on `nxx::roots`, so this document also says, briefly, what each method computes. The decisions are recorded in
 `docs/roots/design.md`, and the measurements behind them in `docs/roots/PHASE1_API.md` to `PHASE6_API.md`.
 
@@ -12,15 +16,15 @@ is the way it is: a bug a review found, a count from a prototype, a compiler tha
 document explains the code in the order you need to understand it rather than the order of the file.
 
 Three short sections come first, A to C. A and B are the two constraints that shape almost every line: the code must
-work in constant expressions, and with user-defined real types. `DERIV-WALKTHROUGH.md` explains both at length; here
-they are summarised, with what is particular to root finding. C says what a result of this header means, which every
-algorithm below is built to guarantee. Then sections 0 to 17 go through every declaration.
+work in constant expressions, and with user-defined real types. `docs/deriv/WALKTHROUGH.md` explains both at length;
+here they are summarised, with what is particular to root finding. C says what a result of this header means, which
+every algorithm below is built to guarantee. Then sections 0 to 17 go through every declaration.
 
 Each section shows the exact code of every function it explains, copied from the header with the doc comments
 removed (this text explains them; the `//` comments in the code are kept), so you don't need the header open. The line
 numbers still name where it is. Inside the explanations, some fragments are repeated in a shortened form; they are
 marked as such. Short notes marked **C++ note** explain a language feature where the code uses one that isn't
-everyday C++, and that `DERIV-WALKTHROUGH.md` doesn't already explain.
+everyday C++, and that `docs/deriv/WALKTHROUGH.md` doesn't already explain.
 
 The numbers in the examples come from running the library (GCC 16, double), with `fn` wrapped so that it records
 every point it is called at. I checked every example result against the library.
@@ -38,8 +42,8 @@ for many cases, for example (`tests/test_roots_bracketing.cpp`):
 static_assert(rt::solve<rt::Brent>(square_minus_4, rt::Bracket{ 0.0, 4.0 })->value == 2.0);
 ```
 
-The rule this imposes is the one from `DERIV-WALKTHROUGH.md` A: in a constant expression an operation that overflows
-or produces a NaN is not a value you can test afterwards but a **compile error** (GCC rejects both, Clang the NaN).
+The rule this imposes is the one from `docs/deriv/WALKTHROUGH.md` A: in a constant expression an operation that
+overflows or produces a NaN is not a value you can test afterwards but a **compile error** (GCC rejects both, Clang the NaN).
 The library promises an error value instead, at compile time as at run time. So every operation that *could*
 overflow is checked before it is done.
 
@@ -57,7 +61,7 @@ has a fallback, usually a bisection step, so that a check never ends a search ea
 ## B. User-defined real types
 
 The algorithms accept any `T` that satisfies `nxx::real` (`math.hpp`, lines 29-52), such as Boost.Multiprecision's
-`cpp_bin_float_50` and `cpp_dec_float_50`. `DERIV-WALKTHROUGH.md` B shows the concept and the three habits it
+`cpp_bin_float_50` and `cpp_dec_float_50`. `docs/deriv/WALKTHROUGH.md` B shows the concept and the three habits it
 imposes: constants are written `T(1)`, never `1.0`; a number is never declared `auto` (Boost's expression templates);
 calls into the library are qualified (`detail::...`, `math::...`) against argument-dependent lookup.
 
@@ -133,7 +137,7 @@ away from the sign change of `fn` as evaluated. The bound is about the computed 
 From `math.hpp` the header uses:
 
 - the concept `nxx::real` and `nxx::detail::callable`;
-- `math::abs` and `math::isfinite`, written with comparisons only (shown in `DERIV-WALKTHROUGH.md` section 0);
+- `math::abs` and `math::isfinite`, written with comparisons only (shown in `docs/deriv/WALKTHROUGH.md` section 0);
 - `math::root_epsilon<4, T>()`, the fourth root of epsilon, for Secant's second point.
 
 **The includes** (roots.hpp, lines 31-48):
@@ -349,7 +353,7 @@ struct Steffensen
 };
 ```
 
-Eleven empty tags, as in `nxx::deriv` (`DERIV-WALKTHROUGH.md` section 1 explains tag types). What each method does,
+Eleven empty tags, as in `nxx::deriv` (`docs/deriv/WALKTHROUGH.md` section 1 explains tag types). What each method does,
 in one line each; the sections below explain the code.
 
 | Tag              | Start            | Each new point                                                                      | Section |
@@ -457,7 +461,7 @@ guess `1.0` can't deduce a `Bracket<T>`. Newton and Halley are in both lists, an
 **`values_needed<M>`** is how many values `fn` must give at a point: 1 (the value) for most methods, 2 for Newton (with
 `f'`), 3 for Halley (with `f''`). `detail::gives<F, T, K>` (section 3) checks that `fn` gives at least K.
 
-**`Criteria<std::type_identity_t<T>>`.** `T` is a non-deduced context there (`DERIV-WALKTHROUGH.md` section 2 has
+**`Criteria<std::type_identity_t<T>>`.** `T` is a non-deduced context there (`docs/deriv/WALKTHROUGH.md` section 2 has
 the C++ note), so `T` comes from the bracket or the guess alone, and `{.rel_tol = 1e-10}` converts to a
 `Criteria<cpp_bin_float_50>`. Without it, the braced list couldn't be deduced at all.
 
@@ -537,14 +541,14 @@ it after `fn` returned is too late to convert it. Requiring `T` itself rules bot
 reason the result itself must not be a reference or volatile.
 
 **How the check works.** `is_standard_tuple<R>` is a variable template, false in general and true for the three
-standard tuple-likes, by partial specialisation (the C++ note in `DERIV-WALKTHROUGH.md` section 3). `elements_are`
+standard tuple-likes, by partial specialisation (the C++ note in `docs/deriv/WALKTHROUGH.md` section 3). `elements_are`
 then checks every element type:
 
 **C++ note: `std::index_sequence` and a fold expression.** `std::make_index_sequence<3>{}` is an empty object of type
 `std::index_sequence<0, 1, 2>`. Passing it to `elements_are(std::index_sequence<I...>)` deduces the pack `I...` as
 `0, 1, 2`, and the body expands `(std::same_as<std::tuple_element_t<I, R>, T> && ...)` into
 `same_as<element 0, T> && same_as<element 1, T> && same_as<element 2, T>`. It is the standard way to loop over the
-elements of a tuple at compile time. `consteval` (`DERIV-WALKTHROUGH.md` section 4) makes sure it never runs at run
+elements of a tuple at compile time. `consteval` (`docs/deriv/WALKTHROUGH.md` section 4) makes sure it never runs at run
 time.
 
 ### The value form, and `gives` (385-441)
@@ -577,7 +581,7 @@ concept gives =
   tuple-like. The exclusion matters for a type `T` that can be constructed from a pair: a tuple result is never read
   as a single value.
 - **`derivative_valued<D, T>`:** what a *separate* derivative may return: a value, or a `std::expected` whose value
-  converts to `T`. That is what `nxx::deriv::derivative_of(fn)` returns (`DERIV-WALKTHROUGH.md` section 11), so a
+  converts to `T`. That is what `nxx::deriv::derivative_of(fn)` returns (`docs/deriv/WALKTHROUGH.md` section 11), so a
   numerical derivative can be passed directly. Any `std::expected<U, E>` is accepted, so `nxx::roots` names no type
   of `nxx::deriv`.
 - **`gives<F, T, K>`:** for K = 1, a value or a tuple (a bracketing method on a tuple `fn` uses its first element);
@@ -674,7 +678,7 @@ sequence, as `elements_are` does.
 
 **Why pointers, not references or a lambda.** `fn` may be a function, so `F` may be a function type, and a lambda
 capturing a function reference fails on MSVC in constant evaluation. The same problem, and the same fix, as
-`nxx::deriv`'s `Mirrored` (`DERIV-WALKTHROUGH.md` section 10).
+`nxx::deriv`'s `Mirrored` (`docs/deriv/WALKTHROUGH.md` section 10).
 
 ### The four overloads with separate derivatives (2019-2146)
 
@@ -2728,7 +2732,7 @@ struct formatter<nxx::roots::error> : formatter<string_view>
 };
 ```
 
-The same as `nxx::deriv`'s (`DERIV-WALKTHROUGH.md` section 12), with three names: `std::println("no root: {}",
+The same as `nxx::deriv`'s (`docs/deriv/WALKTHROUGH.md` section 12), with three names: `std::println("no root: {}",
 r.error())` prints `no root: no_sign_change`. The `switch` has no `default`, so that a new enumerator makes the
 compilers warn here until its name is added.
 
@@ -2736,7 +2740,7 @@ compilers warn here until its name is added.
 
 ## 16. Habits you will see everywhere, and why
 
-`DERIV-WALKTHROUGH.md` section 13 lists the habits the two headers share (`T(1)`, never `auto` on a number,
+`docs/deriv/WALKTHROUGH.md` section 13 lists the habits the two headers share (`T(1)`, never `auto` on a number,
 `std::invoke`, qualified calls, check then compute, `!(h > 0)`). These are particular to `roots.hpp`:
 
 | Habit                                                                     | Why                                                                                                                      |

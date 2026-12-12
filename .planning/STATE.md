@@ -42,7 +42,6 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - The research capability (`.gsd/capabilities/`): `zotero-researcher` at `discuss:pre` (step 2 of the move to GSD)
 - The project skills for GSD's agents: the C++ and user-type rules, the five-toolchain check, the research rules
 - `docs/references.bib`
-- `ONESIDED-RIDDERS.md` and `ROOTS-STRUCTURE.md` in the project root: old reports, to archive or delete
 
 ### Blockers/Concerns
 

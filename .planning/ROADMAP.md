@@ -152,6 +152,11 @@ Complex numbers (2026-10-25; `docs/deriv/DERIV_TECHNIQUES.md` 2.5 and 2.7):
   complex type (a concept for real and multiprecision types, with `abs` and `isfinite`) is the foundation the items
   above would reuse.
 
+### Walkthroughs
+
+- `docs/roots/WALKTHROUGH.md` describes `roots.hpp` before Phase 7's method protocol: refresh it, when the user wants
+  to read the current header (2026-12-12).
+
 ### Build and tests
 
 - Clang 23 (23.1.4, WSL, 2026-11-03) fails `test_quadrature_tanh_sinh.cpp`: `ts_reciprocal_result`, 1/x on [0, 1] run

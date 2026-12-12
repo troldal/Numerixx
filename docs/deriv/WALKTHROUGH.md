@@ -1,5 +1,8 @@
 # A walkthrough of `include/numerixx/deriv.hpp`
 
+Status: describes `deriv.hpp` as of 904d289 (2026-10-28). Later changes to the header:
+`git log 904d289..HEAD -- include/numerixx/deriv.hpp`.
+
 ## How to read this document
 
 This is a walkthrough of the implementation: what each part of the code does, how the parts fit together, and why
