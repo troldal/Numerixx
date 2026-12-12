@@ -46,6 +46,10 @@ A module may use another module's public API, never its `detail`.
   say what each does). GSD loads it from `.gsd/` (git-ignored) only with the user's consent: after editing it, and
   once on each machine, run `node ~/.claude/gsd-core/bin/gsd-tools.cjs capability install
   ./.planning/capabilities/numerixx-research --scope project --yes`; check with `gsd-tools capability list`.
+- `.claude/skills/` the project skills GSD's agents read: `numerixx-phase` (how a phase runs under GSD: the API
+  first, a plan per step, the close) and `numerixx-toolchains` (the five-toolchain check and its pitfalls);
+  `.planning/scripts/` their scripts: `test.sh` (GSD's test gate, GCC), `check-toolchains.sh` (every toolchain the
+  machine has), `msvc.bat` (one MSVC preset inside the MSVC environment)
 - `docs/Doxyfile` the API documentation settings, used by the docs targets in `docs/CMakeLists.txt`
 - `docs/sphinx/` the user manual, built as a site (root `index.md`) and a PDF (root `manual.md`), so worded for both,
   organised by module (`roots/`, `deriv/`, each with its overview, tutorial, guide pages and reference;
@@ -110,7 +114,8 @@ Presets: `clang-cl`, `cl`, `gcc`, `clang`, `emscripten`; each builds Debug into 
   user asks. One small step at a time, and the user decides the next one. Since the
   library is header-only, every step changes the public API: propose its API before writing it, as
   `docs/<module>/PHASE<n>_API.md`, reviewed by `numerics-reviewer`, `simplicity-critic` and `usage-sketcher` before it
-  goes to the user. Before pushing, build and test on all five toolchains; after pushing, check CI
+  goes to the user. Before pushing, build and test on all five toolchains
+  (`sh .planning/scripts/check-toolchains.sh`); after pushing, check CI
   (`gh run list --workflow ci.yml --branch dev`). CI runs clang-cl only on pull requests, `master` and manual runs
   (`gh workflow run ci.yml --ref dev`), so build it locally before a push.
 - **Independent review at the end of each phase.** After the phase's implementation is committed and CI passes, run a
