@@ -534,8 +534,18 @@ decision missed; it brings that argument to the user rather than changing the ru
    - Check a condition or assert it, never both (Meyer): a validated condition is part of a wide contract.
    - Count the cost where the check runs: a public function checks once on entry, and internal calls go to
      `detail` functions that trust their arguments, so no check repeats in an inner loop (Lakos, Stroustrup).
-5. **Pass by value or by reference to const.** Not decided; the values-and-types brief settles it from the
-   evidence (C++ Templates 2nd Ch7, Sutter 25), with Boost.Multiprecision types as the hard case.
+5. **Pass by value or by reference to const.** Decided 2026-12-13 after the values-and-types brief
+   (`.planning/research/cpp-guide/values-and-types.md`, local):
+   - In code generic over a T that may be costly to copy, read-only T inputs are `T const&`.
+   - By value only what is known to be cheap: built-in arithmetic types, enumerations, iterators, views, policies,
+     small function objects. For concrete types this is Core Guidelines F.16 (by value up to two or three words).
+   - A sink (a value the function keeps) is taken by value and moved; forwarding references only to forward.
+   - T is returned by value, never as `auto` from arithmetic (expression templates).
+   - Costs: an indirection for `double` when the call is not inlined; a parameter that may alias what the function
+     writes is copied to a local first.
+   - Dissent: C++ Templates 2nd Ch7 (by value by default, measure); Boost.Math takes T by value in its special
+     functions and `bisect`, by `const&` in TOMS 748. Numerixx already follows the rule (`derivative` takes
+     `T const &x`).
 6. **constexpr by default.** Kept. Lakos's first objection (the constexpr subset) is mostly gone in C++23; his
    second applies to heavy compile-time evaluation in public headers, which the guide limits.
 7. **Design for extension against YAGNI.**
@@ -558,6 +568,16 @@ decision missed; it brings that argument to the user rather than changing the ru
    - Never the GoF form (private constructor, static `instance()`).
    To check in the brief: Iglberger's guideline after G37 and its `std::pmr` default resource example.
 9. **`final`.** No rule needed in code without hierarchies.
+
+Refinements to the user's conventions, adopted 2026-12-13 after the values-and-types brief:
+- Locals are const by default, except a local that is returned (const blocks the move) and data members (const
+  breaks assignment); Core Guidelines Con.1 makes the first exception itself.
+- Types are regular on a stated domain of well-formed values (Stepanov: `double` is regular except for NaN); the
+  guide also says when a type should not be regular (a unique resource; equality that cannot be defined).
+- A defaulted `<=>` over floating-point members is only a partial order: where a NaN may occur, sorting or keying
+  uses `std::strong_order` or a named comparator.
+- Generic code assumes only that a moved-from T can be assigned to or destroyed ("partially formed": Stepanov,
+  Parent, P2345R0, Boost.Multiprecision).
 
 Follow-ups outside the guide: for Numerixx, done as D9 (`.planning/decisions/2026-12-13.md`: Numerixx keeps its
 stricter rule, and the working files now state it as the headers do) and a backlog item in ROADMAP.md (bad arguments
@@ -644,4 +664,5 @@ first would close the two largest gaps (b/h origins and exception neutrality).
 
 The user decided the disagreements on 2026-12-13 (Section 4, Decisions); every brief starts from them. The briefs
 are in `.planning/research/cpp-guide/` (git-ignored, local); their acquisitions are merged into
-`CPP-DESIGN-ZOTERO-ADDITIONS.md`. Done: 3, errors and contracts (2026-12-13; decisions 3 and 4 refined).
+`CPP-DESIGN-ZOTERO-ADDITIONS.md`. Done: 3, errors and contracts (2026-12-13; decisions 3 and 4 refined); 1, values
+and types (2026-12-13; decision 5 settled, four conventions refined).
