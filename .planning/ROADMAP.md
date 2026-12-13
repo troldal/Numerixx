@@ -32,6 +32,8 @@ at 10, so that the manual's Phase 10 keeps the number its commits and review fil
 first part; the scope of the release itself is decided in Phase 13.
 
 - [ ] **Phase 10: The roots chapter of the manual** - rewritten through the manual's workflow (stage 4 of 7 next)
+- [ ] **Phase 10.1: API conformance with the C++ design guide** - the breaking API changes, every module at once
+- [ ] **Phase 10.2: deriv internals in the design guide's form** - `detail` only, checked bit for bit
 - [ ] **Phase 11: The quadrature chapter of the manual** - the same workflow
 - [ ] **Phase 12: From the deriv book to the general book** - *Numerical Methods with Numerixx*, deriv as its part
 - [ ] **Phase 13: Release 2.0** - hosting, versioning, the release itself (scope to be decided by the user)
@@ -49,9 +51,41 @@ first part; the scope of the release itself is decided in Phase 13.
   3. All five toolchains, the site and the PDF, CI; the Codex review and its adopted findings
 **Plans**: the manual's stages 4 to 7 (edit, review, revision, release)
 
+### Phase 10.1: API conformance with the C++ design guide (INSERTED)
+**Goal**: The public API of deriv, roots and quadrature meets the C++ design guide where the review of `deriv.hpp`
+found it does not (`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`, findings 1-4, 13 and 15), before the manual
+and the book document it: `deriv`'s step in an options aggregate (F7, F8, F9), a stop reason for Ridders' untrusted
+estimate (A8, E4), `[[nodiscard]]` with reason strings on every function returning `expected` (B11), `requires` in
+`math::root_epsilon` (D11), the axioms `nxx::real` relies on documented beside it (C3), and a bad argument reported
+as its own `error` entry in all three modules (backlog, Errors)
+**Depends on**: Phase 10
+**Requirements**: TBD (at discuss)
+**Success Criteria** (what must be TRUE):
+  1. `docs/<module>/PHASE10.1_API.md` reviewed by `numerics-reviewer`, `simplicity-critic` and `usage-sketcher`
+     and approved by the user before any code
+  2. The versioning decision taken and recorded: a versioned inline namespace, or a stated rule that 1.x and 2 never
+     meet in one program (F13, F16; `v1.1.0-legacy` also defines `nxx::deriv`)
+  3. Every changed behaviour tested against independent references; the manual's and the book's examples updated
+  4. All five toolchains, CI; the Codex review and its adopted findings
+**Plans**: TBD
+
+### Phase 10.2: deriv internals in the design guide's form (INSERTED)
+**Goal**: `deriv.hpp`'s `detail` code meets the guide (review findings 5-12): `detail::ridders` as an E4 loop over an
+explicit tableau state with a named step and its termination comment, no parallel arrays and no unused one-sided
+floors for central Ridders; returned locals not `const` (A12); designated initialisers (A5); run-time `assert`s on
+`detail` preconditions (B9); the raw loops and hand-written error propagation (E1, B12); `test_callables.cpp`'s
+`deriv:` cases in a file that includes only `deriv.hpp` (G8); seeded property-based tests (G7)
+**Depends on**: Phase 10.1
+**Requirements**: TBD (at discuss)
+**Success Criteria** (what must be TRUE):
+  1. No public declaration changes; every change under `include/` proposed to and approved by the user
+  2. Every existing test passes unchanged, the bit-for-bit Ridders results included
+  3. All five toolchains, CI; the Codex review and its adopted findings
+**Plans**: TBD
+
 ### Phase 11: The quadrature chapter of the manual
 **Goal**: The `nxx::quadrature` chapter through the same workflow
-**Depends on**: Phase 10
+**Depends on**: Phase 10, and 10.1 (the chapter documents the final API)
 **Requirements**: DOC-02
 **Success Criteria** (what must be TRUE):
   1. Plan approved after the critic's review; evidence, draft, edit, review and revision done
@@ -61,7 +95,7 @@ first part; the scope of the release itself is decided in Phase 13.
 ### Phase 12: From the deriv book to the general book
 **Goal**: The deriv book becomes *Numerical Methods with Numerixx*, with deriv as its first part and no API reference
 left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
-**Depends on**: Phase 10
+**Depends on**: Phase 10, and 10.1 (the book's examples use the final API)
 **Requirements**: BOOK-01
 **Success Criteria** (what must be TRUE):
   1. Plan approved (title, names, structure, the book's rules for several modules, the API material taken out)
@@ -70,7 +104,7 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 
 ### Phase 13: Release 2.0
 **Goal**: Numerixx 2.0 released; the open decisions of the manual settled
-**Depends on**: Phases 10, 11, 12
+**Depends on**: Phases 10, 10.1, 10.2, 11, 12
 **Requirements**: REL-01
 **Success Criteria** (what must be TRUE):
   1. The user has decided hosting (GitHub Pages from CI, or Read the Docs) and versioning, with `linkcheck` and the
@@ -83,6 +117,8 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 10. The roots chapter of the manual | v2.0 | 0/4 | In progress | - |
+| 10.1. API conformance with the C++ design guide | v2.0 | 0/0 | Not started | - |
+| 10.2. deriv internals in the design guide's form | v2.0 | 0/0 | Not started | - |
 | 11. The quadrature chapter of the manual | v2.0 | 0/0 | Not started | - |
 | 12. From the deriv book to the general book | v2.0 | 0/0 | Not started | - |
 | 13. Release 2.0 | v2.0 | 0/0 | Not started | - |
@@ -165,8 +201,10 @@ Complex numbers (2026-10-25; `docs/deriv/DERIV_TECHNIQUES.md` 2.5 and 2.7):
 
 ### Design-guide conformance (2026-12-13)
 
-From the review of `deriv.hpp` against the user's C++ design guide (`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`,
-numbered findings; rules cited by number):
+Promoted on 2026-12-13: the public API, the axioms of `nxx::real` (C3) and the versioning decision to Phase 10.1;
+the internals and the tests to Phase 10.2. The public documentation's thread safety and version added (G9) stay here
+with the Doxygen pass. From the review of `deriv.hpp` against the user's C++ design guide
+(`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`, numbered findings; rules cited by number):
 - Public API, for every module at once so that they stay alike (findings 1-4), with the bad-argument entry under
   Errors above: a `deriv` options aggregate for the step instead of a positional `h` (F7, F8, F9; breaking); a stop
   reason for Ridders' untrusted estimate, in the result or on the error track (A8, E4); `[[nodiscard]]` with reason
