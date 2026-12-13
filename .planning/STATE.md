@@ -5,12 +5,13 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: 10
 current_phase_name: The roots chapter of the manual
 status: executing
-last_updated: "2026-12-12T18:46:53.969Z"
+stopped_at: Phase 10.1 context gathered
+last_updated: "2026-12-13T21:09:51.178Z"
 last_activity: 2026-12-12
 last_activity_desc: stage 3 (draft) committed, 41db947, CI green (run 49002394020); the project moved to GSD
-state_head: ed40eba674553031fa74ff12dc91713d1d7af8d4
+state_head: 50f9329f39ea0128157f90008568ec05ed59aee4
 progress:
-  total_phases: 4
+  total_phases: 6
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -34,7 +35,7 @@ Plan: stage 4 of 7 of the manual's workflow (edit), `docs/sphinx/CLAUDE.md`
 Status: In progress
 Last activity: 2026-12-12 - stage 3 (draft) committed, 41db947, CI green (run 49002394020); the project moved to GSD
 
-Progress: [----------] 0%
+Progress: [░░░░░░░░░░] 0%
 
 ## Accumulated Context
 
@@ -59,3 +60,9 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 ## Deferred Items
 
 The backlog in ROADMAP.md.
+
+## Session
+
+**Last session:** 2026-12-13T21:09:51.096Z
+**Stopped at:** Phase 10.1 context gathered
+**Resume file:** .planning/phases/10.1-api-conformance-with-the-c-design-guide/10.1-CONTEXT.md
