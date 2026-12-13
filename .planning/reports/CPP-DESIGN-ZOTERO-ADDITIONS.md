@@ -147,19 +147,49 @@ All open access, no DOI; read on the web unless noted.
 In the library already and worth a later read: Williams, C++ Concurrency in Action, Ch. 9 (thread pools); Grimm,
 Concurrency with Modern C++ (2024, 23GJLSFW), Ch. 11 (not in the inventory before this brief).
 
-## From the inventory's gaps (2026-12-12), not yet checked by a brief
+## From the principles-and-API brief (2026-12-13)
 
-- **medium.** Wlaschin, "Railway Oriented Programming" (talk and article). Read on the web by the errors brief.
-- **medium.** Ousterhout, A Philosophy of Software Design. To verify. Topic: simplicity, deep modules.
-- **medium.** Parnas 1972, "On the criteria to be used in decomposing systems into modules". To verify. Topic:
-  information hiding.
-- **medium.** Winters, Manshreck and Wright 2020, Software Engineering at Google. To verify. Topic: API
-  evolution, Hyrum's law.
-- **low.** The Boost library requirements and guidelines; Abseil "Tip of the Week". Web. Topic: header-only
-  design, naming.
+- **high.** Parnas 1972, "On the criteria to be used in decomposing systems into modules", Communications of the
+  ACM 15(12).
+  - DOI 10.1145/361598.361623, verified; open access (ACM).
+  - Adds: information hiding at its source. Not read.
+- **high.** Winters, Manshreck and Wright 2020, Software Engineering at Google (O'Reilly).
+  - ISBN 9781492082798, verified; open online at https://abseil.io/resources/swe-book.
+  - Adds: Hyrum's law, deprecation, dependency management, the limits of SemVer. Ch. 1, 15 and 21 read on the web.
+- **medium.** Ousterhout 2021, A Philosophy of Software Design, 2nd ed. (Yaknyam Press).
+  - ISBN 9781732102217, verified by hand (1st ed. 2018, ISBN 9781732102200); not open.
+  - Adds: deep modules, complexity as the measure of design. Not read.
+- **medium.** P2011R1, "A pipeline-rewrite operator" (Revzin and Pike 2020, WG21); status: needs revision.
+  - https://open-std.org/JTC1/SC22/WG21/docs/papers/2020/p2011r1.html; read on the web.
+- **medium.** P0798R8, "Monadic operations for std::optional" (Brand 2021, WG21).
+  - https://open-std.org/JTC1/SC22/WG21/docs/papers/2021/p0798r8.html; read on the web.
+- **medium.** P2387R3, "Pipe support for user-defined range adaptors" (Revzin 2021, WG21).
+  - https://open-std.org/JTC1/SC22/WG21/docs/papers/2021/p2387r3.html; read on the web.
+- **medium.** P1601R0, "Recommendations for Specifying Hidden Friends" (Brown and Sunderland 2019, WG21).
+  - https://open-std.org/JTC1/SC22/WG21/docs/papers/2019/p1601r0.pdf; read on the web.
+- **low.** P2672R0, "Exploring the Design Space for a Pipeline Operator" (Revzin 2022, WG21). Only its status read
+  (no consensus, 2023).
+- **low.** SD-8, Standard Library Compatibility (WG21 standing document). Read on the web.
+- **low.** Bancila 2024, Modern C++ Programming Cookbook, 3rd ed. (Packt). ISBN 9781835084847 (eBook), verified;
+  not open. The library holds Bancila's The Modern C++ Challenge (BDB5SVDP) instead.
+- **low.** Andrist and Sehr 2020, C++ High Performance, 2nd ed. (Packt). ISBN 9781839216541, verified; not open.
+
+Web resources, read, not for the library: the Abseil compatibility page and Tips 49, 94 and 173; the Boost
+contributor guide (now at docs.cppalliance.org; the old boost.org URL redirects); SemVer 2.0.0; the C++ Core
+Guidelines at commit 5baf9fe (the dated snapshot the guide cites).
+
+Code, as design references only and never as a source of code for Numerixx (whose licence rule allows only
+Numerixx 1.x and Boost.Math): libfn/functional (ISC; the one library found with `x | fn::and_then(f)` over
+`expected` and `optional`), RapidCheck (BSD-2-Clause), ApprovalTests.cpp (Apache-2.0).
+
+Corrections for the library: Larman's Applying UML and Patterns (CUGC2PTH) has no date; it is the 2002 edition
+(ISBN 0130925691). The inventory should list it under topic i, beside Larman 2001.
+
+## Still open from the inventory's gaps (2026-12-12)
+
 - **medium.** Austern 1999, Generic Programming and the STL (Addison-Wesley). ISBN 0201309564, verified by the
   generic-and-compile-time brief; not open. Topic: the STL's concept taxonomy. Not read.
-- **low.** The C++ Core Guidelines, a dated snapshot. Web. Topic: all.
-- **low.** Bancila, Modern C++ Programming Cookbook; Andrist and Sehr, C++ High Performance. To verify. Topic:
-  recent practice.
+- Wlaschin, "Railway Oriented Programming" (talk and article): read on the web by the errors brief; a web source.
 - Lakos, Large-Scale C++ Vol. II: not published (contracts against input validation, physical design).
+
+Every other entry of the inventory's gaps is now verified and listed under the brief that checked it.
