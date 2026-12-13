@@ -1,0 +1,58 @@
+# Sources to add to Zotero for the C++ design guide
+
+The one list of works the C++ design guide's research recommends adding to the Zotero library. Each brief's
+"Gaps and acquisitions" is merged here; the inventory's Section 5 (`CPP-DESIGN-LIBRARY-INVENTORY.md`) lists the
+gaps by topic. When a work is added, mark it "added" with the date and its item key; the next brief then reads it as
+library evidence rather than from the web.
+
+Each entry: priority, the work, its identifier, whether it is open access, what it adds, and its status.
+- Priority: high (closes a gap a rule rests on), medium (deepens a rule), low (useful background).
+- "Verified": the identifier was checked by `zotero-researcher` against Crossref, Open Library or the publisher.
+  "To verify": not checked yet.
+
+## From the errors-and-contracts brief (2026-12-13)
+
+- **high.** Berne et al. 2025, P2900R14 "Contracts for C++" (WG21).
+  - https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2025/p2900r14.pdf; open access.
+  - Adds: the adopted C++26 contracts (semantics, the violation handler, constant evaluation). Read on the web.
+- **high.** Abrahams 2000, "Exception-Safety in Generic Components", in Generic Programming (LNCS, Springer).
+  - DOI 10.1007/3-540-39953-4_6, verified; not open access (an archived copy from boost.org exists).
+  - Adds: the basic, strong and nothrow guarantees and exception neutrality at their source. Read on the web.
+- **medium.** Sutter 2019, P0709R4 "Zero-overhead deterministic exceptions" (WG21).
+  - https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2019/p0709r4.pdf; open access.
+  - Adds: the taxonomy of failures; preconditions as bugs. Read on the web.
+- **medium.** Sutter 2000, Exceptional C++ (Addison-Wesley).
+  - ISBN 0201615622, verified.
+  - Adds: Items 8-19 on exception safety, which C++ Coding Standards Items 71-72 condense. Not read.
+- **medium.** Sutter 2002, More Exceptional C++ (Addison-Wesley).
+  - ISBN 020170434X, verified.
+  - Adds: Items 17-23 on exception safety. Not read.
+- **low.** Sutter 2005, Exceptional C++ Style (Addison-Wesley).
+  - ISBN 0201760428, verified.
+  - Adds: Items 11-16. Not read.
+- **low.** Dusikova 2024, P3068R6 "Allowing exception throwing in constant-evaluation" (WG21).
+  - https://open-std.org/JTC1/SC22/WG21/docs/papers/2024/p3068r6.html; open access.
+  - Adds: `throw` in constant evaluation (C++26). Read on the web.
+- **low.** Wlaschin 2018, Domain Modeling Made Functional (Pragmatic Bookshelf).
+  - ISBN 9781680502541, verified.
+  - Adds: the classification of failures behind railway-oriented programming. Not read.
+
+## From the inventory's gaps (2026-12-12), not yet checked by a brief
+
+- **high.** Sean Parent's talks: "Inheritance Is the Base Class of Evil", "C++ Seasoning", the "Better Code"
+  series (slides or transcripts). To verify. Topics: values, polymorphism, algorithms, tasks.
+- **medium.** Dehnert and Stepanov 2000, "Fundamentals of Generic Programming". To verify. Topic: regular types.
+- **medium.** Wlaschin, "Railway Oriented Programming" (talk and article). To verify. Topic: errors.
+- **medium.** Stroustrup, A Tour of C++, 3rd ed. To verify. Topic: current C++.
+- **medium.** Ousterhout, A Philosophy of Software Design. To verify. Topic: simplicity, deep modules.
+- **medium.** Parnas 1972, "On the criteria to be used in decomposing systems into modules". To verify. Topic:
+  information hiding.
+- **medium.** Winters, Manshreck and Wright 2020, Software Engineering at Google. To verify. Topic: API
+  evolution, Hyrum's law.
+- **low.** The Boost library requirements and guidelines; Abseil "Tip of the Week". Web. Topic: header-only
+  design, naming.
+- **low.** Austern, Generic Programming and the STL. To verify. Topic: generic programming.
+- **low.** The C++ Core Guidelines, a dated snapshot. Web. Topic: all.
+- **low.** Bancila, Modern C++ Programming Cookbook; Andrist and Sehr, C++ High Performance. To verify. Topic:
+  recent practice.
+- Lakos, Large-Scale C++ Vol. II: not published (contracts against input validation, physical design).

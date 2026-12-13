@@ -504,6 +504,16 @@ decision missed; it brings that argument to the user rather than changing the ru
      keeps exceptions for developer errors and configuration errors at start-up, never meant to be caught except
      at the outermost level.
    - Nothing crosses a foreign-language boundary.
+   Refined after the errors-and-contracts brief (2026-12-13; `.planning/research/cpp-guide/errors-and-contracts.md`,
+   local):
+   - `noexcept`: libraries follow the Lakos rule (none on a narrow contract or on code that calls user code), and
+     use it where a function truly cannot throw and on move operations. Applications may use it freely and accept
+     `std::terminate` if something throws.
+   - At a foreign-language boundary: catch everything; translate expected failures into the interface's error
+     convention; terminate on a contract violation, which is a bug (Lakos Vol. I, pp. 831-833, argues terminate).
+   - A library gives at least the basic guarantee when user code throws through it (Abrahams 2000).
+   - Constant evaluation is no longer an argument for `expected`: C++26 allows `throw` there (P3068). The other
+     arguments remain: neutrality, Emscripten, the error visible in the type.
 4. **Preconditions and validation.** The criterion is cost and representability, not who could check:
    - A run-time argument of a public function that is cheap to check is validated. If the function returns
      `expected`, a bad argument is an error value (Numerixx does this: a step that is not positive and finite, a
@@ -516,6 +526,14 @@ decision missed; it brings that argument to the user rather than changing the ru
    - A library does not terminate the program over a bad argument; an always-on terminating check is for internal
      invariants, and the program, not the library, should choose what a contract violation does.
    This follows Sutter 70 at a public interface and Sutter 68 and Meyer inside.
+   Refined after the errors-and-contracts brief (2026-12-13), answering P0709, Meyer and Sutter 68 ("a precondition
+   violation is always a bug"):
+   - Validate a condition that can legitimately arise from data (a NaN computed upstream, a tolerance read from
+     input); assert one that only a programming mistake can produce (an index or a size the library computed).
+     In numerical code a NaN argument is often data, not a bug.
+   - Check a condition or assert it, never both (Meyer): a validated condition is part of a wide contract.
+   - Count the cost where the check runs: a public function checks once on entry, and internal calls go to
+     `detail` functions that trust their arguments, so no check repeats in an inner loop (Lakos, Stroustrup).
 5. **Pass by value or by reference to const.** Not decided; the values-and-types brief settles it from the
    evidence (C++ Templates 2nd Ch7, Sutter 25), with Boost.Multiprecision types as the hard case.
 6. **constexpr by default.** Kept. Lakos's first objection (the constexpr subset) is mostly gone in C++23; his
@@ -577,6 +595,8 @@ C++23 Ch6 p49.
 
 ## 5. Gaps
 
+The works to acquire, with identifiers and status, are kept in one list: `CPP-DESIGN-ZOTERO-ADDITIONS.md`.
+
 - a, b, h. The origin of value-based polymorphism, "no raw loops" and "no raw synchronisation": Sean Parent,
   "Inheritance Is the Base Class of Evil", "C++ Seasoning", the "Better Code" talks.
 - a. The formal paper on regular types, which EoP cites (p7, note 1): Dehnert and Stepanov, "Fundamentals of
@@ -622,4 +642,6 @@ Size: six standard-depth briefs, each reading roughly 40-80 pages of the core bo
 pages, or 60-100 numbered rules. Acquiring Sean Parent's talks (transcripts or slides), Exceptional C++ and P0709
 first would close the two largest gaps (b/h origins and exception neutrality).
 
-The user decided the disagreements on 2026-12-13 (Section 4, Decisions); every brief starts from them.
+The user decided the disagreements on 2026-12-13 (Section 4, Decisions); every brief starts from them. The briefs
+are in `.planning/research/cpp-guide/` (git-ignored, local); their acquisitions are merged into
+`CPP-DESIGN-ZOTERO-ADDITIONS.md`. Done: 3, errors and contracts (2026-12-13; decisions 3 and 4 refined).
