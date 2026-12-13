@@ -511,6 +511,9 @@ decision missed; it brings that argument to the user rather than changing the ru
    - A parameter that is not kept is never an owning wrapper: a template parameter, or a non-owning wrapper
      (`std::function_ref` in C++26; hand-written in C++23, Iglberger G34); a non-owning wrapper is never stored.
    - Code that throws nothing never calls an empty `std::function` (it throws `bad_function_call`).
+   - To check (2026-12-13, the algorithms-and-composition brief): libc++, used by Emscripten and by the Codespace's
+     Clang, lacks `std::move_only_function` according to its status page. If a build confirms it, a callable is
+     stored in `std::function` where the standard library lacks `move_only_function`, and never called while empty.
 3. **Exceptions.**
    - Libraries: exception neutrality is the goal, not a hard rule. A library reports its own failures as
      `std::expected` values, throws nothing of its own, catches nothing of anyone else's, and puts no `noexcept` on
@@ -617,6 +620,34 @@ Refinements to the user's conventions, adopted 2026-12-13 after the values-and-t
 - Warnings are errors in CI and in the project's own test targets, never on the library target that users link
   against (Professional CMake; adopted 2026-12-13 after the generic-and-compile-time brief).
 
+Adopted 2026-12-13 after the algorithms-and-composition brief (`.planning/research/cpp-guide/
+algorithms-and-composition.md`, local):
+- Numerical iteration. An iterative method is a named algorithm: one entry point owns a `while` loop over an
+  explicit state. The step is a named function, a transformation for a small state and an action on `State&` for a
+  large one (EoP 2.5). The entry point owns the stop test, the iteration cap, the checks after each step and the
+  observer; a comment states the loop's invariant and why it terminates (a decreasing quantity or the cap). The result
+  carries the value, its error bound and why it stopped; errors leave through `std::unexpected`. No view pipeline,
+  fold, `std::generator` or recursion: a fold cannot stop early, a coroutine is not constexpr and allocates its frame,
+  libc++ lacks `std::generator`, and C++ guarantees no tail calls. Numerixx's `roots` `detail::run` meets this.
+- "No raw loops" means Parent's definition: no loop that implements a nameable algorithm outside a function named
+  for it. In order: a standard algorithm, a known algorithm as a named function, a new named function. A range-based
+  `for` stays fine for a simple for-each (Meyers, Sutter, Cukic).
+- "Pass state in, return it out" gives way to an update in place through a reference for a large state, such as a
+  multiprecision one (EoP, Cukic).
+- Locals are const by default with a third exception: a loop's state and its counters.
+- Range views: used where they are built and consumed at once, read-only, never stored, never written through a
+  filter (Josuttis); zero-cost only in optimised builds (Romeo), so numerical inner loops use named algorithms or
+  loops. This is about range views only: `operator|` as a general composition syntax stays the user's convention,
+  including pipe adaptors for `std::optional` and `std::expected` (`r | and_then(f) | or_else(g)`), the C++
+  counterpart of C# extension methods. Design note for the guide, not yet researched: the adaptor is a closure object
+  in the library's namespace with `operator|` as a hidden friend, so that ADL finds it through the closure's type
+  (as the ranges adaptors do); an `operator|` on two standard types alone cannot be found by ADL.
+- Rejected: Stepanov's "a single variety of interface would be a false economy" against public numerical APIs on
+  `std::span<T const>` and `mdspan`; a genuinely generic sequence algorithm takes ranges, under the two-uses rule.
+- Rejected: `std::async` (Grimm) as the default for tasks (Parent and Meyers criticise it). The library core runs on
+  the caller's thread with no locks and no mutable statics; applications use tasks, and `std::jthread` with a stop
+  token only where a thread is unavoidable. `std::execution` (C++26) is in no standard library yet.
+
 Follow-ups outside the guide: for Numerixx, done as D9 (`.planning/decisions/2026-12-13.md`: Numerixx keeps its
 stricter rule, and the working files now state it as the headers do) and a backlog item in ROADMAP.md (bad arguments
 reported as `non_finite`). Still open: the user's global rules on errors, to be brought in line with 3 and 4 when the
@@ -705,4 +736,5 @@ are in `.planning/research/cpp-guide/` (git-ignored, local); their acquisitions 
 `CPP-DESIGN-ZOTERO-ADDITIONS.md`. Done: 3, errors and contracts (2026-12-13; decisions 3 and 4 refined); 1, values
 and types (2026-12-13; decision 5 settled, four conventions refined); 2, polymorphism and patterns (2026-12-13;
 decisions 1 and 2 refined, challenge to decision 1 rejected); 4, generic and compile-time (2026-12-13; decision 6
-settled, warnings-as-errors refined).
+settled, warnings-as-errors refined); 5, algorithms and composition (2026-12-13; numerical iteration rule,
+four conventions refined).
