@@ -163,6 +163,27 @@ Complex numbers (2026-10-25; `docs/deriv/DERIV_TECHNIQUES.md` 2.5 and 2.7):
   Until the next phase that touches an `error` enumeration; then for every module at once, so that the three
   enumerations stay alike.
 
+### Design-guide conformance (2026-12-13)
+
+From the review of `deriv.hpp` against the user's C++ design guide (`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`,
+numbered findings; rules cited by number):
+- Public API, for every module at once so that they stay alike (findings 1-4), with the bad-argument entry under
+  Errors above: a `deriv` options aggregate for the step instead of a positional `h` (F7, F8, F9; breaking); a stop
+  reason for Ridders' untrusted estimate, in the result or on the error track (A8, E4); `[[nodiscard]]` with reason
+  strings on every function returning `expected`, `DerivativeOf::operator()` included (B11); `requires` instead of a
+  message-less `static_assert` in `math::root_epsilon` (D11). A phase with an API document. Until the user chooses
+  it; before Release 2.0, since all but B11 break callers.
+- `deriv` internals (findings 5-10): `detail::ridders` in E4's form (a tableau state, a named step, the termination
+  comment, no parallel arrays, no unused `floor_row` for central Ridders); returned locals not `const` (A12);
+  designated initialisers (A5); run-time `assert`s on `detail` preconditions (B9); the raw loops and hand-written
+  propagation (E1, B12). No API change; checked against the bit-for-bit tests. Until the user chooses it, or with the
+  next phase that touches `detail::ridders`.
+- Tests and documentation (findings 11-14): seeded property-based tests (G7); `test_callables.cpp` split so that the
+  `deriv:` cases include only `deriv.hpp` (G8); the axioms `deriv` relies on documented beside `nxx::real` (C3);
+  thread safety and the version added in the public documentation (G9, with the Doxygen pass under Documentation).
+- Open decision, before Release 2.0 (finding 15): `v1.1.0-legacy` also defines `nxx::deriv`, so either a versioned
+  inline namespace or a stated rule that 1.x and 2 never meet in one program (F13, F16).
+
 ### Walkthroughs
 
 - `docs/roots/WALKTHROUGH.md` describes `roots.hpp` before Phase 7's method protocol: refresh it, when the user wants
