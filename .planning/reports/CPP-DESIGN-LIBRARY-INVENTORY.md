@@ -491,8 +491,26 @@ decision missed; it brings that argument to the user rather than changing the ru
 
 1. **Value semantics.** Type-erased values and static dispatch, no exposed hierarchies. The older books are cited
    for their substitution and interface rules, which apply to concepts too.
+   After the polymorphism-and-patterns brief (2026-12-13; `.planning/research/cpp-guide/polymorphism-and-patterns.md`,
+   local):
+   - Rejected: "abstract interfaces are the cheapest run-time inversion" (Sutter and Alexandrescu, Lakos, C++
+     Templates). A type-erased wrapper is an ordinary class, so its clients compile once in a `.cpp`, and it crosses
+     a DLL boundary under the same conditions as a vtable (same compiler and header version; the module stays
+     loaded). For parameters, Iglberger's non-owning wrapper (G34, pp. 335-338, box p. 346) is a void pointer and a
+     function pointer. Across compilers neither form is safe: a C interface (decision 3). What remains for an
+     interface is convenience, and the user prefers avoiding inheritance at a small cost.
+   - Kept: an interface someone else owns (a framework's base class, `std::pmr::memory_resource`) is implemented in
+     a final class and hidden behind a value.
+   - Wording: type erasure is not zero-overhead (an indirect call, an allocation beyond the small buffer, deep
+     copies; C++ Templates 22.6). It is chosen for its value semantics, at a small cost the user accepts, and only
+     where the choice of type is made at run time; "zero-overhead" refers to the static mechanisms.
 2. **`std::function`.** A template parameter where the type is known at compile time; a type-erased wrapper where
-   it is not.
+   it is not. Refined after the polymorphism-and-patterns brief (2026-12-13):
+   - A callable is taken as a template parameter, and stored in `std::move_only_function` (C++26:
+     `copyable_function` where copies are needed).
+   - A parameter that is not kept is never an owning wrapper: a template parameter, or a non-owning wrapper
+     (`std::function_ref` in C++26; hand-written in C++23, Iglberger G34); a non-owning wrapper is never stored.
+   - Code that throws nothing never calls an empty `std::function` (it throws `bad_function_call`).
 3. **Exceptions.**
    - Libraries: exception neutrality is the goal, not a hard rule. A library reports its own failures as
      `std::expected` values, throws nothing of its own, catches nothing of anyone else's, and puts no `noexcept` on
@@ -665,4 +683,5 @@ first would close the two largest gaps (b/h origins and exception neutrality).
 The user decided the disagreements on 2026-12-13 (Section 4, Decisions); every brief starts from them. The briefs
 are in `.planning/research/cpp-guide/` (git-ignored, local); their acquisitions are merged into
 `CPP-DESIGN-ZOTERO-ADDITIONS.md`. Done: 3, errors and contracts (2026-12-13; decisions 3 and 4 refined); 1, values
-and types (2026-12-13; decision 5 settled, four conventions refined).
+and types (2026-12-13; decision 5 settled, four conventions refined); 2, polymorphism and patterns (2026-12-13;
+decisions 1 and 2 refined, challenge to decision 1 rejected).
