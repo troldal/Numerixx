@@ -59,9 +59,7 @@ Each entry: priority, the work, its identifier, whether it is open access, what 
 - **medium.** The Boost.Multiprecision documentation, Introduction (expression templates, passing values).
   - boost.org; open.
   - Adds: why generic code must not use `auto` on arithmetic with multiprecision types. Read on the web.
-- **low.** Parent 2013, "C++ Seasoning" (slides).
-  - Open; no DOI.
-  - Adds: no raw loops (nothing on values). Read on the web.
+- Parent 2013, "C++ Seasoning": see the algorithms-and-composition brief below (high there).
 - **low.** Romer, P2027R0 (WG21), the paper P2345R0 answers.
   - open-std.org; open access. Not read.
 
@@ -117,10 +115,40 @@ All WG21 papers are open access on open-std.org, no DOI, and were read on the we
   Boost.Multiprecision page on constexpr support (boost.org; open; read).
 - **low.** Xu 2025, "C++20 Modules: Best Practices from a User's Perspective" (blog; open; read).
 
+## From the algorithms-and-composition brief (2026-12-13)
+
+All open access, no DOI; read on the web unless noted.
+- **high.** Parent 2013, "C++ Seasoning" (GoingNative 2013, slides).
+  - https://sean-parent.stlab.cc/presentations/2013-09-11-cpp-seasoning/cpp-seasoning.pdf
+  - Adds: the definition of a raw loop and the three goals (no raw loops, no raw synchronisation, no raw pointers).
+- **high.** Parent 2023, "Better Code: Algorithms - Preliminaries" (slides with notes).
+  - https://sean-parent.stlab.cc/presentations/2023-06-08-algorithms/2023-06-08-algorithms-notes.pdf
+  - Adds: reasoning about iteration; sink against in-out arguments.
+- **high.** Parent 2017, "Better Code: Concurrency" (slides; 2018 version with notes).
+  - https://sean-parent.stlab.cc/presentations/2017-01-18-concurrency/2017-01-18-concurrency.pdf and
+    https://sean-parent.stlab.cc/presentations/2018-04-19-concurrency/2018-04-19-concurrency-notes.pdf
+  - Adds: raw synchronisation primitives, task systems, the limits of futures.
+- **high.** Revzin 2022, P2322R6 `ranges::fold` (WG21).
+  - https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2022/p2322r6.html
+  - Adds: why `fold_left` has no projection and cannot stop early.
+- **medium.** Dominiak et al. 2024, P2300R10 `std::execution` (WG21).
+  - https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2024/p2300r10.html
+  - Adds: the standard's task model (C++26); no standard library implements it yet.
+- **medium.** Josuttis 2026, P3725R3 "Filter View Extensions for Safer Use" (WG21).
+  - https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p3725r3.pdf
+  - Adds: the C++26 fix for `views::filter`'s pitfalls.
+- **low.** Parent 2023, "Better Code: Algorithms - Composition" (video only, https://youtu.be/HJb6Czi0Ky0; the
+  slides are gone). Not watched.
+- **low.** Jabot, Niebler and Carter 2022, P1206R7 "Conversions from ranges to containers" (WG21).
+  - https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2022/p1206r7.pdf. Not read.
+- **low.** Romeo 2022, "The sad state of debug performance in C++" (blog); Filipek 2022, "Three Benchmarks of
+  C++20 Ranges vs Standard Algorithms" (blog).
+
+In the library already and worth a later read: Williams, C++ Concurrency in Action, Ch. 9 (thread pools); Grimm,
+Concurrency with Modern C++ (2024, 23GJLSFW), Ch. 11 (not in the inventory before this brief).
+
 ## From the inventory's gaps (2026-12-12), not yet checked by a brief
 
-- **high.** Sean Parent's "Better Code" talks on algorithms and concurrency, slides or transcripts. To verify.
-  Topics: algorithms, tasks. (His values and runtime-polymorphism talks are above.)
 - **medium.** Wlaschin, "Railway Oriented Programming" (talk and article). Read on the web by the errors brief.
 - **medium.** Ousterhout, A Philosophy of Software Design. To verify. Topic: simplicity, deep modules.
 - **medium.** Parnas 1972, "On the criteria to be used in decomposing systems into modules". To verify. Topic:
