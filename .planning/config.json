@@ -1,5 +1,5 @@
 {
-  "model_profile": "balanced",
+  "model_profile": "quality",
   "commit_docs": true,
   "parallelization": false,
   "search_gitignored": false,
@@ -70,5 +70,18 @@
   },
   "resolve_model_ids": "omit",
   "mode": "interactive",
-  "granularity": "standard"
+  "granularity": "standard",
+  "model_overrides": {
+    "gsd-planner": "fable",
+    "gsd-executor": "fable",
+    "gsd-debugger": "fable",
+    "gsd-plan-checker": "opus",
+    "gsd-verifier": "opus",
+    "gsd-integration-checker": "opus"
+  },
+  "effort": {
+    "agent_overrides": {
+      "gsd-plan-checker": "medium"
+    }
+  }
 }
