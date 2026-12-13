@@ -42,8 +42,9 @@ research rules come from the GSD capability `numerixx-research`, inserted at eac
 - No dependency, abstraction, template parameter or extension point without two concrete current uses. A feature
   left out is listed in `PHASE<n>_API.md` and in the backlog of `.planning/ROADMAP.md`.
 - Algorithm code takes any `nxx::real` and uses only `+ - * /`, comparisons and the `nxx::math` helpers: `T(1)`,
-  never a `double` literal, never `auto` on an arithmetic expression. Nothing throws: failures return
-  `std::expected`. Internal calls are qualified (`nxx::math::...`). Everything builds with Emscripten.
+  never a `double` literal, never `auto` on an arithmetic expression. Numerixx throws nothing of its own and catches
+  nothing: failures return `std::expected`, and exceptions from fn or T pass through. Internal calls are qualified
+  (`nxx::math::...`). Everything builds with Emscripten.
 - When `PHASE<n>_API.md` and the plan disagree, or a design document looks wrong, stop and ask; do not redesign.
 
 ## Verifying

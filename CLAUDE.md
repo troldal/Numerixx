@@ -129,7 +129,9 @@ Presets: `clang-cl`, `cl`, `gcc`, `clang`, `emscripten`; each builds Debug into 
 - **Licensing.** Code may come only from Numerixx 1.x and Boost.Math (BSL-1.0; keep its notice). Never use GSL or
   other GPL, LGPL or AGPL code, Numerical Recipes listings, or code without a licence. Implement algorithms from the
   papers and textbooks, and do not read GSL source.
-- **Errors.** Nothing throws, not even for exceptional conditions: run-time failures return `std::expected`.
+- **Errors.** Numerixx throws nothing of its own and catches nothing: run-time failures, a bad argument included,
+  return `std::expected`, and an exception from fn or T passes through unchanged (`docs/design.md`). No `noexcept`
+  on code that calls fn or T's operations. Stricter than the general rule for libraries (D9).
 - **User types.** Algorithms take any `nxx::real`, such as Boost.Multiprecision types. Algorithm code uses only
   `+ - * /`, comparisons and the `nxx::math` helpers; write `T(1)`, never a `double` literal; never `auto` on an
   arithmetic expression (Boost's expression templates).

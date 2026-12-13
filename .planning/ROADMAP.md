@@ -155,6 +155,14 @@ Complex numbers (2026-10-25; `docs/deriv/DERIV_TECHNIQUES.md` 2.5 and 2.7):
   complex type (a concept for real and multiprecision types, with `abs` and `isfinite`) is the foundation the items
   above would reuse.
 
+### Errors (every module)
+
+- A bad argument reported as what it is (2026-12-13, from the C++ design guide's decision 4): a step that is not
+  positive and finite (deriv), a negative tolerance (roots, quadrature) and the like come back as `non_finite`, which
+  tells the caller less than an entry of their own would, such as `invalid_argument`. A change to the public API.
+  Until the next phase that touches an `error` enumeration; then for every module at once, so that the three
+  enumerations stay alike.
+
 ### Walkthroughs
 
 - `docs/roots/WALKTHROUGH.md` describes `roots.hpp` before Phase 7's method protocol: refresh it, when the user wants

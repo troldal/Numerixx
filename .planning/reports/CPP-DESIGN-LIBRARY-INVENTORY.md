@@ -541,9 +541,10 @@ decision missed; it brings that argument to the user rather than changing the ru
    To check in the brief: Iglberger's guideline after G37 and its `std::pmr` default resource example.
 9. **`final`.** No rule needed in code without hierarchies.
 
-Follow-ups outside the guide: the Numerixx `CLAUDE.md` line "Nothing throws" says more than the headers do and
-should state exception neutrality; the user's global rules on errors should be brought in line with 3 and 4 when
-the guide is written. Both wait for the user's approval.
+Follow-ups outside the guide: for Numerixx, done as D9 (`.planning/decisions/2026-12-13.md`: Numerixx keeps its
+stricter rule, and the working files now state it as the headers do) and a backlog item in ROADMAP.md (bad arguments
+reported as `non_finite`). Still open: the user's global rules on errors, to be brought in line with 3 and 4 when the
+guide is written, with the user's approval.
 
 ### Outdated items
 

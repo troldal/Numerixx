@@ -49,8 +49,9 @@ Check, in this order:
    - Algorithm code uses only `+ - * /`, comparisons and `nxx::math`: no `<cmath>`, no `double` literals (`T(1)`,
      not `1.0`), no `auto` on an arithmetic expression, and fn results go through `static_cast<T>` before arithmetic.
    - Internal calls are qualified (`nxx::deriv::...`, `nxx::math::...`) so ADL cannot pick up a user overload.
-   - Nothing throws; everything stays constexpr where the design says so; nothing needs threads or other platform
-     facilities (Emscripten).
+   - Numerixx throws nothing of its own and catches nothing, so exceptions from fn or T pass through (no `noexcept`
+     on code that calls them); everything stays constexpr where the design says so; nothing needs threads or other
+     platform facilities (Emscripten).
 
 4. **Provenance.** The algorithm should trace to a paper or textbook, 1.x or Boost.Math. Standard formulas derived in
    textbooks (for example Burden et al.) are fine even when another library uses the same coefficients; flag only code
