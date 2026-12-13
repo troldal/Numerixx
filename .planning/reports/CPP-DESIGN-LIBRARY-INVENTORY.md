@@ -697,8 +697,8 @@ its own copy.
 
 Follow-ups outside the guide: for Numerixx, done as D9 (`.planning/decisions/2026-12-13.md`: Numerixx keeps its
 stricter rule, and the working files now state it as the headers do) and a backlog item in ROADMAP.md (bad arguments
-reported as `non_finite`). Still open: the user's global rules on errors, to be brought in line with 3 and 4 when the
-guide is written, with the user's approval.
+reported as `non_finite`). The user's global rules on errors (with 3 and 4) and the two-uses line (with 7) were
+brought in line on 2026-12-13, with the user's approval; they point to the guide's Part B.
 
 ### Outdated items
 
