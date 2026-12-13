@@ -70,14 +70,31 @@ as its own `error` entry in all three modules (backlog, Errors)
 **Plans:** 9 plans
 
 Plans:
+**Wave 1**
 - [ ] 10.1-01-PLAN.md: the spike of `Options` on five toolchains, the API document (draft 1), the three reviews
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 10.1-02-PLAN.md: the reviews folded in, the user's approval of the API
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 10.1-03-PLAN.md: Step 1: the error rule; `invalid_argument` and nodiscard reasons in quadrature (the tracer)
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 10.1-04-PLAN.md: Step 2: roots' `Failure<T>` with best, `invalid_argument`, nodiscard reasons
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 10.1-05-PLAN.md: Step 3: deriv's `Failure<T>`, `not_converged` for Ridders, `invalid_argument`
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 10.1-06-PLAN.md: Step 4: deriv's `Options<T>`, the positional step removed, `derivative_of(fn, options)`
+
+**Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 10.1-07-PLAN.md: Step 5: `root_epsilon`'s requires clause, the axioms beside `nxx::real`, the versioning rule
+
+**Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 10.1-08-PLAN.md: the close: five toolchains, the push, CI
+
+**Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 10.1-09-PLAN.md: the close: the Codex review, adopted fixes, the backlog
 
 ### Phase 10.2: deriv internals in the design guide's form (INSERTED)
