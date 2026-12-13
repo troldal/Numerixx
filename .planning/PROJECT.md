@@ -50,7 +50,7 @@ See `.planning/REQUIREMENTS.md` (milestone v2.0).
 ## Constraints
 
 - **Toolchains**: clang-cl + MSVC STL (primary), MSVC `cl`, GCC, Clang, Emscripten; all five pass before a push
-- **Language**: C++23, header-only, no dependencies of the library itself
+- **Language**: C++23, header-only; the library itself depends at most on small header-only utility libraries (D10)
 - **Licensing**: code only from Numerixx 1.x and Boost.Math (BSL-1.0, notice kept); algorithms from papers and books
 - **Types**: algorithms take any `nxx::real`; only `+ - * /`, comparisons and `nxx::math` helpers
 - **Process**: one small step at a time, the user decides the next; the API of a code phase is approved before it is

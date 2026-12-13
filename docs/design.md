@@ -5,8 +5,9 @@ decisions are in `docs/<module>/design.md` (`docs/deriv/design.md`).
 
 ## Library
 
-- Header-only: the CMake target `numerixx::numerixx` is an INTERFACE library with no dependencies. The tests fetch
-  doctest and Boost.Multiprecision with CPM.
+- Header-only: the CMake target `numerixx::numerixx` is an INTERFACE library, so far with no dependencies; a small
+  header-only utility library with a permissive licence, such as `strong_type`, may become one (D10, `CLAUDE.md`).
+  The tests fetch doctest and Boost.Multiprecision with CPM.
 - One header per module (`deriv.hpp`, `roots.hpp`), plus `math.hpp` for what the modules share. A shared core grows
   only when a second module needs something.
 - Numerixx never throws and never catches: an exception thrown by fn or by T's operations passes through unchanged.

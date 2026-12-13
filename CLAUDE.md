@@ -32,7 +32,8 @@ A module may use another module's public API, never its `detail`.
   cases; a new module's test files and test cases carry its prefix (`test_roots_*.cpp`, `roots:*`)
 - `demo/` one demo program per module (`NUMERIXX_BUILD_DEMOS`, on when top level), e.g.
   `build/<preset>/demo/numerixx_deriv_demo`
-- `cmake/CPM.cmake` fetches the test dependencies; the library itself has none
+- `cmake/CPM.cmake` fetches the test dependencies; the library itself has none so far (small header-only utility
+  libraries are allowed: Dependencies, below)
 - `CMakePresets.json` one preset per toolchain, used locally and in CI (`.github/workflows/ci.yml`)
 - `.planning/` the plan and the work's state (GSD, above), and reports in `.planning/reports/`; the project root
   holds only `README.md`, `CLAUDE.md` and the build files. `docs/design.md` the decisions for every module;
@@ -129,6 +130,11 @@ Presets: `clang-cl`, `cl`, `gcc`, `clang`, `emscripten`; each builds Debug into 
 - **Licensing.** Code may come only from Numerixx 1.x and Boost.Math (BSL-1.0; keep its notice). Never use GSL or
   other GPL, LGPL or AGPL code, Numerical Recipes listings, or code without a licence. Implement algorithms from the
   papers and textbooks, and do not read GSL source.
+- **Dependencies.** The library may depend on a small header-only utility library, such as Fahller's `strong_type`
+  (https://github.com/rollbear/strong_type): a permissive licence (BSL-1.0, MIT, BSD), no dependencies of its own,
+  pinned to an exact tag and fetched by CPM, and building on all five toolchains, Emscripten included. Users of
+  Numerixx then get it too, so adding one is proposed with the phase's API and recorded as a decision (D10).
+  Depending on a library is not copying its code: the licensing rule above still governs copied code.
 - **Errors.** Numerixx throws nothing of its own and catches nothing: run-time failures, a bad argument included,
   return `std::expected`, and an exception from fn or T passes through unchanged (`docs/design.md`). No `noexcept`
   on code that calls fn or T's operations. Stricter than the general rule for libraries (D9).
