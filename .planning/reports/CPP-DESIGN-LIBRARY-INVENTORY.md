@@ -484,6 +484,67 @@ Fit: supported. `static_assert` tests of constexpr code appear only in passing.
 9. **`final`.** EMC++S rates `final` unsafe (p1007): misuse would outnumber valid uses. Not checked against the
    other books; marginal for a library without hierarchies.
 
+### Decisions (2026-12-13)
+
+The user's decisions on the nine disagreements, for the guide. A brief may reopen any of them with an argument the
+decision missed; it brings that argument to the user rather than changing the rule.
+
+1. **Value semantics.** Type-erased values and static dispatch, no exposed hierarchies. The older books are cited
+   for their substitution and interface rules, which apply to concepts too.
+2. **`std::function`.** A template parameter where the type is known at compile time; a type-erased wrapper where
+   it is not.
+3. **Exceptions.**
+   - Libraries: exception neutrality is the goal, not a hard rule. A library reports its own failures as
+     `std::expected` values, throws nothing of its own, catches nothing of anyone else's, and puts no `noexcept` on
+     code that calls user code, so that an exception from a callback or a user type passes through unchanged.
+     Numerixx's headers already state this (`deriv.hpp` lines 9 and 1717); its error enumerations name only the
+     library's own failures. A library may throw where a check matters and the function has no error channel.
+   - Applications: `expected` for failures the caller can handle; an exception where the only sensible response
+     is to abandon the operation, caught by one top-level handler. Buonanno (DKUPTY47, 8.5.4, printed p162-163)
+     keeps exceptions for developer errors and configuration errors at start-up, never meant to be caught except
+     at the outermost level.
+   - Nothing crosses a foreign-language boundary.
+4. **Preconditions and validation.** The criterion is cost and representability, not who could check:
+   - A run-time argument of a public function that is cheap to check is validated. If the function returns
+     `expected`, a bad argument is an error value (Numerixx does this: a step that is not positive and finite, a
+     negative tolerance, a bracket without a sign change).
+   - A function with no error channel (constructor, operator, plain `T` return) gets one, a factory returning
+     `expected` or a type that cannot hold the bad value, or throws (see 3).
+   - `assert` (later C++26 contracts) is for the library's own invariants, and for conditions too expensive or
+     impossible to check (a sorted input to a logarithmic search; `fn` continuous on a bracket), documented as the
+     caller's responsibility.
+   - A library does not terminate the program over a bad argument; an always-on terminating check is for internal
+     invariants, and the program, not the library, should choose what a contract violation does.
+   This follows Sutter 70 at a public interface and Sutter 68 and Meyer inside.
+5. **Pass by value or by reference to const.** Not decided; the values-and-types brief settles it from the
+   evidence (C++ Templates 2nd Ch7, Sutter 25), with Boost.Multiprecision types as the hard case.
+6. **constexpr by default.** Kept. Lakos's first objection (the constexpr subset) is mostly gone in C++23; his
+   second applies to heavy compile-time evaluation in public headers, which the guide limits.
+7. **Design for extension against YAGNI.**
+   - The two-uses rule stands. One use may be a written requirement (`REQUIREMENTS.md`, a module's `design.md`);
+     the other must be a model in the code. A test double made to create a second use does not count.
+   - Publishing an abstraction needs its own reason: users need it. Two internal uses justify an abstraction in
+     `detail`, not a public one.
+   - Choosing a form that lets an extension come later without breaking callers (a method type parameter with a
+     default) is allowed; building the extension early is not.
+   - The user may overrule the rule for a future need. Only the user, explicitly: Claude may propose such an
+     extension point but says that it overrules the rule. The decision is recorded with the need it serves, in the
+     module's `design.md` or the decision record.
+8. **Singleton.** Allowed as an implementation pattern in Iglberger's sense (G37), never as a design pattern:
+   - Constant global data (`constexpr` tables) is not a singleton and is fine.
+   - Libraries hold no mutable global state; dependencies are parameters, with a default where most callers want
+     the same one. (Also: each Windows DLL that includes a header-only library gets its own copy of its statics.)
+   - Applications may keep a few program-wide services (logger, configuration, memory resource) in the replaceable
+     form: a global access point holding a pointer to an interface, set once at start-up, replaceable in tests,
+     used at the edge; the computational core takes them as parameters.
+   - Never the GoF form (private constructor, static `instance()`).
+   To check in the brief: Iglberger's guideline after G37 and its `std::pmr` default resource example.
+9. **`final`.** No rule needed in code without hierarchies.
+
+Follow-ups outside the guide: the Numerixx `CLAUDE.md` line "Nothing throws" says more than the headers do and
+should state exception neutrality; the user's global rules on errors should be brought in line with 3 and 4 when
+the guide is written. Both wait for the user's approval.
+
 ### Outdated items
 
 | Item | Superseded by | Why |
@@ -519,11 +580,11 @@ C++23 Ch6 p49.
   "Inheritance Is the Base Class of Evil", "C++ Seasoning", the "Better Code" talks.
 - a. The formal paper on regular types, which EoP cites (p7, note 1): Dehnert and Stepanov, "Fundamentals of
   Generic Programming" (2000).
-- d. A case for libraries that do not throw, and deterministic error values: Sutter, P0709 "Zero-overhead
+- d. Deterministic error values and the split between exceptions and error codes: Sutter, P0709 "Zero-overhead
   deterministic exceptions"; Wlaschin, "Railway Oriented Programming".
 - d. C++26 contracts: P2900 "Contracts for C++"; the contracts papers by Lakos and colleagues.
-- d. Exception safety and the interface principle at length: Sutter, Exceptional C++, More Exceptional C++,
-  Exceptional C++ Style.
+- d. Exception safety, exception neutrality (decision 3) and the interface principle at length: Sutter,
+  Exceptional C++, More Exceptional C++, Exceptional C++ Style.
 - e, g. Current Stroustrup: A Tour of C++, 3rd ed. (C++20).
 - i. Simplicity and deep modules: Ousterhout, A Philosophy of Software Design.
 - i, k. Information hiding at its source: Parnas, "On the criteria to be used in decomposing systems into modules"
@@ -544,7 +605,8 @@ dissent named, then the guide. Suggested grouping, one brief each:
 2. Polymorphism and patterns (b, c, j): static dispatch, variant, type erasure, CRTP and deducing `this`, which
    GoF patterns survive in value form.
 3. Errors and contracts (d, k-boundary): `expected` and its composition, assert, boundary validation, foreign
-   boundaries, `[[nodiscard]]`. This one carries the guide's main disagreement with the books.
+   boundaries, `[[nodiscard]]`. It starts from decisions 3 and 4 (Section 4) and adds Buonanno (DKUPTY47,
+   Ch8 and 14.2) to the core books.
 4. Generic and compile-time programming (e, g): concepts as the interface, constexpr cost and benefit in headers.
 5. Algorithms and composition (h): named algorithms, ranges and `operator|` pipelines, tasks.
 6. Design principles and API (i, k, l): SOLID applied functionally, YAGNI, physical design, header-only, ABI,
@@ -557,4 +619,6 @@ Modern C++ (2QFA2WW7, 5I6XNR8A); Sutter and Alexandrescu (RFQVWBNQ); Elements of
 
 Size: six standard-depth briefs, each reading roughly 40-80 pages of the core books; the guide itself about 25-40
 pages, or 60-100 numbered rules. Acquiring Sean Parent's talks (transcripts or slides), Exceptional C++ and P0709
-first would close the two largest gaps (b/h origins and the no-throw argument).
+first would close the two largest gaps (b/h origins and exception neutrality).
+
+The user decided the disagreements on 2026-12-13 (Section 4, Decisions); every brief starts from them.
