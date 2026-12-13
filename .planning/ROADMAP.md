@@ -177,7 +177,16 @@ Complex numbers (2026-10-25; `docs/deriv/DERIV_TECHNIQUES.md` 2.5 and 2.7):
 - With Clang, a class-type real (the tests' `Wrapped` and `Capped`) makes TanhSinh build its levels in constant
   evaluation during code generation: 31 s and 68 s of a test file's compile, where `double` costs under a second
   (`-ftime-trace`, 2026-11-03). A user with a type of their own pays it in every file that integrates with it. A
-  question for `include/`, with the user's approval.
+  question for `include/`, with the user's approval. Suspected cause (2026-12-13, from reading the code, not yet
+  measured): `detail::cached()` initialises `static auto const rule = generate();` with a constexpr generator, and
+  for a literal class type Clang first tries constant initialisation, evaluating the whole generator before it finds
+  that the `std::vector` columns cannot outlive constant evaluation, then falls back to run time. A minimal
+  reproduction first; the fix would keep the cache and make its initialiser impossible to try at compile time (a
+  call through a function that is not constexpr). The C++ design guide's decision 6 rules this kind of accidental
+  evaluation out.
+- A "margin build" (2026-12-13, the C++ design guide's decision 6, recommended): run the `static_assert` tests in CI
+  at a tenth of Clang's default step limit (`-fconstexpr-steps=104857`), so that a test near the limit fails before a
+  new compiler breaks it, as Clang 23 did. Until the next phase that touches the tests' build or CI.
 - CI runs clang-cl only on pull requests, pushes to master and manual runs (2026-11-03): ccache cannot keep its
   dependency files (`CMakeLists.txt`), so it is the one slow job. Run it on `dev` by hand
   (`gh workflow run ci.yml --ref dev`) when a change could differ there.

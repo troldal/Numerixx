@@ -566,6 +566,24 @@ decision missed; it brings that argument to the user rather than changing the ru
      `T const &x`).
 6. **constexpr by default.** Kept. Lakos's first objection (the constexpr subset) is mostly gone in C++23; his
    second applies to heavy compile-time evaluation in public headers, which the guide limits.
+   Decided 2026-12-13 after the generic-and-compile-time brief (`.planning/research/cpp-guide/
+   generic-and-compile-time.md`, local): constexpr by default, compile-time evaluation by exception.
+   - Functions are marked constexpr freely: marking costs nothing until something forces an evaluation, and C++23
+     (P2448) removed the remaining risk. On a public function constexpr is a deliberate commitment to callers, since
+     removing it breaks them (answering Core Guidelines F.4, "Don't try to make all functions constexpr", and Lakos
+     and Meyers on the commitment).
+   - A public header forces evaluation at compile time only when the work is fixed by the library (not by a user's
+     type or value), passes every toolchain's default step limit without a raised flag, and uses built-in types
+     only: a header never forces, even by accident, constant evaluation of a user's class-type arithmetic.
+   - Tables by size and type (Lakos's strategies): small fixed tables over built-in types computed in the header;
+     larger ones as literal data written by a script kept beside them; tables that depend on the user's type
+     computed at run time on first use and cached (Boost.Math's constants; Numerixx's `with_generated`).
+   - New compile-time work in a header records a `-ftime-trace` figure for `double` and for one class-type real.
+   - Recommended, not required: a "margin build" in CI that runs the `static_assert` tests at a tenth of Clang's
+     default step limit, for projects with many such tests.
+   - `static_assert` tests cover the same small cases as run-time tests; non-finite results and large cases are
+     tested at run time only (they are not portable across compilers: GCC rejects non-finite results, and Clang 23
+     broke a Numerixx test that Clang 22 passed).
 7. **Design for extension against YAGNI.**
    - The two-uses rule stands. One use may be a written requirement (`REQUIREMENTS.md`, a module's `design.md`);
      the other must be a model in the code. A test double made to create a second use does not count.
@@ -596,6 +614,8 @@ Refinements to the user's conventions, adopted 2026-12-13 after the values-and-t
   uses `std::strong_order` or a named comparator.
 - Generic code assumes only that a moved-from T can be assigned to or destroyed ("partially formed": Stepanov,
   Parent, P2345R0, Boost.Multiprecision).
+- Warnings are errors in CI and in the project's own test targets, never on the library target that users link
+  against (Professional CMake; adopted 2026-12-13 after the generic-and-compile-time brief).
 
 Follow-ups outside the guide: for Numerixx, done as D9 (`.planning/decisions/2026-12-13.md`: Numerixx keeps its
 stricter rule, and the working files now state it as the headers do) and a backlog item in ROADMAP.md (bad arguments
@@ -684,4 +704,5 @@ The user decided the disagreements on 2026-12-13 (Section 4, Decisions); every b
 are in `.planning/research/cpp-guide/` (git-ignored, local); their acquisitions are merged into
 `CPP-DESIGN-ZOTERO-ADDITIONS.md`. Done: 3, errors and contracts (2026-12-13; decisions 3 and 4 refined); 1, values
 and types (2026-12-13; decision 5 settled, four conventions refined); 2, polymorphism and patterns (2026-12-13;
-decisions 1 and 2 refined, challenge to decision 1 rejected).
+decisions 1 and 2 refined, challenge to decision 1 rejected); 4, generic and compile-time (2026-12-13; decision 6
+settled, warnings-as-errors refined).
