@@ -65,12 +65,41 @@ Each entry: priority, the work, its identifier, whether it is open access, what 
 - **low.** Romer, P2027R0 (WG21), the paper P2345R0 answers.
   - open-std.org; open access. Not read.
 
+## From the polymorphism-and-patterns brief (2026-12-13)
+
+All open access and read on the web unless noted.
+- **high.** Parent 2017, "Better Code: Runtime Polymorphism" (talk; slides).
+  - Adds: value-based runtime polymorphism, the type-erasure design.
+- **high.** P0792R14, `function_ref` (WG21, C++26).
+  - Adds: the non-owning callable wrapper; the trade-offs behind decision 2.
+- **high.** P0288R9, `move_only_function` (WG21, C++23).
+  - Adds: the owning callable wrapper to store instead of `std::function`.
+- **high.** P2855R1, member customisation points (WG21).
+  - Adds: why `std::execution` replaced `tag_invoke` with named members and concept opt-ins, the mechanism Numerixx's
+    method protocols use.
+- **medium.** P0847R7, deducing `this` (WG21, C++23).
+  - Adds: the replacement for CRTP as a mixin.
+- **medium.** P2279R0, the case for a language feature for customisation points (WG21).
+  - Adds: the survey of ADL, CPOs and `tag_invoke`.
+- **medium.** Sutter 2001, "Virtuality", C/C++ Users Journal 19(9).
+  - Adds: the non-virtual interface idiom at its source.
+- **medium.** Stroustrup, A Tour of C++, 3rd ed. (Addison-Wesley, 2022).
+  - ISBN 978-0-13-681648-5, verified; not open. The library has only the 2014 edition.
+  - Adds: concepts and current C++ from the language's author. Not read.
+- **low.** P0608R3, the `variant` converting-constructor fix (WG21, C++20).
+- **low.** P1895R0, `tag_invoke` (WG21).
+- **low.** Henney 2000, "Valued Conversions". No identifier found.
+- Context only, never as dependencies: Boost.TypeErasure (BSL-1.0), Dyno (BSL-1.0, experimental), microsoft/proxy
+  (MIT, archived 2026-01-29).
+
+Correction for the library: the Liskov item (GPKJSG32) lacks date, venue and DOI; its DOI is 10.1145/62139.62141
+(verified, Crossref).
+
 ## From the inventory's gaps (2026-12-12), not yet checked by a brief
 
-- **high.** Sean Parent's other "Better Code" talks (algorithms, concurrency), slides or transcripts. To verify.
-  Topics: algorithms, tasks. (His values talks and Dehnert and Stepanov are above, from the values brief.)
+- **high.** Sean Parent's "Better Code" talks on algorithms and concurrency, slides or transcripts. To verify.
+  Topics: algorithms, tasks. (His values and runtime-polymorphism talks are above.)
 - **medium.** Wlaschin, "Railway Oriented Programming" (talk and article). Read on the web by the errors brief.
-- **medium.** Stroustrup, A Tour of C++, 3rd ed. To verify. Topic: current C++.
 - **medium.** Ousterhout, A Philosophy of Software Design. To verify. Topic: simplicity, deep modules.
 - **medium.** Parnas 1972, "On the criteria to be used in decomposing systems into modules". To verify. Topic:
   information hiding.
