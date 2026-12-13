@@ -95,6 +95,28 @@ All open access and read on the web unless noted.
 Correction for the library: the Liskov item (GPKJSG32) lacks date, venue and DOI; its DOI is 10.1145/62139.62141
 (verified, Crossref).
 
+## From the generic-and-compile-time brief (2026-12-13)
+
+All WG21 papers are open access on open-std.org, no DOI, and were read on the web.
+- **high.** Bangerth 2025, "Experience converting a large mathematical software package written in C++ to C++20
+  modules".
+  - arXiv 2506.21654, verified (v2 2026); open access.
+  - Adds: the one measured conversion of a numerical library to modules. Abstract read; the full text is a priority.
+- **high.** P1938R3, `if consteval` (Revzin, Smith, Sutton, Vandevoorde 2021).
+  - Adds: why `if consteval` replaces `std::is_constant_evaluated()`.
+- **high.** P2448R2, "Relaxing some constexpr restrictions" (Revzin 2022).
+  - Adds: a constexpr function that can never be constant-evaluated is no longer ill-formed (C++23).
+- **high.** P1383R2, "More constexpr for <cmath> and <complex>" (Rosten 2023).
+  - Adds: constexpr `sqrt`, `exp` and friends in C++26; compile-time and run-time results may differ.
+- **high.** P0533R9, "constexpr for <cmath> and <cstdlib>" (Rosten and Rosten 2021).
+  - Adds: what C++23 made constexpr; GCC's rejection of overflow in constant evaluation.
+- **medium.** P2647R1, "Permitting static constexpr variables in constexpr functions" (Revzin and Wakely 2022).
+- **medium.** P2242R3, "Non-literal variables (and labels and gotos) in constexpr functions" (Voutilainen 2021).
+- **medium.** P2593R1, "Allowing static_assert(false)" (Revzin 2022).
+- **low.** The Boost.Math documentation on real-type requirements, archetypes and constants, and the
+  Boost.Multiprecision page on constexpr support (boost.org; open; read).
+- **low.** Xu 2025, "C++20 Modules: Best Practices from a User's Perspective" (blog; open; read).
+
 ## From the inventory's gaps (2026-12-12), not yet checked by a brief
 
 - **high.** Sean Parent's "Better Code" talks on algorithms and concurrency, slides or transcripts. To verify.
@@ -107,7 +129,8 @@ Correction for the library: the Liskov item (GPKJSG32) lacks date, venue and DOI
   evolution, Hyrum's law.
 - **low.** The Boost library requirements and guidelines; Abseil "Tip of the Week". Web. Topic: header-only
   design, naming.
-- **low.** Austern, Generic Programming and the STL. To verify. Topic: generic programming.
+- **medium.** Austern 1999, Generic Programming and the STL (Addison-Wesley). ISBN 0201309564, verified by the
+  generic-and-compile-time brief; not open. Topic: the STL's concept taxonomy. Not read.
 - **low.** The C++ Core Guidelines, a dated snapshot. Web. Topic: all.
 - **low.** Bancila, Modern C++ Programming Cookbook; Andrist and Sehr, C++ High Performance. To verify. Topic:
   recent practice.
