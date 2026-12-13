@@ -50,3 +50,22 @@ not measured.
    hard-error; it needs compile-fail cases run by a small driver (`cases.cpp`, `cases.sh`).
 6. The cost data support the rule that pipes exist for the user's own verbs (`ensure`, `tap`), not to re-spell the
    members, particularly where debug-build speed or cl matters.
+
+## Review of the kept header (2026-12-13)
+
+A Codex review of the guide's part files found three defects in `pipe.hpp`, each reproduced with GCC 16 and fixed;
+the fixed header and its tests pass on all five toolchains, and the 32 compile cases are unchanged (14 compile in
+both forms, 18 fail in both):
+1. Building a closure moved the decayed callable a second time, which its `noexcept` did not cover (a callable whose
+   copy cannot throw but whose move can was declared non-throwing), and a copy-only callable with a deleted move was
+   rejected. The closure is now built in place from the verb's arguments.
+2. `ensure`'s `noexcept` did not cover converting the predicate's result to `bool`; it now covers the whole
+   expression, and the result is converted with `static_cast<bool>`.
+3. Only `and_then` checked its result type. Every verb now states the members' requirements: `transform`'s result is
+   a valid value type, `or_else` returns the same carrier (optional) or an expected with the same value type,
+   `transform_error` returns a valid error type, and the carrier's other half must be copyable or movable into the
+   result.
+The review also showed that a callable with ref- or const-qualified call operators may select another overload
+through the pipe than through the member call, since the closure calls its own copy (guide rule E16 now says so),
+and that the spike's `run.sh` wrote the cl and clang-cl executables to a mistyped path (`out${tc}_test.exe`), so the
+MSVC results in the spike's report came from its separate PowerShell runs; the fixed header was built with both.
