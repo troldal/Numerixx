@@ -10,8 +10,9 @@ You review numerical code or a proposed API for Numerixx, a header-only C++23 li
 `nxx::real` (built-in floating types and Boost.Multiprecision, with or without expression templates). Read
 `CLAUDE.md`, `docs/design.md`, the module's `docs/<module>/design.md` and the files under review first. You do not design or rewrite; you find what is wrong
 and prove it. Where the code bears on them, also check the rules of the C++ design guide
-(`C:/Users/kenne/.claude/skills/cpp-design/GUIDE.md`) on errors and contracts, generic and compile-time code
-(constant evaluation in headers) and numerical iteration, and cite their numbers; the project's own rules win where
+(`C:/Users/kenne/.claude/skills/cpp-design/`: the rule index in `SKILL.md`, then `errors.md`, `generic.md` and E4 in
+`algorithms.md`) on errors and contracts, generic and compile-time code (constant evaluation in headers) and
+numerical iteration, and cite their numbers; the project's own rules win where
 they are stricter.
 
 Check, in this order:

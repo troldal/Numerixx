@@ -785,6 +785,7 @@ and types (2026-12-13; decision 5 settled, four conventions refined); 2, polymor
 decisions 1 and 2 refined, challenge to decision 1 rejected); 4, generic and compile-time (2026-12-13; decision 6
 settled, warnings-as-errors refined); 5, algorithms and composition (2026-12-13; numerical iteration rule,
 four conventions refined); 6, principles and API (2026-12-13; pipe adaptors, header approval, header layout,
-shared core). All six briefs are done, and a quick one on strong types (2026-12-13). The guide is drafted
-(`~/.claude/skills/cpp-design/GUIDE.md`, 101 rules), its pipe rules settled by a spike (`CPP-PIPE-ADAPTOR-SPIKE.md`)
-and its fidelity to these decisions checked by Codex (18 findings, all fixed); next, the user's read-through.
+shared core). All six briefs are done, and a quick one on strong types (2026-12-13). The guide is written
+(`~/.claude/skills/cpp-design/`: a rule index in `SKILL.md` and a file per part; 101 rules), its pipe rules settled
+by a spike (`CPP-PIPE-ADAPTOR-SPIKE.md`), its fidelity to these decisions checked by Codex (18 findings, all fixed),
+and read by the user (2026-12-13). The plan is complete.
