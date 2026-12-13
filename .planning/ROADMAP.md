@@ -67,7 +67,18 @@ as its own `error` entry in all three modules (backlog, Errors)
      meet in one program (F13, F16; `v1.1.0-legacy` also defines `nxx::deriv`)
   3. Every changed behaviour tested against independent references; the manual's and the book's examples updated
   4. All five toolchains, CI; the Codex review and its adopted findings
-**Plans**: TBD
+**Plans:** 9 plans
+
+Plans:
+- [ ] 10.1-01-PLAN.md: the spike of `Options` on five toolchains, the API document (draft 1), the three reviews
+- [ ] 10.1-02-PLAN.md: the reviews folded in, the user's approval of the API
+- [ ] 10.1-03-PLAN.md: Step 1: the error rule; `invalid_argument` and nodiscard reasons in quadrature (the tracer)
+- [ ] 10.1-04-PLAN.md: Step 2: roots' `Failure<T>` with best, `invalid_argument`, nodiscard reasons
+- [ ] 10.1-05-PLAN.md: Step 3: deriv's `Failure<T>`, `not_converged` for Ridders, `invalid_argument`
+- [ ] 10.1-06-PLAN.md: Step 4: deriv's `Options<T>`, the positional step removed, `derivative_of(fn, options)`
+- [ ] 10.1-07-PLAN.md: Step 5: `root_epsilon`'s requires clause, the axioms beside `nxx::real`, the versioning rule
+- [ ] 10.1-08-PLAN.md: the close: five toolchains, the push, CI
+- [ ] 10.1-09-PLAN.md: the close: the Codex review, adopted fixes, the backlog
 
 ### Phase 10.2: deriv internals in the design guide's form (INSERTED)
 **Goal**: `deriv.hpp`'s `detail` code meets the guide (review findings 5-12): `detail::ridders` as an E4 loop over an
@@ -117,7 +128,7 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 10. The roots chapter of the manual | v2.0 | 0/4 | In progress | - |
-| 10.1. API conformance with the C++ design guide | v2.0 | 0/0 | Not started | - |
+| 10.1. API conformance with the C++ design guide | v2.0 | 0/9 | Planned | - |
 | 10.2. deriv internals in the design guide's form | v2.0 | 0/0 | Not started | - |
 | 11. The quadrature chapter of the manual | v2.0 | 0/0 | Not started | - |
 | 12. From the deriv book to the general book | v2.0 | 0/0 | Not started | - |
