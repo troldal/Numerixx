@@ -691,6 +691,10 @@ user's request:
 - Guide rules A14 and A15; also D15, replacements for standard facilities a toolchain lacks (behind an alias, chosen
   by a compile test, removed when no longer needed).
 
+Decided 2026-12-13 on the guide's draft: a table for a user's type that is built on first use into a function-local
+`static const` counts as constant data, not mutable state, so decisions 6 and 8 agree (guide D6, F12); each DLL gets
+its own copy.
+
 Follow-ups outside the guide: for Numerixx, done as D9 (`.planning/decisions/2026-12-13.md`: Numerixx keeps its
 stricter rule, and the working files now state it as the headers do) and a backlog item in ROADMAP.md (bad arguments
 reported as `non_finite`). Still open: the user's global rules on errors, to be brought in line with 3 and 4 when the
