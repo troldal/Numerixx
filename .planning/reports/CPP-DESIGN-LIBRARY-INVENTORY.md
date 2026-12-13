@@ -511,9 +511,11 @@ decision missed; it brings that argument to the user rather than changing the ru
    - A parameter that is not kept is never an owning wrapper: a template parameter, or a non-owning wrapper
      (`std::function_ref` in C++26; hand-written in C++23, Iglberger G34); a non-owning wrapper is never stored.
    - Code that throws nothing never calls an empty `std::function` (it throws `bad_function_call`).
-   - To check (2026-12-13, the algorithms-and-composition brief): libc++, used by Emscripten and by the Codespace's
-     Clang, lacks `std::move_only_function` according to its status page. If a build confirms it, a callable is
-     stored in `std::function` where the standard library lacks `move_only_function`, and never called while empty.
+   - Confirmed by a build (2026-12-13, `CPP-FEATURE-SUPPORT.md`): libc++ 22, used by the `clang` and `emscripten`
+     presets, lacks `std::move_only_function` (and `std::generator`). Where the standard library lacks
+     `move_only_function`, a callable is stored in `std::function` and never called while empty.
+   - Features are detected by compiling, not by macro: libc++ omits `__cpp_lib_ranges_fold` though `fold_left`
+     works, and MSVC 19.52 reports an old `__cpp_constexpr` though P2647 and P2448 work.
 3. **Exceptions.**
    - Libraries: exception neutrality is the goal, not a hard rule. A library reports its own failures as
      `std::expected` values, throws nothing of its own, catches nothing of anyone else's, and puts no `noexcept` on
