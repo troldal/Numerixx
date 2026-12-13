@@ -185,6 +185,29 @@ Numerixx 1.x and Boost.Math): libfn/functional (ISC; the one library found with 
 Corrections for the library: Larman's Applying UML and Patterns (CUGC2PTH) has no date; it is the 2002 edition
 (ISBN 0130925691). The inventory should list it under topic i, beside Larman 2001.
 
+## From the strong-types brief (2026-12-13)
+
+None is high priority: what the rule needs is in the library or open on the web. Worth saving as web items:
+- **medium.** Microsoft, "x64 calling convention" (Microsoft Learn),
+  https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention: 8-byte structs passed as integers, and the
+  C++03-POD condition for a return in RAX. No archived copy.
+- **medium.** Clang User's Manual, "Strict Aliasing", https://clang.llvm.org/docs/UsersManual.html: no type-based
+  alias analysis by default on MSVC targets (archived 2026-12-11 on the Wayback Machine).
+- **medium.** System V AMD64 psABI 1.0 (2025), https://gitlab.com/x86-psABIs/x86-64-ABI: classification of
+  aggregates (a one-double struct goes in an XMM register).
+- **medium.** P3045R10, Quantities and units library (2026-10-23),
+  https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p3045r10.html (archived 2026-12-06).
+- **low.** Fahller, "Type Safe C++? - LOL! :-)", ACCU 2018 slides,
+  https://accu.org/conf-docs/PDFs_2018/Bjorn_Fahller_-_Type_safe_c++.pdf (no archived copy); the talk video, which
+  may hold the aliasing argument; Shavit and Fahller's talk on coupled types.
+- The C++ Core Guidelines (current text, isocpp.github.io), cited so far through Grimm.
+
+Code, as design references only and never as a source of code for Numerixx: rollbear/strong_type (BSL-1.0),
+NamedType (MIT), type_safe (MIT), mp-units (MIT).
+
+Problem for the library: Fertig, Programming with C++20 (7NXBP4VL) matches "strong types" in Zotero's full-text
+index, but no line of its PDF does.
+
 ## Still open from the inventory's gaps (2026-12-12)
 
 - **medium.** Austern 1999, Generic Programming and the STL (Addison-Wesley). ISBN 0201309564, verified by the

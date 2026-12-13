@@ -677,6 +677,20 @@ Adopted 2026-12-13 after the principles-and-API brief (`.planning/research/cpp-g
   standard-library naming (Boost and the Core Guidelines; consistency with `std::`), no interfaces for testability
   (template and callable parameters are seams), constexpr as a commitment (decision 6).
 
+Decided 2026-12-13 after a quick strong-types brief (`.planning/research/cpp-guide/strong-types.md`, local), at the
+user's request:
+- Strong types for values whose role could be confused with another of the same type (swappable parameters,
+  identifiers and indices, counts, absolute against relative tolerances), argued by correctness, not speed. The
+  aliasing gain is real under GCC and Clang on non-MSVC targets, but cl, clang-cl and Clang on MSVC targets do no
+  type-based alias analysis by default (a local experiment and the Clang manual). Dimensional quantities belong to a
+  units library; generic numerical algorithms take the plain type and callers wrap at their edge.
+- Explicit construction is the default, accepting that the MSVC x64 ABI returns a type with a user-provided
+  constructor through memory from a call that is not inlined.
+- The user prefers Fahller's `strong_type` (BSL-1.0), whose modifiers are Iglberger's "skills", where a project may
+  take a dependency; Numerixx has none, so it writes any strong types by hand.
+- Guide rules A14 and A15; also D15, replacements for standard facilities a toolchain lacks (behind an alias, chosen
+  by a compile test, removed when no longer needed).
+
 Follow-ups outside the guide: for Numerixx, done as D9 (`.planning/decisions/2026-12-13.md`: Numerixx keeps its
 stricter rule, and the working files now state it as the headers do) and a backlog item in ROADMAP.md (bad arguments
 reported as `non_finite`). Still open: the user's global rules on errors, to be brought in line with 3 and 4 when the
@@ -767,4 +781,6 @@ and types (2026-12-13; decision 5 settled, four conventions refined); 2, polymor
 decisions 1 and 2 refined, challenge to decision 1 rejected); 4, generic and compile-time (2026-12-13; decision 6
 settled, warnings-as-errors refined); 5, algorithms and composition (2026-12-13; numerical iteration rule,
 four conventions refined); 6, principles and API (2026-12-13; pipe adaptors, header approval, header layout,
-shared core). All six briefs are done; next, the guide.
+shared core). All six briefs are done, and a quick one on strong types (2026-12-13). The guide is drafted
+(`~/.claude/skills/cpp-design/GUIDE.md`, 101 rules), its pipe rules settled by a spike (`CPP-PIPE-ADAPTOR-SPIKE.md`)
+and its fidelity to these decisions checked by Codex (18 findings, all fixed); next, the user's read-through.
