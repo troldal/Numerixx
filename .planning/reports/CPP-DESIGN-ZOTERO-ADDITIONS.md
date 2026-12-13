@@ -37,12 +37,39 @@ Each entry: priority, the work, its identifier, whether it is open access, what 
   - ISBN 9781680502541, verified.
   - Adds: the classification of failures behind railway-oriented programming. Not read.
 
+## From the values-and-types brief (2026-12-13)
+
+- **high.** Parent 2013, "Value Semantics and Concept-based Polymorphism" (slides; "Inheritance Is the Base Class
+  of Evil" is its short version, video only).
+  - Open PDF on sean-parent.stlab.cc; no DOI.
+  - Adds: the origin of value-based polymorphism and regular types in practice. Read on the web.
+- **high.** Parent 2015, "Better Code: Data Structures" (slides).
+  - Open PDF on sean-parent.stlab.cc; no DOI.
+  - Adds: "no incidental data structures". Read on the web.
+- **medium.** Dehnert and Stepanov 2000, "Fundamentals of Generic Programming", in Generic Programming (LNCS).
+  - DOI 10.1007/3-540-39953-4_1, verified; closed, but the 1998 preprint is open:
+    https://stepanovpapers.com/DeSt98.pdf.
+  - Adds: the formal definition of regular types. Preprint read.
+- **medium.** Parent 2014, "Goal: Implement Complete & Efficient Types" (slides).
+  - Open; no DOI.
+  - Adds: complete types, the moved-from state. Read on the web.
+- **medium.** Parent, P2345R0 (WG21), on relaxing what a moved-from object must support.
+  - open-std.org; open access.
+  - Adds: the "partially formed" moved-from state. Read on the web.
+- **medium.** The Boost.Multiprecision documentation, Introduction (expression templates, passing values).
+  - boost.org; open.
+  - Adds: why generic code must not use `auto` on arithmetic with multiprecision types. Read on the web.
+- **low.** Parent 2013, "C++ Seasoning" (slides).
+  - Open; no DOI.
+  - Adds: no raw loops (nothing on values). Read on the web.
+- **low.** Romer, P2027R0 (WG21), the paper P2345R0 answers.
+  - open-std.org; open access. Not read.
+
 ## From the inventory's gaps (2026-12-12), not yet checked by a brief
 
-- **high.** Sean Parent's talks: "Inheritance Is the Base Class of Evil", "C++ Seasoning", the "Better Code"
-  series (slides or transcripts). To verify. Topics: values, polymorphism, algorithms, tasks.
-- **medium.** Dehnert and Stepanov 2000, "Fundamentals of Generic Programming". To verify. Topic: regular types.
-- **medium.** Wlaschin, "Railway Oriented Programming" (talk and article). To verify. Topic: errors.
+- **high.** Sean Parent's other "Better Code" talks (algorithms, concurrency), slides or transcripts. To verify.
+  Topics: algorithms, tasks. (His values talks and Dehnert and Stepanov are above, from the values brief.)
+- **medium.** Wlaschin, "Railway Oriented Programming" (talk and article). Read on the web by the errors brief.
 - **medium.** Stroustrup, A Tour of C++, 3rd ed. To verify. Topic: current C++.
 - **medium.** Ousterhout, A Philosophy of Software Design. To verify. Topic: simplicity, deep modules.
 - **medium.** Parnas 1972, "On the criteria to be used in decomposing systems into modules". To verify. Topic:
