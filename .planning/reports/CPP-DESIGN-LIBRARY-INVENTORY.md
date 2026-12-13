@@ -650,6 +650,33 @@ algorithms-and-composition.md`, local):
   the caller's thread with no locks and no mutable statics; applications use tasks, and `std::jthread` with a stop
   token only where a thread is unavoidable. `std::execution` (C++26) is in no standard library yet.
 
+Adopted 2026-12-13 after the principles-and-API brief (`.planning/research/cpp-guide/principles-and-api.md`, local):
+- Pipe adaptors (the brief's rules P1-P10): a pipe verb means exactly the member call (`x | and_then(f)` is
+  `x.and_then(f)`), built as a closure object with a constrained hidden-friend `operator|`, never with
+  `range_adaptor_closure`. Their purpose is the user's own verbs, the extension-method idea (`ensure(pred, err)`,
+  `tap(log)` and the like); the standard verbs get pipe versions only as part of such a set, so that a pipeline
+  reads uniformly, never merely to re-spell the members (P0798 chose members; Reddy's "one way"). No pipeline
+  operator is coming to the language (P2011 needs revision; P2672 found no consensus). To test on the five
+  toolchains with a spike before the guide relies on P2-P7.
+- Approval of headers: every change under `include/` is still proposed and approved by the user (everything there
+  ships, and the user wants to understand the code); the full API process (`PHASE<n>_API.md` and its three
+  reviewers) applies to declarations outside `detail`. Reddy and Abseil review only the public API (the brief's
+  rule 29).
+- One public entry header per module, with internal headers allowed behind it (Lakos's components; the brief's rule
+  19). Nothing changes now; it allows a module's header to be split later, with the user's approval.
+- The shared core: a second use is necessary but not sufficient; code moves into the shared core only when both
+  modules mean the same thing by it, otherwise each keeps its own copy (Fowler's rule of three, Lakos's deliberate
+  redundancy).
+- SRP is stated under two names: one reason to change per module (Martin), one task per function (Sutter and
+  Alexandrescu).
+- Comments: API documentation says what (purpose, inputs, results, errors, complexity); implementation comments say
+  why (Reddy).
+- Tests: every new behaviour still gets a test (in numerical code little is trivial, and a `static_assert` test is
+  cheap), against Khorikov's cost argument.
+- Kept, as already answered by the decisions: the two-uses rule for a library (decision 7 and its overrule),
+  standard-library naming (Boost and the Core Guidelines; consistency with `std::`), no interfaces for testability
+  (template and callable parameters are seams), constexpr as a commitment (decision 6).
+
 Follow-ups outside the guide: for Numerixx, done as D9 (`.planning/decisions/2026-12-13.md`: Numerixx keeps its
 stricter rule, and the working files now state it as the headers do) and a backlog item in ROADMAP.md (bad arguments
 reported as `non_finite`). Still open: the user's global rules on errors, to be brought in line with 3 and 4 when the
@@ -739,4 +766,5 @@ are in `.planning/research/cpp-guide/` (git-ignored, local); their acquisitions 
 and types (2026-12-13; decision 5 settled, four conventions refined); 2, polymorphism and patterns (2026-12-13;
 decisions 1 and 2 refined, challenge to decision 1 rejected); 4, generic and compile-time (2026-12-13; decision 6
 settled, warnings-as-errors refined); 5, algorithms and composition (2026-12-13; numerical iteration rule,
-four conventions refined).
+four conventions refined); 6, principles and API (2026-12-13; pipe adaptors, header approval, header layout,
+shared core). All six briefs are done; next, the guide.
