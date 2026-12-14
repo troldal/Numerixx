@@ -401,7 +401,7 @@ TEST_CASE("roots: fn's exceptions pass through")
         if (x > 1.2) throw std::runtime_error("fn failed");
         return x * x - 2.0;
     };
-    CHECK_THROWS_AS((void)rt::solve<rt::Brent>(throwing, rt::Bracket{ 1.0, 2.0 }), std::runtime_error); // NOLINT(bugprone-unused-return-value)
+    CHECK_THROWS_AS((void)rt::solve<rt::Brent>(throwing, rt::Bracket{ 1.0, 2.0 }), std::runtime_error);
 }
 #endif
 

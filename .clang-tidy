@@ -47,6 +47,8 @@ Checks:
   - '-misc-include-cleaner'
   # Style with no defect behind it: a comma after the last item of a multi-line list (154 findings).
   - '-readability-trailing-comma'
+  # A switch on an error enumeration with one case and a default is the form that grows as enumerators are handled.
+  - '-readability-trivial-switch'
 WarningsAsErrors: '*'
 # Set to the project's own headers, e.g. 'include[/\\]numerixx[/\\]'. Dependencies' headers stay out.
 HeaderFilterRegex: 'include[/\\]numerixx[/\\]'
@@ -60,3 +62,5 @@ CheckOptions:
   bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true
   # !(a < x && x < b) reads as "not strictly inside"; the rewrite is equivalent but less clear.
   readability-simplify-boolean-expr.SimplifyDeMorgan: false
+  # An explicit (void) cast states that the result is discarded on purpose.
+  bugprone-unused-return-value.AllowCastToVoid: true

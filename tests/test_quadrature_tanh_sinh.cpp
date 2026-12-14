@@ -749,7 +749,7 @@ TEST_CASE("quadrature: tanh_sinh: the fallback to the default")
     int calls = 0;
     int alone = 0;
     auto const logarithm = with_fallback(Counted{ .fn = log_of, .count = &calls }, 0.0, 1.0);
-    (void)qd::integrate<tanh_sinh>(Counted{ .fn = log_of, .count = &alone }, 0.0, 1.0); // NOLINT(bugprone-unused-return-value): called for its effect on fn
+    (void)qd::integrate<tanh_sinh>(Counted{ .fn = log_of, .count = &alone }, 0.0, 1.0);
     REQUIRE(logarithm.has_value());
     CHECK(calls == alone); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
     CHECK(error_of(logarithm->value, "-1") <= logarithm->abs_error);

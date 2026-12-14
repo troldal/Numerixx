@@ -446,7 +446,7 @@ namespace {
         auto const print = [](rt::Step<double> const &s) {
             std::println("     [{:.6f}, {:.6f}] point {:.6f}", s.lower, s.upper, s.point);
         };
-        (void)rt::solve<Section>( // NOLINT(bugprone-unused-return-value)
+        (void)rt::solve<Section>(
             rt::observer(print), f, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .rel_tol = 1e-2 });
 
         // solve() checks each Step: a bracket that does not shrink ends the solve with invalid_step, so even a broken

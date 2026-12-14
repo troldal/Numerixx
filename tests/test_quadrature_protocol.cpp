@@ -921,7 +921,7 @@ TEST_CASE("quadrature: protocol: an observer reports each step and changes nothi
 
         int calls = 0;
         auto counting = [&calls, n = 0](qd::Step<double> const &) mutable { calls = ++n; };
-        (void)qd::integrate(qd::Romberg{}, qd::observer(counting), runge, 0.0, 1.0, { .rel_tol = 1e-10 }); // NOLINT(bugprone-unused-return-value): called for its effect on fn
+        (void)qd::integrate(qd::Romberg{}, qd::observer(counting), runge, 0.0, 1.0, { .rel_tol = 1e-10 });
         CHECK(calls == static_cast<int>(recorder.steps.size()));
     }
     SUBCASE("a method that cannot be copied is observed, and reports Romberg's steps")

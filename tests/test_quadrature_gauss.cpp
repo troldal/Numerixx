@@ -475,11 +475,11 @@ TEST_CASE("quadrature: gauss: points stay inside the interval")
         auto const fn = Confined{
             .fn = [](double x) { return x; }, .lo = std::min(a, b), .hi = std::max(a, b), .outside = &outside
         };
-        (void)qd::integrate<qd::GaussLegendre<1>>(fn, a, b); // NOLINT(bugprone-unused-return-value): called for its effect on fn
-        (void)qd::integrate<qd::GaussLegendre<2>>(fn, a, b); // NOLINT(bugprone-unused-return-value): called for its effect on fn
-        (void)qd::integrate<qd::GaussLegendre<7>>(fn, a, b); // NOLINT(bugprone-unused-return-value): called for its effect on fn
-        (void)qd::integrate<qd::GaussLegendre<10>>(fn, a, b); // NOLINT(bugprone-unused-return-value): called for its effect on fn
-        (void)qd::integrate<qd::GaussLegendre<64>>(fn, a, b); // NOLINT(bugprone-unused-return-value): called for its effect on fn
+        (void)qd::integrate<qd::GaussLegendre<1>>(fn, a, b);
+        (void)qd::integrate<qd::GaussLegendre<2>>(fn, a, b);
+        (void)qd::integrate<qd::GaussLegendre<7>>(fn, a, b);
+        (void)qd::integrate<qd::GaussLegendre<10>>(fn, a, b);
+        (void)qd::integrate<qd::GaussLegendre<64>>(fn, a, b);
         CHECK(outside == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
     }
     // The review's counterexample: 0 on [D, 3D], 1e300 outside it. The integral is 0; unclamped, 2.1e-24.
@@ -610,6 +610,6 @@ TEST_CASE("quadrature: gauss: fn's exceptions pass through")
         if (x > 0.9) throw std::runtime_error("fn failed");
         return x;
     };
-    CHECK_THROWS_AS((void)qd::integrate<qd::GaussLegendre<10>>(throwing, 0.0, 1.0), std::runtime_error); // NOLINT(bugprone-unused-return-value)
+    CHECK_THROWS_AS((void)qd::integrate<qd::GaussLegendre<10>>(throwing, 0.0, 1.0), std::runtime_error);
 }
 #endif
