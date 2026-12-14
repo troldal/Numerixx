@@ -2,21 +2,26 @@
  * @file
  * @brief Numerical derivatives of a scalar function, of order 1 to 4, by finite differences.
  *
- * derivative<M, N>() estimates the N-th derivative of fn at x from values of fn near x, by a method M: a stencil,
- * `Central<P>`, or `Forward<P>` and `Backward<P>` where fn is defined on one side of x only; or `Ridders`, which adapts
- * the step and also estimates the error, and its one-sided forms `ForwardRidders` and `BackwardRidders`. N is 1 by
- * default, an integer or an `order`. Every method returns a
- * std::expected<Estimate<T>, error>; Numerixx itself never throws, but the result's own value() throws
- * std::bad_expected_access on a failure, so test the result and read it with `->` or `*`.
+ * derivative<M, N>(fn, x) estimates the N-th derivative of fn at x by the method M, with a default step or one you
+ * pass, and derivative_of<M, N>(fn) gives the same derivative as a callable, for algorithms that take one, such as
+ * Newton's method in nxx::roots; default_step() returns the step derivative() uses when you pass none. The methods are
+ * tag types: the stencils `Central<P>`, `Forward<P>` and `Backward<P>`, fixed formulas with no error estimate, and
+ * Ridders' extrapolation, `Ridders`, with its one-sided forms `ForwardRidders` and `BackwardRidders`, which adapt the
+ * step and estimate their error. You get an Estimate inside a std::expected: test it before you read it.
  *
  * @code
  * auto const d = nxx::deriv::derivative<nxx::deriv::Ridders>([](double x) { return std::exp(x); }, 1.0);
- * if (d) use(d->value, *d->abs_error); // e to about 3e-15, with an error estimate of about 2e-13
- * auto const d2 = nxx::deriv::derivative<nxx::deriv::Ridders, 2>([](double x) { return std::exp(x); }, 1.0);
+ * if (d) use(d->value, *d->abs_error);             // e to about 3e-15, with an error estimate of about 2e-13
+ * else std::println("no estimate: {}", d.error()); // no estimate: non_finite
  * @endcode
  *
- * derivative_of<M, N>(fn) gives the same derivative as a callable, for algorithms that take one, such as Newton's
- * method in nxx::roots.
+ * The manual's overview of nxx::deriv tells the module's story, and its "Working with Numerixx" what every module
+ * shares: real types, results and errors, exceptions and compile time. Two defaults are stated only here. No function
+ * keeps state, so you can call them from several threads at once, as long as fn can be called that way too. The
+ * module has no units of its own: x and the step are in the units of fn's argument, and the N-th derivative is in
+ * fn's units per argument unit to the power N.
+ *
+ * @since 2.0
  */
 
 #pragma once
@@ -37,33 +42,38 @@
 #include <type_traits>
 #include <utility>
 
-/** @brief Numerical derivatives of scalar functions. */
+/**
+ * @brief Numerical derivatives of scalar functions.
+ * @since 2.0
+ */
 namespace nxx::deriv {
+
 
     /**
      * @brief Why derivative() returned no estimate.
      *
-     * More values may be added, and a listed cause may move to a new value: a switch on it should have a default, and a
-     * caller should test for success rather than for a particular error. It is formattable: std::format("{}", e) writes
-     * the enumerator's name, such as `non_finite`.
+     * More values may be added, and a cause listed here may move to a new value: a switch on it should have a default,
+     * and you should test for success rather than for a particular error. It is formattable: std::format("{}", e)
+     * writes the enumerator's name, such as `non_finite`.
+     *
+     * @since 2.0
      */
     enum class error {
         /**
-         * No finite estimate: x is not finite, the step is not positive and finite, fn returned an infinite or NaN
-         * value, a difference, term, sum or quotient would overflow, a point x + k h would overflow, or h is below the
-         * resolution of x: for the two-node rules of f' (`Central<2>`, `Forward<1>`, `Backward<1>`) when their two
-         * points coincide, for every other rule when x + h or x - h rounds to x.
+         * No finite estimate: an input, a value of fn or an intermediate result is not finite, or the step is too
+         * small for x. derivative() lists the causes under Errors.
          */
         non_finite
     };
 
     /**
-     * @brief A derivative estimate: the value, and an estimate of its absolute error when the method provides one.
+     * @brief A derivative estimate: the value, and an estimate of its absolute error when the method gives one.
      *
-     * Converts implicitly to T. Where a conversion is not considered (auto, std::format, and the arithmetic operator
-     * templates of Boost.Multiprecision, whose comparisons do accept it), write `e.value` or `T(e)`. The conversion
-     * also applies where it may surprise: `if (*r)` tests the value against 0, not whether there is a result (and Clang
-     * rejects it under -Wfloat-conversion with -Werror; write `r->value != 0`), and `int n = *r` truncates the value.
+     * It converts implicitly to T, so you can use it where a T is expected. Where a conversion isn't considered (auto,
+     * std::format, and the arithmetic operator templates of Boost.Multiprecision, whose comparisons do accept it),
+     * write `e.value` or `T(e)`. The conversion also applies where it may surprise you: `if (*r)` tests the value
+     * against 0, not whether there is a result (and Clang rejects it under -Wfloat-conversion with -Werror; write
+     * `r->value != 0`), and `int n = *r` truncates the value.
      *
      * @code
      * auto const r = nxx::deriv::derivative<nxx::deriv::Ridders>(fn, 1.0);
@@ -74,41 +84,53 @@ namespace nxx::deriv {
      * @endcode
      *
      * @tparam T The real type.
+     * @since 2.0
      */
     template<real T>
     struct Estimate
     {
-        /** @brief The estimate of the derivative. */
+        /**
+         * @brief The estimate of the derivative.
+         * @since 2.0
+         */
         T value;
 
-        /** @brief An estimate of |value - exact|, not a guaranteed bound; empty for the stencils. */
+        /**
+         * @brief An estimate of |value - exact|, not a guaranteed bound; empty for the stencils.
+         * @since 2.0
+         */
         std::optional<T> abs_error;
 
         /**
-         * @brief The value, so that an Estimate can be used where a T is expected.
-         * @return value.
+         * @brief Returns the value, so that you can use an Estimate where a T is expected.
+         * @return The member value, unchanged.
+         * @since 2.0
          */
         constexpr operator T() const { return value; }
 
-        /** @brief Compares both members; without it, == would compare only the values, through the conversion. */
+        /**
+         * @brief Compares both members; without it, == would compare only the values, through the conversion.
+         * @since 2.0
+         */
         friend constexpr bool operator==(Estimate const &, Estimate const &) = default;
     };
 
     /**
-     * @brief The order of a derivative, for readability: `derivative<Ridders, order::second>` is
-     * `derivative<Ridders, 2>`.
+     * @brief The order of a derivative, by name: `derivative<Ridders, order::second>` is `derivative<Ridders, 2>`.
      *
-     * Scoped, so its names stay out of nxx::deriv and it does not convert to int elsewhere; derivative() takes it or
-     * an integer.
+     * It is scoped, so its names stay out of nxx::deriv and it doesn't convert to int elsewhere; derivative() takes it
+     * or an integer.
+     *
+     * @since 2.0
      */
     enum class order : int {
-        first = 1, /**< f' */
-        second = 2, /**< f'' */
-        third = 3, /**< f''' */
-        fourth = 4 /**< f'''' */
+        first = 1,  /**< The first derivative, f'. */
+        second = 2, /**< The second derivative, f''. */
+        third = 3,  /**< The third derivative, f'''. */
+        fourth = 4  /**< The fourth derivative, f''''. */
     };
 
-    /** @cond INTERNAL */
+
     namespace detail {
 
         /**
@@ -217,18 +239,29 @@ namespace nxx::deriv {
         concept noisy = precision_warning && static_cast<int>(N) >= 2 && detail::coarse<T>();
 
     } // namespace detail
-    /** @endcond */
+
 
     /**
-     * @brief Central stencil of accuracy order @p P, the default stencil of derivative().
+     * @brief The central stencil of accuracy order @p P, the default method of derivative().
      *
-     * P is the accuracy order, the O(h^P) of the error, not the number of points. For the N-th derivative the nodes
-     * are the P + N - 1 integers around 0, without 0 for odd N and with 0 for even N: P + N - 1 evaluations of fn,
-     * and an error of about eps^(P/(P+N)) with the default step. `Central<2>` is (fn(x + h) - fn(x - h)) / 2h for f'
-     * and (fn(x + h) - 2 fn(x) + fn(x - h)) / h^2 for f''; for f''' it uses x +- h and x +- 2h, `Central<4>` adds
-     * x +- 3h (Chapra's O(h^2) and O(h^4) formulas).
+     * P is the accuracy order, the O(h^P) of the truncation error, not the number of points. For the N-th derivative
+     * the nodes are the P + N - 1 integers around 0, without 0 for odd N and with 0 for even N. `Central<2>` is
+     * (fn(x + h) - fn(x - h)) / 2h for f' and (fn(x + h) - 2 fn(x) + fn(x - h)) / h^2 for f''; for f''' it uses
+     * x +- h and x +- 2h, and `Central<4>` adds x +- 3h.
      *
-     * @tparam P The accuracy order: even, 2 <= P <= 10.
+     * @tparam P The accuracy order: even, 2 <= P <= 10. Any other P doesn't compile.
+     *
+     * @par Complexity
+     * P + N - 1 calls of fn.
+     *
+     * @par Accuracy
+     * Estimate, not a bound: with the default step, about eps^(P/(P+N)) relative (@f$\epsilon^{P/(P+N)}@f$), if fn
+     * varies on the scale max(|x|, 1). The rounding in fn's values adds to it.
+     *
+     * @par Reference
+     * Chapra's O(h^2) and O(h^4) finite-difference formulas.
+     *
+     * @since 2.0
      */
     template<int P>
     struct Central
@@ -237,13 +270,22 @@ namespace nxx::deriv {
     };
 
     /**
-     * @brief One-sided stencil of accuracy order @p P that never evaluates fn below x.
+     * @brief The one-sided stencil of accuracy order @p P, which never evaluates fn below x.
      *
-     * For the N-th derivative, nodes 0 ... P + N - 1: P + N evaluations of fn, including fn(x). For fn defined on one
-     * side of x only: the error is larger than for a Central stencil of the same order, and grows quickly with N
-     * (`Forward<1>` reaches about eps^(1/2) for f', eps^(1/5) for f'''').
+     * For fn defined on one side of x only. For the N-th derivative the nodes are 0 ... P + N - 1, so fn(x) is
+     * among the values.
      *
-     * @tparam P The accuracy order: 1 <= P <= 6.
+     * @tparam P The accuracy order: 1 <= P <= 6. Any other P doesn't compile.
+     *
+     * @par Complexity
+     * P + N calls of fn.
+     *
+     * @par Accuracy
+     * Estimate, not a bound: larger than for a Central stencil of the same order, and growing quickly with N; with the
+     * default step, `Forward<1>` reaches about eps^(1/2) relative for f' and eps^(1/5) for f''''.
+     *
+     * @see Backward
+     * @since 2.0
      */
     template<int P>
     struct Forward
@@ -252,9 +294,13 @@ namespace nxx::deriv {
     };
 
     /**
-     * @brief `Forward<P>` mirrored: nodes -(P + N - 1) ... 0, so fn is never evaluated above x.
+     * @brief `Forward<P>` mirrored: the nodes are -(P + N - 1) ... 0, so fn is never evaluated above x.
      *
-     * @tparam P The accuracy order: 1 <= P <= 6.
+     * Its cost and accuracy are those of `Forward<P>`.
+     *
+     * @tparam P The accuracy order: 1 <= P <= 6. Any other P doesn't compile.
+     * @see Forward
+     * @since 2.0
      */
     template<int P>
     struct Backward
@@ -263,54 +309,47 @@ namespace nxx::deriv {
     };
 
     /**
-     * @brief Ridders' extrapolation, with an error estimate.
+     * @brief Ridders' extrapolation, which adapts the step and estimates its error.
      *
-     * The `Central<2>` rule of the requested order, at h, h/2, h/4, ..., is extrapolated in Richardson's tableau until
-     * rounding stops the improvement, so the step need not be tuned: the initial step should be larger than the best
-     * step of that rule, and by default it is max(|x|, 1) / 32 for f' and max(|x|, 1) / 4 for f'' to f''''. The
-     * method stops when an extrapolated entry equals its parent, after two levels that improve nothing, or at the
-     * resolution of x. It restarts below a step at which fn is not finite, and, after a result that has at most two
-     * correct bits by its own estimate while that estimate is far above rounding (a pole near x, aliasing), below the
-     * smallest step it tried.
-     *
-     * It costs 2 evaluations of fn per level for f' and f'', 4 for f''' and f'''', plus fn(x) once for f'' and f'''':
-     * typically 10 to 16 for f' in double, 13 to 23 for f'', 25 to 45 for f''' and f'''', and at most 64, 65, 128
-     * and 129. The result's abs_error is the change of the best entry from its parent, but at least the rounding error
-     * of the difference it came from and at least its distance to the latest diagonal entry. It assumes that fn is
-     * accurate to about epsilon, and is optimistic for a noisier fn. Like the stencils, it runs in constant
-     * expressions.
+     * It evaluates the `Central<2>` rule of the requested order at a sequence of halving steps and extrapolates until
+     * rounding stops the improvement, so you need not tune the step. The initial step should be larger than the best
+     * step of that rule; by default it is max(|x|, 1) / 32 for f' and max(|x|, 1) / 4 for f'' to f''''. Where fn is
+     * not finite within reach of a step, the method starts again below that step, and it does the same after a result
+     * that has at most two correct bits by its own estimate.
      *
      * @code
      * // The default initial step 1/32 reaches below 0, where log is NaN, so the method restarts below it.
      * auto const r = nxx::deriv::derivative<nxx::deriv::Ridders>([](double x) { return std::log(x); }, 0.01);
      * if (r) use(r->value, *r->abs_error); // 100 to about 1e-13 relative
      * @endcode
+     *
+     * @par Complexity
+     * 2 calls of fn per level for f' and f'', 4 for f''' and f'''', plus fn(x) once for f'' and f''''. Typically 10 to
+     * 16 calls for f' in double, 13 to 23 for f'', and 25 to 45 for f''' and f''''; at most 64, 65, 128 and 129.
+     *
+     * @par Accuracy
+     * abs_error is an estimate, not a bound: the change of the best entry from its parent, but at least the rounding
+     * error of the difference it came from and at least its distance to the latest diagonal entry. It assumes that fn
+     * is accurate to about eps, and is optimistic for a noisier fn.
+     *
+     * @par Reference
+     * Ridders (1982); Burden et al., Numerical Analysis, Richardson extrapolation.
+     *
+     * @since 2.0
      */
     struct Ridders
     {
     };
 
     /**
-     * @brief Ridders' extrapolation of the `Forward<1>` rule of the requested order: fn is evaluated at x and above
-     * only, with an error estimate.
+     * @brief Ridders' extrapolation of the `Forward<1>` rule, which evaluates fn at x and above only and estimates its
+     * error.
      *
-     * For fn that is undefined or different below x: x at a domain edge, where `Ridders` fails (its samples reach
-     * below x), the lower end of a correlation's range, or the right-hand derivative at a kink. The rule's error has
-     * every power of h, so each column of the tableau gains one order rather than two: it is less accurate than
-     * `Ridders`, typically 2e-13 relative for f' in double, 1e-10 for f'', 4e-8 for f''' and 2e-6 for f'''', against
-     * 1e-14 to 7e-10. Close to a domain edge, where fn is still defined on both sides of x, either method can be the
-     * more accurate: try both, and trust a result only when the two agree.
-     *
-     * The tableau, its stopping rules and restarts are those of `Ridders`, with the initial step max(|x|, 1) / 32 for
-     * every order; the error estimate also covers the rounding that the tableau amplifies. From the default step the
-     * method needs fn to vary on a scale of at least about 2^-30 max(|x|, 1) (sqrt or log at 1e-9 from 0); closer, the
-     * levels run out and the result is wrong: either flagged by an estimate of at least |value| / 4, or, as measured
-     * for f' of sqrt, log and cbrt near 0, within about twice its estimate (sqrt at 1e-11 from 0: 7% off, estimate 11%;
-     * at 2^-39: 33% off, estimate 15%). Pass a step on fn's own scale. Inside that reach, a pole just ahead of x,
-     * within the span the rule samples, can make f'''' wrong without the flag (measured on 1/(t - a) at 0, a from 1e-9
-     * to 1e-1: 9 of 4000 results about 60 times the derivative, the error 4 to 5 times the estimate); near a known
-     * singularity, check f'''' at a second initial step. It costs fn(x) once and N evaluations per level: typically 10
-     * for f' and 17, 22 and 29 for f'' to f'''' in double, at most 33, 65, 97 and 129.
+     * For fn that is undefined or different below x: x at a domain edge, where `Ridders` fails because its samples
+     * reach below x, the lower end of a correlation's range, or the right-hand derivative at a kink. It adapts the step
+     * as `Ridders` does, from the initial step max(|x|, 1) / 32 for every order. From the default step, fn must vary on
+     * a scale of at least about 2^-30 max(|x|, 1) (sqrt or log at 1e-9 from 0); closer to an edge, pass a step on fn's
+     * own scale.
      *
      * @code
      * // log is NaN below 0.5 here, and x is the edge: Ridders returns non_finite, ForwardRidders the derivative.
@@ -318,21 +357,44 @@ namespace nxx::deriv {
      * auto const r = nxx::deriv::derivative<nxx::deriv::ForwardRidders>(fn, 0.5);
      * if (r) use(r->value, *r->abs_error); // 2 to about 1e-14 relative, with an estimate of about 2e-12
      * @endcode
+     *
+     * @par Complexity
+     * fn(x) once and N calls of fn per level: typically 10 calls for f', and 17, 22 and 29 for f'' to f'''' in double;
+     * at most 33, 65, 97 and 129.
+     *
+     * @par Accuracy
+     * Measured, in double: typically 2e-13 relative for f', 1e-10 for f'', 4e-8 for f''' and 2e-6 for f'''', against
+     * 1e-14 to 7e-10 for `Ridders`; each column of the tableau gains one order rather than two. abs_error is an
+     * estimate, not a bound, and also covers the rounding the tableau amplifies. Two cases are wrong without a clear
+     * flag:
+     * - fn varying on a scale below the reach above: the result is either flagged by an estimate of at least
+     *   |value| / 4, or, as measured for f' of sqrt, log and cbrt near 0, within about twice its estimate (sqrt at
+     *   1e-11 from 0: 7% off, estimate 11%; at 2^-39: 33% off, estimate 15%);
+     * - a pole just ahead of x, within the span the rule samples, can make f'''' wrong without the flag (measured on
+     *   1/(t - a) at 0, a from 1e-9 to 1e-1: 9 of 4000 results about 60 times the derivative, the error 4 to 5 times
+     *   the estimate). Near a known singularity, check f'''' at a second initial step.
+     *
+     * @see BackwardRidders, Ridders
+     * @since 2.0
      */
     struct ForwardRidders
     {
     };
 
     /**
-     * @brief `ForwardRidders` mirrored: fn is evaluated at x and below only, with an error estimate.
+     * @brief `ForwardRidders` mirrored: it evaluates fn at x and below only and estimates its error.
      *
      * For fn that is undefined or different above x, such as the upper end of a correlation's range. It is
-     * `ForwardRidders` applied to fn(-t) at -x, which gives the same points x - k h and the same accuracy, cost and
+     * `ForwardRidders` applied to fn(-t) at -x, which gives the same points x - k h, and the same accuracy, cost and
      * limits.
+     *
+     * @see ForwardRidders
+     * @since 2.0
      */
     struct BackwardRidders
     {
     };
+
 
     namespace detail {
 
@@ -785,8 +847,8 @@ namespace nxx::deriv {
          * @brief The rounding error of a value of fn that is accurate to about eps: eps |f|, but at least the spacing
          * of the numbers below the normal range, where rounding is absolute; 0 for f = 0.
          *
-         * Without the absolute part, a fn whose values are subnormal had a rounding floor of 0, and Ridders reported
-         * a result 192 denorm_min off with an estimate of 0. For normal values this is exactly eps |f|.
+         * Without the absolute part, a fn whose values are subnormal would have a rounding floor of 0, and Ridders
+         * would report a result 192 denorm_min off with an estimate of 0. For normal values this is exactly eps |f|.
          *
          * @tparam T The real type.
          * @param f A value of fn, finite.
@@ -807,7 +869,7 @@ namespace nxx::deriv {
          *
          * Dividing by dh first, then by h, keeps every intermediate between a and the result when dh <= 1 or h >= 1.
          * When dh > 1 > h, that order shrinks the value before the divisions by h grow it back, and the first quotient
-         * can underflow to 0 although the result is normal (`Central<10>` for f'''' with h = 19 * 2^-22 returned 0
+         * can underflow to 0 although the result is normal (`Central<10>` for f'''' with h = 19 * 2^-22 would return 0
          * for a result of 2.6e-308). Then the divisions by h come first and dh last: the intermediates exceed the
          * result by at most the factor dh, so only a result within that factor of max can overflow spuriously, which
          * is reported as non_finite rather than as a silent 0. For N = 1 there is a single division either way.
@@ -1069,7 +1131,7 @@ namespace nxx::deriv {
          *
          * Before each term is formed, |f_k| <= max / |numerators[k]| is checked, then the partial sum with sum_fits:
          * finite values can give an infinite term or sum, and the next term of opposite sign then a NaN, which
-         * constant evaluation rejects. A constant 1e308 under `Central<4>` used to do exactly that (-8e308, then
+         * constant evaluation rejects. A constant 1e308 under `Central<4>` would do exactly that (-8e308, then
          * inf - inf). A sum that would not fit is non_finite; every other sum is formed exactly as before, term by
          * term in node order.
          *
@@ -1404,10 +1466,10 @@ namespace nxx::deriv {
          *
          * What differs between the bases follows from S's table (the reach q, whether fn(x) is needed, the points
          * that must differ), except two choices: the factor r, and the floor of an entry. Centrally it is the floor
-         * of the newest level, as tuned in Phase 3; one-sided it is carried through the tableau (propagated_floor()),
-         * since columns divided by 2^j - 1 amplify the newest level's rounding about 3.5 times rather than 1.4: with
-         * the level's floor the prototype's forward f' was covered in 97.5% of the cases (worst 8.9 times the
-         * estimate), with the propagated one in 99.4% (worst 2.6).
+         * of the newest level, as chosen with the prototype; one-sided it is carried through the tableau
+         * (propagated_floor()), since columns divided by 2^j - 1 amplify the newest level's rounding about 3.5 times
+         * rather than 1.4: with the level's floor the prototype's forward f' was covered in 97.5% of the cases (worst
+         * 8.9 times the estimate), with the propagated one in 99.4% (worst 2.6).
          *
          * @tparam S The base stencil, `Central<2>` or `Forward<1>`.
          * @tparam N The derivative order.
@@ -1567,10 +1629,11 @@ namespace nxx::deriv {
                 fallback = result;
                 // The new tableau starts below the smallest step this one tried, h_i (the loop ended on a stall or
                 // exact agreement, before h_i was halved), as after a non-finite level: restarting at h_start / 2
-                // re-evaluated the same large steps, and the levels ran out before the step reached fn's scale. With
-                // it, central Ridders missed poles 1e-3 and 1e-4 from x (f'' to f'''' off by 1 to 11, uncovered) and
-                // the one-sided methods failed at sqrt and log at 1e-6 and 1e-8. A case the slower descent handled can
-                // lose up to 8 times in accuracy; restarts overlapping one or two levels did worse on every measure.
+                // would re-evaluate the same large steps, and the levels would run out before the step reached fn's
+                // scale. Measured in the prototype, that slower descent misses poles 1e-3 and 1e-4 from x with central
+                // Ridders (f'' to f'''' off by 1 to 11, uncovered), and the one-sided methods fail at sqrt and log at
+                // 1e-6 and 1e-8. A case the slower descent handles can lose up to 8 times in accuracy here; restarts
+                // overlapping one or two levels do worse on every measure.
                 h_start = T(h_i / T(2));
             }
             if (fallback) return *fallback;
@@ -1644,15 +1707,15 @@ namespace nxx::deriv {
 
     } // namespace detail
 
+
     /**
-     * @brief The step that `derivative<M, N>(fn, x)` uses when no step is passed.
+     * @brief Returns the step that `derivative<M, N>(fn, x)` uses when you pass none.
      *
-     * For a stencil of accuracy order P it is eps^(1/(P+N)) * max(|x|, 1); for Ridders it is the initial step,
+     * For a stencil of accuracy order P it is eps^(1/(P+N)) * max(|x|, 1); for `Ridders` it is the initial step,
      * max(|x|, 1) / 32 for f' and max(|x|, 1) / 4 for f'' to f'''', and for `ForwardRidders` and `BackwardRidders`
      * max(|x|, 1) / 32 for every order. For every x, `derivative<M, N>(fn, x)` and
-     * `derivative<M, N>(fn, x, default_step<M, N>(x))` give the same result (for a non-finite x a non-finite step,
-     * and error::non_finite from both), so a caller can repeat a rule at twice or
-     * half the default step, or apply it by hand, without rebuilding the formula.
+     * `derivative<M, N>(fn, x, default_step<M, N>(x))` give the same result, so you can repeat a rule at twice or half
+     * the default step, or apply it by hand, without rebuilding the formula.
      *
      * @code
      * double const h = default_step<Central<2>>(x);            // what derivative(fn, x) uses
@@ -1663,8 +1726,10 @@ namespace nxx::deriv {
      *           `ForwardRidders` or `BackwardRidders`.
      * @tparam N The derivative order: 1 (the default) to 4, an integer or an `order`.
      * @tparam T The real type, deduced from @p x.
-     * @param x The point.
-     * @return The step: positive and finite for a finite x, otherwise not finite.
+     * @param x The point at which the derivative is wanted.
+     * @return The step: positive and finite for a finite x, and not finite otherwise, in which case derivative()
+     *         returns error::non_finite with either step.
+     * @since 2.0
      */
     template<typename M = Central<2>, auto N = 1, real T>
     requires detail::method<M> && detail::valid_order<N>
@@ -1681,6 +1746,7 @@ namespace nxx::deriv {
             return detail::stencil_step<exponent>(x);
         }
     }
+
 
     namespace detail {
 
@@ -1707,20 +1773,12 @@ namespace nxx::deriv {
 
     } // namespace detail
 
+
     /**
-     * @brief The @p N-th derivative of @p fn at @p x by method @p M with step @p h.
+     * @brief Estimates the @p N-th derivative of @p fn at @p x by the method @p M, with step @p h.
      *
-     * fn is called once per node of a stencil, and only at finite points; Ridders calls it 2 or 4 times per level, at
-     * most 64 to 129 times, and the one-sided extrapolations fn(x) once and N times per level, at most 33 to 129
-     * times, never on the other side of x. Failures are detected before the arithmetic that would produce them, so they
-     * are error values in constant expressions too, except an overflow of a final quotient, which GCC rejects at
-     * compile time. Exceptions thrown by fn or by T pass through unchanged, and the result's value() throws on a
-     * failure.
-     *
-     * fn is assumed smooth on the points the method samples: a kink or a jump among them gives a wrong value without
-     * an error. A kink at x itself is invisible even to Ridders' estimate: a central rule returns the mean of the two
-     * one-sided slopes there, and Ridders converges to it; `ForwardRidders` and `BackwardRidders` return the one-sided
-     * derivatives.
+     * fn is called only at finite points, and the one-sided methods never call it on the other side of x. Use the
+     * overload without a step for the method's default; default_step() tells you what that is.
      *
      * @code
      * auto const d3 = derivative<Central<2>, order::third>(fn, x, h); // f''' on x +- h, x +- 2h: Chapra's O(h^2)
@@ -1734,12 +1792,41 @@ namespace nxx::deriv {
      * @tparam F A callable taking T const & and returning T (for a class type T, T itself or a built-in arithmetic
      *           type, not an expression template; for a built-in T, anything convertible to T).
      * @param fn The function to differentiate.
-     * @param x The point.
-     * @param h The step of a stencil, or the initial step of an extrapolation method; it converts to T, so a
-     *          double step works for a multiprecision T. A step that is not positive and finite gives
-     *          error::non_finite before fn is called; a stencil needs h well above ulp(x).
-     * @return The estimate of the derivative, with an error estimate for the extrapolation methods, or
-     *         error::non_finite.
+     * @param x The point at which you want the derivative.
+     * @param h The step of a stencil, or the initial step of an extrapolation method. It converts to T, so a double
+     *          step works for a multiprecision T. A stencil needs h well above ulp(x); see Errors.
+     * @return The estimate of the derivative, with an error estimate for the extrapolation methods, or why there is
+     *         none.
+     *
+     * @par Preconditions
+     * - You must pass an fn that is smooth on the points the method samples; otherwise a kink or a jump among them
+     *   gives a wrong value, and no error tells you so. A kink at x itself is not detected even by Ridders'
+     *   estimate: a central rule returns the mean of the two one-sided slopes there, and `Ridders` converges to it,
+     *   while `ForwardRidders` and `BackwardRidders` return the one-sided derivatives.
+     *
+     * @par Errors
+     * - error::non_finite if x is not finite, or h is not positive and finite (fn is not called then).
+     * - error::non_finite if fn returns an infinite or NaN value at a point the method needs, and, for an
+     *   extrapolation method, no smaller step avoids it: if fn is undefined on one side of x, use a one-sided method
+     *   (`Forward<P>`, `Backward<P>`, `ForwardRidders` or `BackwardRidders`).
+     * - error::non_finite if a point x + k h, or a difference, term, sum or quotient of the rule, would overflow.
+     * - error::non_finite if h is below the resolution of x: for the two-node rules of f' (`Central<2>`, `Forward<1>`,
+     *   `Backward<1>`) when their two points coincide, for every other rule when x + h or x - h rounds to x: pass a
+     *   larger step.
+     *
+     * @par Complexity
+     * A stencil calls fn once per node (see the method). `Ridders` calls it at most 64 to 129 times, and the one-sided
+     * extrapolations at most 33 to 129 times; their Complexity gives the typical counts. The order of the calls,
+     * and their number within these bounds, are unspecified.
+     *
+     * @par Accuracy
+     * As stated for the method M.
+     *
+     * @par Constant evaluation
+     * A failure is an error value in constant expressions too, except an overflow of a final quotient, which GCC
+     * rejects at compile time.
+     *
+     * @since 2.0
      */
     // h is a non-deduced context (type_identity_t), so T comes from x alone and a double step converts to a
     // multiprecision T instead of making deduction fail. N is auto, because the scoped order does not convert to int.
@@ -1754,15 +1841,14 @@ namespace nxx::deriv {
     }
 
     /**
-     * @brief The @p N-th derivative of @p fn at @p x by method @p M with its default step.
+     * @brief Estimates the @p N-th derivative of @p fn at @p x by the method @p M, with the method's default step.
      *
-     * For a stencil of order P the step is eps^(1/(P+N)) * max(|x|, 1). It balances truncation against rounding when fn
-     * varies on the scale max(|x|, 1), and the error is then about eps^(P/(P+N)); pass a step when fn varies faster, or
-     * when the derivative is much smaller than that error. The sensitivity grows with N: for f'''', misjudging fn's
-     * scale by a factor 2 costs up to 16 in error. For Ridders the initial step is max(|x|, 1) / 32 for f' and
-     * max(|x|, 1) / 4 for f'' to f'''', for its one-sided forms max(|x|, 1) / 32, and the method adapts it;
-     * default_step<M, N>(x) returns the step. The default steps differ between methods and orders, so generic code that
-     * varies N should use this overload rather than pass one h for every order.
+     * The same as the overload with a step, with h = default_step<M, N>(x). For a stencil of order P that is
+     * eps^(1/(P+N)) * max(|x|, 1), which balances truncation against rounding when fn varies on the scale max(|x|, 1);
+     * pass a step when fn varies faster, or when the derivative is much smaller than the error that step gives. The
+     * sensitivity grows with N: for f'''', misjudging fn's scale by a factor 2 costs up to 16 in error. The
+     * extrapolation methods adapt their initial step. The default steps differ between methods and orders, so generic
+     * code that varies N should use this overload rather than pass one h for every order.
      *
      * @tparam M The method: `Central<P>` (by default `Central<2>`), `Forward<P>`, `Backward<P>`, `Ridders`,
      *           `ForwardRidders` or `BackwardRidders`.
@@ -1771,9 +1857,16 @@ namespace nxx::deriv {
      * @tparam F A callable taking T const & and returning T (for a class type T, T itself or a built-in arithmetic
      *           type, not an expression template; for a built-in T, anything convertible to T).
      * @param fn The function to differentiate.
-     * @param x The point.
-     * @return The estimate of the derivative, with an error estimate for the extrapolation methods, or
-     *         error::non_finite.
+     * @param x The point at which you want the derivative.
+     * @return As for the overload with a step.
+     *
+     * @par Preconditions
+     * - As for the overload with a step.
+     *
+     * @par Errors
+     * As for the overload with a step.
+     *
+     * @since 2.0
      */
     template<typename M = Central<2>, auto N = 1, real T, typename F>
     requires detail::method<M> && detail::valid_order<N> && nxx::detail::callable<F, T>
@@ -1782,21 +1875,28 @@ namespace nxx::deriv {
     { return detail::derivative_default<M, static_cast<int>(N)>(fn, x); }
 
     /**
-     * @brief The overload with a step, for a derivative above the first in a type with an epsilon above 1e-7 (float):
-     * the same result, with a deprecation warning, since that result has few correct digits (detail::noisy).
+     * @brief Estimates a derivative above the first in a coarse type such as float, with a step, and warns that the
+     * result has few correct digits.
      *
-     * Chosen over the general overload by its additional constraint. The warning is reported at the caller's line,
-     * so a pragma there silences it (`-Wdeprecated-declarations`, C4996 on MSVC); NUMERIXX_NO_PRECISION_WARNING turns
-     * it off everywhere.
+     * The same result as the general overload with a step, which it replaces by its additional constraint for N >= 2
+     * and a type whose epsilon is above 1e-7. The warning is a deprecation warning reported at your line, so a pragma
+     * there silences it (`-Wdeprecated-declarations`, C4996 on MSVC); defining NUMERIXX_NO_PRECISION_WARNING turns it
+     * off everywhere. The overload is not deprecated: the attribute is only the means of the warning.
      *
-     * @tparam M The method.
+     * @tparam M The method, as for the general overload.
      * @tparam N The derivative order, 2 to 4.
-     * @tparam T The real type.
-     * @tparam F The callable.
+     * @tparam T The real type: one with an epsilon above 1e-7.
+     * @tparam F The callable, as for the general overload.
      * @param fn The function to differentiate.
-     * @param x The point.
+     * @param x The point at which you want the derivative.
      * @param h The step, or the initial step of an extrapolation method.
      * @return As for the general overload.
+     *
+     * @par Accuracy
+     * Few correct digits, whatever the method. Measured median relative errors in float, over nine functions at 300
+     * points each: f'' 4e-4 with `Central<2>` and 1e-5 with `Ridders`; f''' 5e-3 and 1e-4; f'''' 2e-2 and 1e-3.
+     *
+     * @since 2.0
      */
     template<typename M = Central<2>, auto N = 1, real T, typename F>
     requires detail::method<M> && detail::valid_order<N> && nxx::detail::callable<F, T>
@@ -1808,16 +1908,20 @@ namespace nxx::deriv {
     { return detail::derivative_with_step<M, static_cast<int>(N)>(fn, x, h); }
 
     /**
-     * @brief The overload with the default step, for a derivative above the first in a type with an epsilon above
-     * 1e-7 (float): the same result, with a deprecation warning, since that result has few correct digits.
+     * @brief Estimates a derivative above the first in a coarse type such as float, with the default step, and warns
+     * that the result has few correct digits.
      *
-     * @tparam M The method.
+     * The overload with the default step, with the warning of the overload above: the same selection, the same means
+     * of silencing it, and the same accuracy.
+     *
+     * @tparam M The method, as for the general overload.
      * @tparam N The derivative order, 2 to 4.
-     * @tparam T The real type.
-     * @tparam F The callable.
+     * @tparam T The real type: one with an epsilon above 1e-7.
+     * @tparam F The callable, as for the general overload.
      * @param fn The function to differentiate.
-     * @param x The point.
+     * @param x The point at which you want the derivative.
      * @return As for the general overload.
+     * @since 2.0
      */
     template<typename M = Central<2>, auto N = 1, real T, typename F>
     requires detail::method<M> && detail::valid_order<N> && nxx::detail::callable<F, T>
@@ -1827,6 +1931,7 @@ namespace nxx::deriv {
         "use double, or silence this warning at the call or with NUMERIXX_NO_PRECISION_WARNING")]] [[nodiscard]]
     constexpr std::expected<Estimate<T>, error> derivative(F &&fn, T const &x)
     { return detail::derivative_default<M, static_cast<int>(N)>(fn, x); }
+
 
     namespace detail {
 
@@ -1851,7 +1956,7 @@ namespace nxx::deriv {
             /**
              * @brief Direct-initialises fn, so that an explicit copy or move constructor of G is used, as
              * derivative_of's constraint (std::constructible_from) promises; an aggregate's member would be
-             * copy-initialised (independent review of Phase 3).
+             * copy-initialised.
              * @tparam H The argument's type.
              * @param f The function.
              */
@@ -1876,27 +1981,26 @@ namespace nxx::deriv {
 
     } // namespace detail
 
+
     /**
-     * @brief A derivative of @p fn as a callable: d(x) is `derivative<M, N>(fn, x)`, with the default step.
+     * @brief Returns the derivative of @p fn as a callable d, where d(x) is `derivative<M, N>(fn, x)` with the default
+     * step.
      *
      * For an algorithm that takes a derivative as a callable, such as Newton's method in nxx::roots:
-     * `solve<Newton>(fn, derivative_of(fn), x0)`. d(x) is valid for every real T for which `derivative<M, N>(fn, x)` is,
-     * and gives the same result, bit for bit, a std::expected<Estimate<T>, error> whose error estimate (Ridders') is
-     * passed through.
+     * `solve<Newton>(fn, derivative_of(fn), x0)`. d(x) is valid for every real T for which `derivative<M, N>(fn, x)`
+     * is, and gives the same result, bit for bit, including Ridders' error estimate.
      *
      * The callable holds a copy of fn, decayed (a free function becomes a pointer, a lambda is copied or moved), so it
      * stays valid when fn's scope ends. A large fn, such as one holding a table, is copied too: pass `std::ref(fn)` to
-     * share it, and keep fn alive while the callable is used. A stateful fn (a `mutable` lambda, a cache) is copied, so
-     * its state diverges from the original's; `std::ref(fn)` shares it. A copy of a `mutable` fn is called through a
-     * non-const callable (`auto d = derivative_of(g)`), not through a const one. `derivative_of(std::move(fn))` moves
-     * from fn.
+     * share it. A stateful fn (a `mutable` lambda, a cache) is copied, so its state diverges from the original's;
+     * `std::ref(fn)` shares it. A copy of a `mutable` fn can be called through a non-const callable
+     * (`auto d = derivative_of(g)`), not through a const one. `derivative_of(std::move(fn))` moves from fn.
      *
-     * The step is derivative()'s default, which assumes that fn varies on the scale max(|x|, 1); for another step,
-     * write the lambda `[&](double x) { return nxx::deriv::derivative<M, N>(fn, x, h); }`, which refers to fn and h:
-     * unlike the callable, it must not outlive them (capture by value, `[fn, h]`, to keep copies). Unlike a direct call
-     * of derivative(), a call of the callable does not warn for a derivative above the first in a coarse type such as
-     * float, where it keeps few correct digits: the type is known only where an algorithm calls it, inside a header,
-     * where the warning could not be silenced at the caller's line.
+     * For a step other than the default, write the lambda `[&](double x) { return nxx::deriv::derivative<M, N>(fn, x,
+     * h); }` instead; it refers to fn and h, so unlike the callable it must not outlive them (capture by value,
+     * `[fn, h]`, to keep copies). Unlike a direct call of derivative(), a call of the callable does not warn for a
+     * derivative above the first in a coarse type such as float, where it keeps few correct digits: the type is known
+     * only where an algorithm calls it, inside a header, where you could not silence the warning at your line.
      *
      * @code
      * auto const d = nxx::deriv::derivative_of(fn); // f' by Central<2>
@@ -1910,11 +2014,18 @@ namespace nxx::deriv {
      * @tparam F The callable type; its decayed type must be constructible from it.
      * @param fn The function to differentiate.
      * @return The callable, of an unspecified type.
+     *
+     * @par Preconditions
+     * - If you pass `std::ref(fn)`, you must keep fn alive while you use the callable; otherwise the behaviour is
+     *   undefined.
+     *
+     * @since 2.0
      */
     template<typename M = Central<2>, auto N = 1, typename F>
     requires detail::method<M> && detail::valid_order<N> && std::constructible_from<std::decay_t<F>, F>
     [[nodiscard]] constexpr auto derivative_of(F &&fn)
     { return detail::DerivativeOf<M, static_cast<int>(N), std::decay_t<F>>{ std::in_place, std::forward<F>(fn) }; }
+
 
 } // namespace nxx::deriv
 
@@ -1922,12 +2033,14 @@ namespace nxx::deriv {
 namespace std {
 
     /**
-     * @brief Formats an nxx::deriv::error as the name of its enumerator, such as `non_finite`, with the format
-     * specification of a string.
+     * @brief The formatter of nxx::deriv::error, which writes the name of its enumerator, such as `non_finite`, with
+     * the format specification of a string.
      *
      * @code
      * if (!d) std::println("no estimate: {}", d.error());   // no estimate: non_finite
      * @endcode
+
+     * @since 2.0
      */
     template<>
     struct formatter<nxx::deriv::error> : formatter<string_view>
@@ -1936,9 +2049,10 @@ namespace std {
          * @brief Writes the name of @p e.
          *
          * @tparam FormatContext The format context.
-         * @param e The error.
-         * @param ctx The format context.
+         * @param e The error to format.
+         * @param ctx The format context, which receives the name.
          * @return The end of the output.
+         * @since 2.0
          */
         template<typename FormatContext>
         auto format(nxx::deriv::error e, FormatContext &ctx) const
