@@ -6,6 +6,12 @@ add_library(numerixx::numerixx ALIAS numerixx)
 target_include_directories(numerixx INTERFACE $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>)
 target_compile_features(numerixx INTERFACE cxx_std_23)
 
+# Static analysis: the lint targets (clang-tidy, cppcheck) and the compile database they read. Before the subdirectories,
+# so that their targets export their compile commands. Top level only.
+if (PROJECT_IS_TOP_LEVEL)
+    include(cmake/static-analysis.cmake)
+endif ()
+
 # The tests, demos and examples compile through ccache where it is found: a file whose source, headers and flags are
 # unchanged is taken from the cache instead of compiled again, locally and in CI. Top level only; a project that adds
 # Numerixx keeps its own choice. MSVC's objects are cacheable only with their debug information inside them (/Z7),

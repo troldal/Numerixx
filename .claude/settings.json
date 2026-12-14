@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PROJECT_DIR}/cmake/lint.py\" --hook --build-dir build/clang-cl",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}

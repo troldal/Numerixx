@@ -79,6 +79,12 @@ Presets: `clang-cl`, `cl`, `gcc`, `clang`, `emscripten`; each builds Debug into 
   ccache does not keep its dependency files, so Ninja would miss header changes (`CMakeLists.txt`).
 - Run affected tests: `build/<preset>/tests/numerixx_tests --test-case="roots:*"` (the module's prefixes, above)
 - Full suite: `ctest --preset <preset>`
+- Lint: `cmake --build --preset <preset> --target lint` runs clang-tidy and cppcheck on the files changed against HEAD
+  (`.clang-tidy`, `cmake/lint.py`; the `cpp-analysis` skill says how to triage and suppress). A Claude Code Stop hook
+  (`.claude/settings.json`) runs it on `build/clang-cl` when an agent finishes, and keeps it working while a changed
+  file has findings. `lint_full` (every unit, with the clang static analyser; about 8 minutes) and `lint_cppcheck`
+  (cppcheck alone) check everything. The code from before the gate has about 3300 findings, mostly in tests and
+  examples; a file is cleaned up when it is next changed.
 - Docs: `cmake --build --preset <preset> --target numerixx_docs` writes the Sphinx site to
   `build/<preset>/docs/public/html` and the PDF manual's LaTeX to `build/<preset>/docs/public/latex` (Doxygen XML,
   then Sphinx with Breathe and MyST through `uv run` with `docs/sphinx/requirements.txt`; the PDF's root is

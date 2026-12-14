@@ -1,35 +1,51 @@
----
-Checks: >-
-  *
-#  , -llvmlibc-*
-#  , -llvm-header-guard
-#  , -fuchsia-*
-  , -modernize-use-trailing-return-type
-  , -modernize-use-nodiscard
-  , -bugprone-unused-return-value
-  , -cert-err33-c
-  , -hicpp-explicit-conversions
-  , -google-explicit-constructor
-  , -misc-no-recursion
-#  , -modernize-avoid-c-arrays
-#  , -modernize-pass-by-value
-#  , -readability-braces-around-statements
-#  , -readability-implicit-bool-conversion
-#  , -readability-else-after-return
-#  , -readability-convert-member-functions-to-static
-#  , -cppcoreguidelines-avoid-c-arrays
-#  , -hicpp-avoid-c-arrays
-#  , -hicpp-braces-around-statements
-#  , -google-readability-braces-around-statements
-#  , -google-build-using-namespace
-#  , -bugprone-infinite-loop
-#  , -abseil-string-find-startswith
-#  , -abseil-string-find-str-contains
-#  , -altera-unroll-loops
-#  , -altera-id-dependent-backward-branch
-#  , -cppcoreguidelines-pro-bounds-array-to-pointer-decay
-#  , -hicpp-no-array-decay
-
+# From the cpp-analysis skill's baseline (decisions A3, A9, A11, A12), with HeaderFilterRegex set to Numerixx's
+# public headers. Every exclusion carries its reason; a new exclusion is
+# a proposal to Kenneth (A5).
+# clang-analyzer-* is off here and added by `lint.py --full` (A11: 50 to 86 s per unit, so not in the hook).
+Checks:
+  - '-*'
+  - 'bugprone-*'
+  - 'cert-*'
+  - 'concurrency-*'
+  - 'cppcoreguidelines-*'
+  - 'misc-*'
+  - 'modernize-*'
+  - 'performance-*'
+  - 'portability-*'
+  - 'readability-*'
+  # Cost (A11): 258 s on one unit and over 400 s on another, with no findings in the spike.
+  - '-bugprone-unchecked-optional-access'
+  - '-bugprone-exception-escape'
+  # Numerical code: x, h, fn and T are the notation of the sources it implements.
+  - '-readability-identifier-length'
+  # Coefficients and constants come from a cited source, named by the comment beside them.
+  - '-cppcoreguidelines-avoid-magic-numbers'
+  - '-readability-magic-numbers'
+  # Both ask for .at() or gsl::at, which throw; a library throws nothing of its own (cpp-design B3).
+  - '-cppcoreguidelines-pro-bounds-avoid-unchecked-container-access'
+  - '-cppcoreguidelines-pro-bounds-constant-array-index'
+  # House style: leading return types, and an unbraced one-line if.
+  - '-modernize-use-trailing-return-type'
+  - '-readability-braces-around-statements'
+  - '-readability-inconsistent-ifelse-braces'
+  # Aggregates with public members, and member functions beside them, are preferred (CLAUDE.md, values).
+  - '-misc-non-private-member-variables-in-classes'
+  # A callable called many times must not be forwarded: the first call could consume it.
+  - '-cppcoreguidelines-missing-std-forward'
+  # Every target compiler supports #pragma once.
+  - '-portability-avoid-pragma-once'
+  # (a, b) bounds and (x, h) pairs are natural in numerical code; names and types carry the order.
+  - '-bugprone-easily-swappable-parameters'
+  # An enumeration's underlying type is part of the API; shrinking it saves nothing that matters.
+  - '-performance-enum-size'
+  # Contradicts readability-redundant-parentheses; operator precedence in formulas is the reader's to know.
+  - '-readability-math-missing-parentheses'
+  # Style with no defect behind it: 1.0f reads as well as 1.0F (A12).
+  - '-readability-uppercase-literal-suffix'
+  # Asks for a library's internal headers instead of its documented umbrella header (946 findings on Numerixx, almost
+  # all Boost.Multiprecision); the compilers of every preset check that the includes suffice (A12).
+  - '-misc-include-cleaner'
 WarningsAsErrors: '*'
-HeaderFilterRegex: ''
-FormatStyle:     none
+# Set to the project's own headers, e.g. 'include[/\\]numerixx[/\\]'. Dependencies' headers stay out.
+HeaderFilterRegex: 'include[/\\]numerixx[/\\]'
+FormatStyle: none
