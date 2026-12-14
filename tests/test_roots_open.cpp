@@ -13,6 +13,7 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <numbers>
 #include <tuple>
 #include <utility>
 
@@ -78,19 +79,22 @@ namespace {
 static_assert(nxx::math::abs(rt::solve<rt::Newton>(sq, 1.0)->value - sqrt2) <= 1e-15);
 static_assert(nxx::math::abs(rt::solve<rt::Halley>(sq, 1.0)->value - sqrt2) <= 1e-15);
 static_assert(nxx::math::abs(rt::solve<rt::Secant>(sq, 1.0)->value - sqrt2) <= 1e-15);
-static_assert(nxx::math::abs(rt::solve<rt::Newton>(wal, rt::Bracket{ 2.0, 3.0 })->value - wallis) <= 1e-15);
-static_assert(nxx::math::abs(rt::solve<rt::Halley>(wal, rt::Bracket{ 2.0, 3.0 })->value - wallis) <= 1e-15);
+static_assert(
+    nxx::math::abs(rt::solve<rt::Newton>(wal, rt::Bracket{ .lower = 2.0, .upper = 3.0 })->value - wallis) <= 1e-15);
+static_assert(
+    nxx::math::abs(rt::solve<rt::Halley>(wal, rt::Bracket{ .lower = 2.0, .upper = 3.0 })->value - wallis) <= 1e-15);
 static_assert(rt::solve<rt::Newton>(line, 1e308)->value == 1.0); // a step of -1e308, formed since |f'| >= 1
 static_assert(rt::solve<rt::Secant>(steep, 1e7)->value == 1.0); // the ratio first: f (x - xp) would overflow
 static_assert(rt::solve<rt::Halley>([](double x) { return std::tuple{ 1e308 * (x - 1.0), 1e308, 1e308 }; }, 2.0)->value
               == 1.0); // f'' / f' and t f'' / (2 f') near max
 static_assert(
-    nxx::math::abs(
-        rt::solve<rt::Newton>([](float x) { return std::pair{ x * x - 2.0f, 2.0f * x }; }, 1.0f)->value - 1.41421356f)
+    nxx::math::abs(rt::solve<rt::Newton>([](float x) { return std::pair{ x * x - 2.0f, 2.0f * x }; }, 1.0f)->value
+                   - std::numbers::sqrt2_v<float>)
     <= 1e-6f);
 static_assert(
     nxx::math::abs(
         rt::solve<rt::Halley>([](long double x) { return std::tuple{ x * x - 2.0L, 2.0L * x, 2.0L }; }, 1.0L)->value
+        // NOLINTNEXTLINE(modernize-use-std-numbers): libc++ gives long double constants double precision
         - 1.41421356237309504880L)
     <= 1e-15L);
 static_assert(rt::solve<rt::Newton>(cycle, 0.0) == std::unexpected(rt::error::not_converged));
@@ -140,13 +144,6 @@ static_assert(solvable<rt::Newton, std::array<double, 2> (*)(double const &), do
 TEST_CASE("roots: open methods, evaluation counts in double")
 {
     // The prototype's counts (proto2.py), for the methods from a guess and on a bracket.
-    struct Case
-    {
-        char const *name;
-        int newton;
-        int halley;
-        int secant;
-    };
     auto const check = [](auto const &fn, double x0, int newton, int halley, int secant) {
         CHECK(counted<rt::Newton>(fn, x0).second == newton);
         CHECK(counted<rt::Halley>(fn, x0).second == halley);
@@ -155,7 +152,7 @@ TEST_CASE("roots: open methods, evaluation counts in double")
     check(sq, 1.0, 7, 5, 9); // the early hand-over: 1.5 is past the root; the counts of roots.hpp's examples
     check(sq, 10.0, 9, 7, 13); // the late hand-over: monotone from above, crossing only at the minimum step
     check(sq, 1e-3, 17, 12, 25);
-    check(sq, 1.4142135623730951, 2, 2, 4); // a guess at the root: one minimum step past it
+    check(sq, std::numbers::sqrt2, 2, 2, 4); // a guess at the root: one minimum step past it
     check(wal, 2.0, 6, 5, 8);
     check(wal, 0.0, 21, 12, 15);
     check(wal, 10.0, 11, 8, 15);
@@ -172,15 +169,15 @@ TEST_CASE("roots: open methods, evaluation counts in double")
         CHECK(counted<rt::Newton>(fn, b).second == newton);
         CHECK(counted<rt::Halley>(fn, b).second == halley);
     };
-    bracket(sq, { 1.0, 2.0 }, 8, 6);
-    bracket(wal, { 2.0, 3.0 }, 7, 6);
-    bracket(triple, { 0.0, 3.0 }, 91, 54);
-    bracket(x20, { 0.0, 5.0 }, 11, 11);
-    bracket(cycle, { -2.0, -1.0 }, 8, 6);
-    bracket(reciprocal, { 0.5, 3.0 }, 9, 6);
-    bracket(cubed, { -1.0, 2.0 }, 3, 3); // zero first
-    bracket(line, { 0.0, 1e308 }, 7, 7);
-    bracket(w10, { 6.7, 7.6 }, 28, 24);
+    bracket(sq, { .lower = 1.0, .upper = 2.0 }, 8, 6);
+    bracket(wal, { .lower = 2.0, .upper = 3.0 }, 7, 6);
+    bracket(triple, { .lower = 0.0, .upper = 3.0 }, 91, 54);
+    bracket(x20, { .lower = 0.0, .upper = 5.0 }, 11, 11);
+    bracket(cycle, { .lower = -2.0, .upper = -1.0 }, 8, 6);
+    bracket(reciprocal, { .lower = 0.5, .upper = 3.0 }, 9, 6);
+    bracket(cubed, { .lower = -1.0, .upper = 2.0 }, 3, 3); // zero first
+    bracket(line, { .lower = 0.0, .upper = 1e308 }, 7, 7);
+    bracket(w10, { .lower = 6.7, .upper = 7.6 }, 28, 24);
     CHECK(counted<rt::Brent>(w10, rt::Bracket{ 6.7, 7.6 }).second == 23); // Brent on a tuple fn: its first element
 }
 
@@ -241,7 +238,7 @@ TEST_CASE("roots: open methods, accuracy in double")
     for (auto const &r : { rt::solve<rt::Newton>(w10, 7.2),
              rt::solve<rt::Halley>(w10, 6.8),
              rt::solve<rt::Secant>(w10, 7.2),
-             rt::solve<rt::Newton>(w10, rt::Bracket{ 6.7, 7.6 }) }) {
+             rt::solve<rt::Newton>(w10, rt::Bracket{ .lower = 6.7, .upper = 7.6 }) }) {
         REQUIRE(r.has_value());
         CHECK(sign_change_within(w10, *r));
         CHECK(r->abs_error <= 2.0 * default_tol(r->value));
@@ -342,7 +339,7 @@ TEST_CASE("roots: safeguarded methods, edges")
         double const u = x - third;
         return std::pair{ 1.0 / u, -1.0 / (u * u) };
     };
-    auto const p = rt::solve<rt::Newton>(pole, rt::Bracket{ 0.0, 1.0 });
+    auto const p = rt::solve<rt::Newton>(pole, rt::Bracket{ .lower = 0.0, .upper = 1.0 });
     CHECK((p && nxx::math::abs(p->value - third) <= p->abs_error));
 
     // A hand-over across 0: atan x from 1, Newton crosses 0 and the bracket loop finds atan's exact zero there.
@@ -353,8 +350,7 @@ TEST_CASE("roots: safeguarded methods, edges")
 TEST_CASE("roots: open methods in float, long double and multiprecision types")
 {
     // x^2 - 2 and the Wallis cubic with c = eps |ref| (fn's rounding, 0.35 and 0.41 eps relative, as for double).
-    auto const check = [](auto zero) {
-        using T = decltype(zero);
+    auto const check = []<typename T>(T const & /*zero*/) {
         T const eps = std::numeric_limits<T>::epsilon();
         T const tiny = T(std::numeric_limits<T>::denorm_min());
         T const s2 = from_string<T>(sqrt2_70);
@@ -387,7 +383,7 @@ namespace {
     // Free functions as fn and derivatives: overload resolution once tried the guess overload with T a function type.
     constexpr double f_free(double x) { return x * x - 2.0; }
     constexpr double df_free(double x) { return 2.0 * x; }
-    constexpr double d2f_free(double) { return 2.0; }
+    constexpr double d2f_free(double /*x*/) { return 2.0; }
 
     // A real type that converts from std::pair: a pair-returning fn must not pass as a value-returning one. With
     // Radix above 2^30 (WideRadix), the iteration cap's computation once shifted an int too far.
@@ -396,8 +392,14 @@ namespace {
     {
         double value = 0.0;
         constexpr Wrap() = default;
+        // cppcheck-suppress noExplicitConstructor ; converts implicitly: the case under test
+        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
         constexpr Wrap(int v) : value(v) {}
+        // cppcheck-suppress noExplicitConstructor ; converts implicitly: the case under test
+        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
         constexpr Wrap(double v) : value(v) {}
+        // cppcheck-suppress noExplicitConstructor ; converts implicitly: the case under test
+        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
         constexpr Wrap(std::pair<double, double> p) : value(p.first) {}
         friend constexpr Wrap operator+(Wrap a, Wrap b) { return a.value + b.value; }
         friend constexpr Wrap operator-(Wrap a, Wrap b) { return a.value - b.value; }
@@ -434,7 +436,9 @@ static_assert([] {
 // 2. Free functions as fn and its derivatives.
 static_assert(nxx::math::abs(rt::solve<rt::Newton>(f_free, df_free, 1.0)->value - sqrt2) <= 1e-15);
 static_assert(nxx::math::abs(rt::solve<rt::Halley>(f_free, df_free, d2f_free, 1.0)->value - sqrt2) <= 1e-15);
-static_assert(nxx::math::abs(rt::solve<rt::Newton>(f_free, df_free, rt::Bracket{ 1.0, 2.0 })->value - sqrt2) <= 1e-15);
+static_assert(
+    nxx::math::abs(rt::solve<rt::Newton>(f_free, df_free, rt::Bracket{ .lower = 1.0, .upper = 2.0 })->value - sqrt2)
+    <= 1e-15);
 static_assert(!nxx::real<double(double)>); // rejected as a type, before numeric_limits is instantiated
 // 4. A quotient whose operands are tiny but whose value is ordinary: the step -1 of d (x - 1) / d, d = denorm_min.
 static_assert(rt::solve<rt::Newton>([](double x) { return std::pair{ dmin * (x - 1.0), dmin }; }, 0.0)->value == 1.0);

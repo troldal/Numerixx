@@ -15,6 +15,7 @@
 #include <cmath>
 #include <expected>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <utility>
@@ -92,17 +93,20 @@ static_assert([] {
     return r && nxx::math::abs(r->value - sqrt2) <= r->abs_error + 8e-17;
 }());
 static_assert([] {
-    auto const r = rt::solve<rt::Newton>(sq, dv::derivative_of(sq), rt::Bracket{ 1.0, 2.0 });
+    auto const r = rt::solve<rt::Newton>(sq, dv::derivative_of(sq), rt::Bracket{ .lower = 1.0, .upper = 2.0 });
     return r && nxx::math::abs(r->value - sqrt2) <= r->abs_error + 8e-17;
 }());
 static_assert([] {
     auto const sqf = [](float x) { return x * x - 2.0f; };
     auto const r = rt::solve<rt::Halley>(sqf, dv::derivative_of(sqf), dv::derivative_of<dv::Central<2>, 2>(sqf), 1.0f);
-    return r && nxx::math::abs(r->value - 1.41421356f) <= r->abs_error + 1.5e-7f; // c = eps |ref| in float
+    return r
+           && nxx::math::abs(r->value - std::numbers::sqrt2_v<float>)
+                  <= r->abs_error + 1.5e-7f; // c = eps |ref| in float
 }());
 static_assert([] {
     auto const sql = [](long double x) { return x * x - 2.0L; };
     auto const r = rt::solve<rt::Newton>(sql, dv::derivative_of(sql), 1.0L);
+    // NOLINTNEXTLINE(modernize-use-std-numbers): libc++ gives long double constants double precision
     return r && nxx::math::abs(r->value - 1.41421356237309504880L) <= r->abs_error + 2.0L * 1.0842e-19L;
 }());
 // A derivative returning an expected gives Newton's result with the plain derivative, exactly; a failed one (always)
@@ -113,7 +117,7 @@ static_assert(rt::solve<rt::Newton>(sq, [](double) -> std::expected<double, int>
               == std::unexpected(rt::error::not_converged));
 static_assert([] { // on a bracket every step is a bisection step, and the bracket still finishes the root
     auto const r = rt::solve<rt::Newton>(sq, [](double) -> std::expected<double, int> { return std::unexpected(1); },
-        rt::Bracket{ 1.0, 2.0 });
+        rt::Bracket{ .lower = 1.0, .upper = 2.0 });
     return r && nxx::math::abs(r->value - sqrt2) <= r->abs_error + 8e-17;
 }());
 
@@ -135,6 +139,7 @@ namespace {
     // Converts to double only as an rvalue: the body converted a const copy.
     struct RvalueOnly
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the case under test
         constexpr operator double() && { return 2.0; }
     };
 
@@ -144,12 +149,15 @@ namespace {
         constexpr NoCopy() = default;
         NoCopy(NoCopy const &) = delete;
         constexpr NoCopy(NoCopy &&) = default;
+        NoCopy &operator=(NoCopy const &) = delete;
+        constexpr NoCopy &operator=(NoCopy &&) = default;
+        constexpr ~NoCopy() = default;
     };
 
     struct ByReference
     {
         std::expected<double, NoCopy> e;
-        constexpr std::expected<double, NoCopy> const &operator()(double const &) const { return e; }
+        constexpr std::expected<double, NoCopy> const &operator()(double const & /*x*/) const { return e; }
     };
 } // namespace
 // f' = 2 everywhere: Newton on x^2 - 2 from 1 with that derivative, against the same constant derivative as a value.
@@ -168,21 +176,24 @@ TEST_CASE("roots:numerical: derivative_of, calls of f against the prototype")
     // A point costs 3 calls with f' (f, two nodes) and 6 with f' and f'' (f, two nodes, f again and two nodes).
     check(sq, 1.0, 21, 30);
     check(sq, 10.0, 27, 42);
-    check(sq, B{ 1.0, 2.0 }, 24, 36);
+    check(sq, B{ .lower = 1.0, .upper = 2.0 }, 24, 36);
     check(wal, 2.0, 18, 30);
     check(wal, 10.0, 33, 48);
-    check(wal, B{ 2.0, 3.0 }, 21, 36);
+    check(wal, B{ .lower = 2.0, .upper = 3.0 }, 21, 36);
     check(reciprocal, 0.5, 21, 18); // Halley: one point more than with the analytic derivatives (2)
-    check(reciprocal, B{ 0.5, 3.0 }, 27, 36);
+    check(reciprocal, B{ .lower = 0.5, .upper = 3.0 }, 27, 36);
     check(x20, 0.5, 66, 66);
     check(x20, 2.0, 60, 66);
-    check(x20, B{ 0.0, 5.0 }, 33, 66);
+    check(x20, B{ .lower = 0.0, .upper = 5.0 }, 33, 66);
     check(sqrt_fn, 1.0, 15, 30); // Newton: one point more than with the analytic derivative (4)
-    check(sqrt_fn, B{ 0.0, 1.0 }, 12, 24); // the failed derivative at 0 is evaluated, and the solve goes on
+    check(sqrt_fn,
+        B{ .lower = 0.0, .upper = 1.0 },
+        12,
+        24); // the failed derivative at 0 is evaluated, and the solve goes on
     // Where |f'| is as small as the derivative's own error (B): the outcome changes, either way.
-    check(triple, B{ 0.0, 3.0 }, 549, 1008); // analytic: 91 and 54
+    check(triple, B{ .lower = 0.0, .upper = 3.0 }, 549, 1008); // analytic: 91 and 54
     check(cube_e3, 0.0, 105, 204); // analytic: not_converged, f'(0) = 0
-    check(cube_e3, B{ 0.0, 1.0 }, 33, 54);
+    check(cube_e3, B{ .lower = 0.0, .upper = 1.0 }, 33, 54);
 }
 
 TEST_CASE("roots:numerical: derivative_of, accuracy")
@@ -190,7 +201,7 @@ TEST_CASE("roots:numerical: derivative_of, accuracy")
     // The conditioning terms of test_roots_open.cpp. x^3 - 1e-3 near 0.1: x^3's rounding, about 2 half-ulps of 1e-3
     // (2.2e-19), over f' = 0.03, 7.2e-18; and fl(1e-3)'s cube root lies 6.9e-19 above 0.1: 8e-18 in all.
     for (auto const &r : { numerical<rt::Newton>(sq, 1.0).first, numerical<rt::Halley>(sq, 10.0).first,
-             numerical<rt::Newton>(sq, B{ 1.0, 2.0 }).first })
+             numerical<rt::Newton>(sq, B{ .lower = 1.0, .upper = 2.0 }).first })
         CHECK(brackets(r, sqrt2, 8e-17));
     CHECK(brackets(numerical<rt::Newton>(wal, 10.0).first, wallis, 2e-16));
     CHECK(brackets(numerical<rt::Halley>(wal, B{ 2.0, 3.0 }).first, wallis, 2e-16));
@@ -243,7 +254,7 @@ TEST_CASE("roots:numerical: a failed derivative counts as one that is not finite
 {
     auto const dsq_expected = [](double x) -> std::expected<double, int> { return 2.0 * x; };
     auto const dsq_estimate = [](double x) -> std::expected<dv::Estimate<double>, dv::error> {
-        return dv::Estimate<double>{ 2.0 * x, std::nullopt };
+        return dv::Estimate<double>{ .value = 2.0 * x, .abs_error = std::nullopt };
     };
     auto const failed = [](double) -> std::expected<double, int> { return std::unexpected(0); };
     auto const dwal_expected = [](double x) -> std::expected<double, int> { return 3.0 * x * x - 2.0; };
@@ -269,7 +280,7 @@ TEST_CASE("roots:numerical: a failed derivative counts as one that is not finite
         return 2.0 * x;
     };
     auto const dsq_inf = [](double x) { return x < 1.42 ? dinf : 2.0 * x; };
-    for (auto const &start : { B{ 1.0, 2.0 } }) {
+    for (auto const &start : { B{ .lower = 1.0, .upper = 2.0 } }) {
         auto const partial = separate<rt::Newton>(sq, start, dsq_partial);
         CHECK(partial == separate<rt::Newton>(sq, start, dsq_inf));
         CHECK(partial.second != separate<rt::Newton>(sq, start, dsq).second);
@@ -285,7 +296,7 @@ TEST_CASE("roots:numerical: a failed derivative counts as one that is not finite
         return 2.0;
     };
     auto const d2_inf = [](double x) { return x < 1.42 ? dinf : 2.0; };
-    for (auto const &start : { B{ 1.0, 2.0 }, B{ 1.3, 2.0 } }) {
+    for (auto const &start : { B{ .lower = 1.0, .upper = 2.0 }, B{ .lower = 1.3, .upper = 2.0 } }) {
         auto const partial = separate<rt::Halley>(sq, start, dsq, d2_partial);
         CHECK(partial == separate<rt::Halley>(sq, start, dsq, d2_inf));
         CHECK(partial != separate<rt::Halley>(sq, start, dsq, d2sq));
@@ -299,8 +310,7 @@ TEST_CASE("roots:numerical: a failed derivative counts as one that is not finite
 TEST_CASE("roots:numerical: float, long double and multiprecision types")
 {
     // x^2 - 2 with c = eps |ref| (fn's rounding), as in Phase 2; Newton with derivative_of and Halley with two.
-    auto const check = [](auto zero) {
-        using T = decltype(zero);
+    auto const check = []<typename T>(T const & /*zero*/) {
         T const eps = std::numeric_limits<T>::epsilon();
         T const tiny = T(std::numeric_limits<T>::denorm_min());
         T const s2 = from_string<T>(sqrt2_70);

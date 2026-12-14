@@ -12,6 +12,7 @@
 #include <compare>
 #include <expected>
 #include <limits>
+#include <numbers>
 #include <utility>
 
 #if __has_include(<stdfloat>)
@@ -56,6 +57,8 @@ namespace {
         double v = 0.0;
 
         constexpr Flushed() = default;
+        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
+        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
         constexpr Flushed(int i) : v(i) {}
         constexpr explicit Flushed(double d) : v(d > -0x1p-1022 && d < 0x1p-1022 ? 0.0 : d) {}
 
@@ -83,7 +86,7 @@ static_assert(nxx::real<Flushed>);
 // 1. The growth guard h <= max / (3/2) let 1.5 h overflow where the quotient rounds up: in std::float16_t the step
 //    reached max / (3/2) = 43680 exactly, 1.5 h = 65520 rounded to infinity, and the search returned a bracket from
 //    -infinity. Now the step grows only where 1.5 h fits, and -60000 lies beyond the largest step.
-#if defined(__STDCPP_FLOAT16_T__)
+#ifdef __STDCPP_FLOAT16_T__
 static_assert(rt::search([](std::float16_t x) { return x < std::float16_t(-60000) ? std::float16_t(-1) : std::float16_t(1); },
                   std::float16_t(11.3828125))
               == std::unexpected(rt::error::no_sign_change));
@@ -93,7 +96,7 @@ static_assert(rt::search([](std::float16_t x) { return x < std::float16_t(-60000
 #endif
 // 2. With denorm_min() = 0, a first step |x0| / 50 that flushes to 0 stayed 0: now |x0|, which finds the root at 2 x0.
 static_assert(rt::search([](Flushed x) { return x - Flushed(0x1p-1021); }, Flushed(0x1p-1022))
-              == rt::Bracket<Flushed>{ Flushed(0x1p-1021), Flushed(0x1p-1021) });
+              == rt::Bracket<Flushed>{ .lower = Flushed(0x1p-1021), .upper = Flushed(0x1p-1021) });
 
 // Constant evaluation in each type, and a domain edge (fn returns NaN explicitly: sqrt or log of a negative number is
 // not a constant expression).
@@ -103,10 +106,11 @@ static_assert([] {
 }());
 static_assert([] {
     auto const b = rt::search([](float x) { return x * x - 2.0f; }, 1.0f);
-    return b && b->lower < 1.41421356f && 1.41421356f < b->upper;
+    return b && b->lower < std::numbers::sqrt2_v<float> && std::numbers::sqrt2_v<float> < b->upper;
 }());
 static_assert([] {
     auto const b = rt::search([](long double x) { return x * x - 2.0L; }, 1.0L);
+    // NOLINTNEXTLINE(modernize-use-std-numbers): libc++ gives long double constants double precision
     return b && b->lower < 1.41421356237309504880L && 1.41421356237309504880L < b->upper;
 }());
 static_assert([] {
@@ -128,6 +132,7 @@ TEST_CASE("roots:search: evaluation counts and brackets in double")
     check(sq, 1.0, 19, 0x1.577ae147ae148p+0, 0x1.833851eb851ecp+0);
     check(sq, 0.0, 24, -0x1.bade147ae147cp+0, -0x1.273eb851eb853p+0); // the step below comes first
     check(wal, 0.0, 27, 0x1.bade147ae147cp+0, 0x1.4c268f5c28f5dp+1);
+    // NOLINTNEXTLINE(modernize-use-std-numbers): a recorded bracket bound, not ln 2
     check(reciprocal, 3.0, 20, 0x1.63051eb851eb4p-1, 0x1.76570a3d70a3cp+0); // growth 2 would step over root and pole
     check([](double x) { return x - 1e6; }, 1.0, 91, 0x1.6c705dd02fdeap+19, 0x1.11543e5c23e70p+20);
     check([](double x) { return x - 1e-300; }, 1.0, 22, -0x1.39f5c28f5c298p-3, 0x1.d95c28f5c28f0p-3);
@@ -204,8 +209,7 @@ TEST_CASE("roots:search: libm, the composition and the edges")
 
 TEST_CASE("roots:search: multiprecision types")
 {
-    auto const check = [](auto zero) {
-        using T = decltype(zero);
+    auto const check = []<typename T>(T const & /*zero*/) {
         T const s2 = from_string<T>(sqrt2_70);
         auto const b = rt::search([](T const &x) { return T(x * x - 2); }, T(1));
         REQUIRE(b.has_value());

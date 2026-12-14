@@ -78,7 +78,7 @@ namespace roots_check {
     struct Counted
     {
         F fn;
-        int *count;
+        int *count = nullptr;
         auto operator()(double x) const
         {
             ++*count;

@@ -17,7 +17,7 @@
 using namespace roots_check;
 
 // Bracket's comment: the deduction from two doubles.
-static_assert(std::is_same_v<decltype(rt::Bracket{ 300.0, 400.0 }), rt::Bracket<double>>);
+static_assert(std::is_same_v<decltype(rt::Bracket{ .lower = 300.0, .upper = 400.0 }), rt::Bracket<double>>);
 
 TEST_CASE("roots: the examples of the header comments")
 {
@@ -27,7 +27,8 @@ TEST_CASE("roots: the examples of the header comments")
     // values (.scratch/roots1/proto3.py, .scratch/roots2/proto2.py), which the C++ reproduces bit for bit without FMA
     // contraction, are 1.4142135623730949 for Brent and 1.4142135623730951 for the others, 1.25e-16 and 9.7e-17 from
     // sqrt(2).
-    auto const brent = rt::solve<rt::Brent>([](double x) { return x * x - 2.0; }, rt::Bracket{ 1.0, 2.0 });
+    auto const brent =
+        rt::solve<rt::Brent>([](double x) { return x * x - 2.0; }, rt::Bracket{ .lower = 1.0, .upper = 2.0 });
     REQUIRE(brent.has_value());
     CHECK(brent->value == 0x1.6a09e667f3bccp+0);
     auto const fdf = [](double x) { return std::pair{ x * x - 2.0, 2.0 * x }; };
@@ -44,10 +45,12 @@ TEST_CASE("roots: the examples of the header comments")
     // (k = 0, 1, ...) below and then above 300, every point exact in double; fn > 0 above 250, so the first sign change
     // is below, between 300 - 45.5625 = 254.4375 (fn = 0.42) and 300 - 68.34375 = 231.65625 (fn = -0.80), after
     // 1 + 2 * 6 + 1 = 14 evaluations. |fn| >= 0.42 at every point, so no rounding of exp can change a sign.
+    // cppcheck-suppress unpreciseMathCall ; roots.hpp's example; |fn| >= 0.42 at every point, so expm1 gains nothing
     auto const f = [](double t) { return std::exp(20.0 - 5000.0 / t) - 1.0; };
     int searches = 0;
-    auto const b = rt::search(Counted<decltype(f)>{ f, &searches }, 300.0);
+    auto const b = rt::search(Counted<decltype(f)>{ .fn = f, .count = &searches }, 300.0);
     REQUIRE(b.has_value());
+    // cppcheck-suppress knownConditionTrueFalse ; false positive: Counted, which search calls, changes searches
     CHECK(searches == 14);
     CHECK(*b == rt::Bracket{ 231.65625, 254.4375 });
     // And Brent in it: 5000/t rounds by at most half an ulp of 20 (1.8e-15), 20 - 5000/t and exp(.) - 1 are exact near

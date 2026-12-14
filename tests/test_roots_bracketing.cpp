@@ -14,6 +14,7 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 
 using namespace roots_check;
@@ -31,46 +32,59 @@ namespace {
 } // namespace
 
 // Exact cases in constant expressions: dyadic roots that a method reaches exactly.
-static_assert(rt::solve<rt::Bisection>(minus_0375, rt::Bracket{ 0.0, 1.0 })->value == 0.375); // the third midpoint
-static_assert(rt::solve<rt::Bisection>(square_minus_4, rt::Bracket{ 0.0, 4.0 })->value == 2.0); // the first midpoint
-static_assert(rt::solve<rt::Brent>(square_minus_4, rt::Bracket{ 0.0, 4.0 })->value == 2.0);
+static_assert(rt::solve<rt::Bisection>(minus_0375, rt::Bracket{ .lower = 0.0, .upper = 1.0 })->value
+              == 0.375); // the third midpoint
+static_assert(rt::solve<rt::Bisection>(square_minus_4, rt::Bracket{ .lower = 0.0, .upper = 4.0 })->value
+              == 2.0); // the first midpoint
+static_assert(rt::solve<rt::Brent>(square_minus_4, rt::Bracket{ .lower = 0.0, .upper = 4.0 })->value == 2.0);
 // Zero first: a root at 0 in one evaluation more, reported with the tolerance at 0, denorm_min.
-static_assert(rt::solve<rt::Brent>(cube, rt::Bracket{ -1.0, 2.0 }) == rt::Root<double>{ 0.0, dmin });
-static_assert(rt::solve<rt::Bisection>(cube, rt::Bracket{ -1.0, 2.0 }) == rt::Root<double>{ 0.0, dmin });
+static_assert(rt::solve<rt::Brent>(cube, rt::Bracket{ .lower = -1.0, .upper = 2.0 })
+              == rt::Root<double>{ .value = 0.0, .abs_error = dmin });
+static_assert(rt::solve<rt::Bisection>(cube, rt::Bracket{ .lower = -1.0, .upper = 2.0 })
+              == rt::Root<double>{ .value = 0.0, .abs_error = dmin });
 // No overflow in constant evaluation, from the widest bracket (zero first gives [0, max], Brent's guard bisects).
-static_assert(rt::solve<rt::Brent>(minus_1, rt::Bracket{ -dmax, dmax })->value == 1.0);
-static_assert(nxx::math::abs(rt::solve<rt::Brent>(wallis_fn, rt::Bracket{ 2.0, 3.0 })->value - wallis) <= 1e-15);
+static_assert(rt::solve<rt::Brent>(minus_1, rt::Bracket{ .lower = -dmax, .upper = dmax })->value == 1.0);
+static_assert(nxx::math::abs(rt::solve<rt::Brent>(wallis_fn, rt::Bracket{ .lower = 2.0, .upper = 3.0 })->value - wallis)
+              <= 1e-15);
 static_assert(
-    nxx::math::abs(rt::solve<rt::Bisection>(square_minus_2, rt::Bracket{ 1.0, 2.0 })->value - sqrt2) <= 1e-15);
+    nxx::math::abs(rt::solve<rt::Bisection>(square_minus_2, rt::Bracket{ .lower = 1.0, .upper = 2.0 })->value - sqrt2)
+    <= 1e-15);
 static_assert(
     nxx::math::abs(
-        rt::solve<rt::Brent>([](float x) { return x * x - 2.0f; }, rt::Bracket{ 1.0f, 2.0f })->value - 1.41421356f)
+        rt::solve<rt::Brent>([](float x) { return x * x - 2.0f; }, rt::Bracket{ .lower = 1.0f, .upper = 2.0f })->value
+        - std::numbers::sqrt2_v<float>)
     <= 1e-6f);
-static_assert(
-    nxx::math::abs(rt::solve<rt::Brent>([](long double x) { return x * x - 2.0L; }, rt::Bracket{ 1.0L, 2.0L })->value
-                   - 1.41421356237309504880L)
-    <= 1e-15L);
+static_assert(nxx::math::abs(rt::solve<rt::Brent>([](long double x) { return x * x - 2.0L; },
+                                 rt::Bracket{ .lower = 1.0L, .upper = 2.0L })
+                                 ->value
+                             // NOLINTNEXTLINE(modernize-use-std-numbers): libc++'s is a double
+                             - 1.41421356237309504880L)
+              <= 1e-15L);
 
 // The independent review's overflow cases (Phase 1, 02fffe5) evaluate in constant expressions, with abs_error
 // saturated at max: a tolerance sum at the edge of overflow, and a distance between ends of opposite signs whose
 // overflow-free test had rounded (zero first skipped, since fn is NaN at 0).
 static_assert(rt::solve<rt::Brent>([](double) { return 0.0; },
-                  rt::Bracket{ 0x1.8p1023, 0x1.8p1023 },
+                  rt::Bracket{ .lower = 0x1.8p1023, .upper = 0x1.8p1023 },
                   { .abs_tol = 0x1.ffffffffffffep1021, .rel_tol = 1.0 })
-              == rt::Root<double>{ 0x1.8p1023, dmax });
-static_assert(rt::solve<rt::Brent>([](double x) { return x == 0.0 ? dnan : (x < 0.0 ? -1.0 : 2.0); },
-                  rt::Bracket{ -0x1.0000000000003p1022, 0x1.7fffffffffffep1023 },
+              == rt::Root<double>{ .value = 0x1.8p1023, .abs_error = dmax });
+static_assert(rt::solve<rt::Brent>([](double x) {
+                  if (x == 0.0) return dnan;
+                  return x < 0.0 ? -1.0 : 2.0;
+              },
+                  rt::Bracket{ .lower = -0x1.0000000000003p1022, .upper = 0x1.7fffffffffffep1023 },
                   { .abs_tol = dmax / 4.0, .rel_tol = 1.0 })
                   ->abs_error
               == dmax);
 
 // Failures are values in constant expressions too.
-static_assert(
-    rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ 2.0, 3.0 }) == std::unexpected(rt::error::no_sign_change));
-static_assert(
-    rt::solve<rt::Bisection>(square_minus_2, rt::Bracket{ dnan, 2.0 }) == std::unexpected(rt::error::non_finite));
-static_assert(rt::solve<rt::Brent>(nan_below_0, rt::Bracket{ -1.0, 4.0 }) == std::unexpected(rt::error::non_finite));
-static_assert(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ 1.0, 2.0 }, { .abs_tol = -1.0 })
+static_assert(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ .lower = 2.0, .upper = 3.0 })
+              == std::unexpected(rt::error::no_sign_change));
+static_assert(rt::solve<rt::Bisection>(square_minus_2, rt::Bracket{ .lower = dnan, .upper = 2.0 })
+              == std::unexpected(rt::error::non_finite));
+static_assert(rt::solve<rt::Brent>(nan_below_0, rt::Bracket{ .lower = -1.0, .upper = 4.0 })
+              == std::unexpected(rt::error::non_finite));
+static_assert(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .abs_tol = -1.0 })
               == std::unexpected(rt::error::non_finite));
 
 // The methods accept only their start, a Bracket of a real type.
@@ -213,7 +227,8 @@ TEST_CASE("roots: criteria")
     CHECK(zero != rt::Criteria<double>{});
 
     // A looser tolerance: fewer evaluations, and the result within the bracket it asked for.
-    auto const [loose, n_loose] = counted<rt::Brent>(square_minus_2, rt::Bracket{ 1.0, 2.0 }, { .rel_tol = 1e-6 });
+    auto const [loose, n_loose] =
+        counted<rt::Brent>(square_minus_2, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .rel_tol = 1e-6 });
     CHECK(loose.has_value());
     CHECK(n_loose < 9);
     CHECK(nxx::math::abs(loose->value - sqrt2) <= loose->abs_error + 8e-17);
@@ -222,8 +237,8 @@ TEST_CASE("roots: criteria")
     // Huge tolerances are capped, and stop at once without overflow: one step, inside the bracket.
     for (rt::Criteria<double> const huge :
         { rt::Criteria<double>{ .rel_tol = 1e300 }, rt::Criteria<double>{ .abs_tol = dmax } }) {
-        auto const b = rt::solve<rt::Bisection>(square_minus_2, rt::Bracket{ 1.0, 2.0 }, huge);
-        auto const r = rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ 1.0, 2.0 }, huge);
+        auto const b = rt::solve<rt::Bisection>(square_minus_2, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, huge);
+        auto const r = rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, huge);
         CHECK((b && b->value >= 1.0 && b->value <= 2.0 && b->abs_error <= 1.0));
         CHECK((r && r->value >= 1.0 && r->value <= 2.0 && r->abs_error <= 1.0));
     }
@@ -231,7 +246,10 @@ TEST_CASE("roots: criteria")
     // Loose tolerances stop with ends far apart, where their difference rounds: abs_error must still bound the distance
     // (the independent review's cases, 02fffe5, where it fell short by 0.5 and 0.25). The sign changes are at -0.5,
     // with fn NaN at 0 so that zero first is skipped, and at 1.75; the distances are checked exactly, in bin50.
-    auto const at_minus_half = [](double x) { return x == 0.0 ? dnan : (x < -0.5 ? -2.0 : 1.0); };
+    auto const at_minus_half = [](double x) {
+        if (x == 0.0) return dnan;
+        return x < -0.5 ? -2.0 : 1.0;
+    };
     auto const at_175 = [](double x) { return x < 1.75 ? -1.0 : 1.0; };
     rt::Criteria<double> const loosest{ .rel_tol = 1.0 };
     CHECK(brackets_exactly(rt::solve<rt::Bisection>(at_minus_half, rt::Bracket{ -1.0, 0x1p54 }, loosest), bin50(-0.5)));
@@ -240,8 +258,8 @@ TEST_CASE("roots: criteria")
     CHECK(brackets_exactly(rt::solve<rt::Brent>(at_175, rt::Bracket{ 1.5, 0x1.8p54 }, loosest), bin50(1.75)));
 
     // abs_tol near 0: a root at 1e-300 to an absolute 1e-12 in a few halvings rather than 1047.
-    auto const [near0, n_near0] =
-        counted<rt::Bisection>([](double x) { return x - 1e-300; }, rt::Bracket{ 0.0, 1.0 }, { .abs_tol = 1e-12 });
+    auto const [near0, n_near0] = counted<rt::Bisection>(
+        [](double x) { return x - 1e-300; }, rt::Bracket{ .lower = 0.0, .upper = 1.0 }, { .abs_tol = 1e-12 });
     CHECK((near0 && near0->value <= 2e-12));
     CHECK(n_near0 == 2 + 39); // 2^-(k+1) <= 1e-12 at k = 39
 }
@@ -279,8 +297,8 @@ TEST_CASE("roots: edges of T")
     // A jump at 0, the documented walk: with fn(0) = 1 the bracket becomes [-1, 0], approached down to denorm_min
     // (1076 evaluations in double, for both methods, since Brent bisects at a jump).
     auto const jump = [](double x) { return x < 0.0 ? -1.0 : 1.0; };
-    auto const [jb, njb] = counted<rt::Bisection>(jump, rt::Bracket{ -1.0, 2.0 });
-    auto const [jr, njr] = counted<rt::Brent>(jump, rt::Bracket{ -1.0, 2.0 });
+    auto const [jb, njb] = counted<rt::Bisection>(jump, rt::Bracket{ .lower = -1.0, .upper = 2.0 });
+    auto const [jr, njr] = counted<rt::Brent>(jump, rt::Bracket{ .lower = -1.0, .upper = 2.0 });
     CHECK((jb && nxx::math::abs(jb->value) <= 2.0 * dmin && njb == 1076));
     CHECK((jr && nxx::math::abs(jr->value) <= 2.0 * dmin && njr == 1076));
 }
@@ -291,7 +309,7 @@ TEST_CASE("roots: poles and steep functions")
     // where |fn| is huge.
     double const third = 1.0 / 3.0;
     auto const pole = [third](double x) { return 1.0 / (x - third); };
-    auto const p = rt::solve<rt::Brent>(pole, rt::Bracket{ 0.0, 1.0 });
+    auto const p = rt::solve<rt::Brent>(pole, rt::Bracket{ .lower = 0.0, .upper = 1.0 });
     CHECK((p && nxx::math::abs(p->value - third) <= p->abs_error && nxx::math::abs(pole(p->value)) > 1e15));
 
     // The two continuous functions the rejected pole rule misread: a resonance, whose values near the root exceed its
@@ -309,7 +327,7 @@ TEST_CASE("roots: poles and steep functions")
 
     // A step function: its switching point, which is the sign change asked for.
     auto const step = [third](double x) { return x < third ? -1.0 : 1.0; };
-    auto const s = rt::solve<rt::Brent>(step, rt::Bracket{ 0.0, 1.0 });
+    auto const s = rt::solve<rt::Brent>(step, rt::Bracket{ .lower = 0.0, .upper = 1.0 });
     CHECK((s && nxx::math::abs(s->value - third) <= s->abs_error));
 }
 
@@ -319,15 +337,16 @@ TEST_CASE("roots: float and long double")
     auto const sq_f = [](float x) { return x * x - 2.0f; };
     float const ef = std::numeric_limits<float>::epsilon();
     float const tf = std::numeric_limits<float>::denorm_min();
-    auto const rf = rt::solve<rt::Brent>(sq_f, rt::Bracket{ 1.0f, 2.0f });
-    CHECK(brackets(rf, 1.41421356f, ef * 1.5f, 2.0f * (tf + 2.0f * ef * 1.5f)));
-    auto const bf = rt::solve<rt::Bisection>(sq_f, rt::Bracket{ 1.0f, 2.0f });
-    CHECK(brackets(bf, 1.41421356f, ef * 1.5f, 2.0f * (tf + 2.0f * ef * 1.5f)));
+    auto const rf = rt::solve<rt::Brent>(sq_f, rt::Bracket{ .lower = 1.0f, .upper = 2.0f });
+    CHECK(brackets(rf, std::numbers::sqrt2_v<float>, ef * 1.5f, 2.0f * (tf + 2.0f * ef * 1.5f)));
+    auto const bf = rt::solve<rt::Bisection>(sq_f, rt::Bracket{ .lower = 1.0f, .upper = 2.0f });
+    CHECK(brackets(bf, std::numbers::sqrt2_v<float>, ef * 1.5f, 2.0f * (tf + 2.0f * ef * 1.5f)));
 
     using ld = long double;
     ld const el = std::numeric_limits<ld>::epsilon();
     ld const tl = std::numeric_limits<ld>::denorm_min();
-    auto const wl = rt::solve<rt::Brent>([](ld x) { return (x * x - 2.0L) * x - 5.0L; }, rt::Bracket{ 2.0L, 3.0L });
+    auto const wl = rt::solve<rt::Brent>(
+        [](ld x) { return (x * x - 2.0L) * x - 5.0L; }, rt::Bracket{ .lower = 2.0L, .upper = 3.0L });
     CHECK(brackets(wl, 2.09455148154232659148238654057930296L, el * 2.1L, 2.0L * (tl + 2.0L * el * 2.1L)));
 }
 
@@ -335,8 +354,7 @@ TEST_CASE("roots: multiprecision types")
 {
     // x^2 - 2 and the Wallis cubic at 50 digits, against 70-digit references, with c = eps |ref| (fn's rounding, as
     // derived for double: 0.35 eps and 0.41 eps relative).
-    auto const check = [](auto zero) {
-        using T = decltype(zero);
+    auto const check = []<typename T>(T const & /*zero*/) {
         T const eps = std::numeric_limits<T>::epsilon();
         T const tiny = T(std::numeric_limits<T>::denorm_min());
         T const s2 = T(sqrt2_70);
@@ -367,7 +385,7 @@ TEST_CASE("roots: multiprecision types")
     bin50 const e = std::numeric_limits<bin50>::epsilon();
     bin50 const q = bin50(bin50(1) + bin50(2) * e);
     auto const scaled = [&t, &q](bin50 const &x) { return bin50(bin50(x / t) - q); };
-    rt::Bracket<bin50> const smallest{ t, bin50(t * bin50(bin50(1) + bin50(4) * e)) };
+    rt::Bracket<bin50> const smallest{ .lower = t, .upper = bin50(t * bin50(bin50(1) + bin50(4) * e)) };
     for (auto const &r : { rt::solve<rt::Bisection>(scaled, smallest), rt::solve<rt::Brent>(scaled, smallest) }) {
         REQUIRE(r.has_value());
         CHECK(r->abs_error > bin50(0));
@@ -384,6 +402,7 @@ TEST_CASE("roots: fn's exceptions pass through")
         if (x > 1.2) throw std::runtime_error("fn failed");
         return x * x - 2.0;
     };
+    // NOLINTNEXTLINE(bugprone-unused-return-value): CHECK_THROWS_AS needs only the throw
     CHECK_THROWS_AS((void)rt::solve<rt::Brent>(throwing, rt::Bracket{ 1.0, 2.0 }), std::runtime_error);
 }
 #endif

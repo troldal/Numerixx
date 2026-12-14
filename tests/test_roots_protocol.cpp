@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <format>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -34,21 +35,25 @@ namespace {
         struct State
         {
             std::array<rt::Step<double>, N> steps;
-            std::size_t next;
-            int fail_at;
-            rt::Step<double> step;
+            std::size_t next = 0;
+            int fail_at = -1;
+            rt::Step<double> step{};
         };
 
         template<typename F>
-        constexpr std::expected<State, rt::error> start(F &, rt::Start<double> const &, rt::Tolerance<double> const &) const
+        constexpr std::expected<State, rt::error>
+            start(F & /*fn*/, rt::Start<double> const & /*start*/, rt::Tolerance<double> const & /*tolerance*/) const
         { return State{ steps, 1, fail_at, steps[0] }; }
 
         template<typename F>
-        constexpr std::expected<State, rt::error> start(F &, double const &, rt::Tolerance<double> const &) const
+        constexpr std::expected<State, rt::error>
+            start(F & /*fn*/, double const & /*guess*/, rt::Tolerance<double> const & /*tolerance*/) const
         { return State{ steps, 1, fail_at, steps[0] }; }
 
         template<typename F>
-        constexpr std::expected<void, rt::error> advance(F &, State &s, rt::Tolerance<double> const &) const
+        constexpr std::expected<void, rt::error>
+            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
+            advance(F & /*fn*/, State &s, rt::Tolerance<double> const & /*tolerance*/) const
         {
             if (static_cast<int>(s.next) == s.fail_at) return std::unexpected(rt::error::not_converged);
             if (s.next >= N) return std::unexpected(rt::error::no_sign_change);
@@ -58,16 +63,20 @@ namespace {
     };
 
     constexpr auto half_off = [](double x) { return x - 0.5; }; // [0, 1] is a valid bracket, 0 not inside it
-    constexpr rt::Bracket<double> unit{ 0.0, 1.0 };
+    constexpr rt::Bracket<double> unit{ .lower = 0.0, .upper = 1.0 };
 
     // abs_tol 1e-3, rel_tol 2 eps: tol(x) = 1e-3 + 2 eps |x|, so a bracket 1e-3 wide meets the stop test.
     template<std::size_t N>
     constexpr std::expected<rt::Root<double>, rt::error> on_unit(Script<N> const &m)
     { return rt::solve(m, half_off, unit, { .abs_tol = 1e-3 }); }
 
-    constexpr rt::Step<double> s0{ 0.0, -0.5, 1.0, 0.5, 0.5 };
-    constexpr rt::Step<double> s1{ 0.25, -0.25, 0.75, 0.25, 0.75 };
-    constexpr rt::Step<double> s2{ 0.4995, -0.0005, 0.5005, 0.0005, 0.5005 }; // about 1e-3 wide: meets the test
+    constexpr rt::Step<double> s0{ .lower = 0.0, .f_lower = -0.5, .upper = 1.0, .f_upper = 0.5, .point = 0.5 };
+    constexpr rt::Step<double> s1{ .lower = 0.25, .f_lower = -0.25, .upper = 0.75, .f_upper = 0.25, .point = 0.75 };
+    constexpr rt::Step<double> s2{ .lower = 0.4995,
+        .f_lower = -0.0005,
+        .upper = 0.5005,
+        .f_upper = 0.0005,
+        .point = 0.5005 }; // about 1e-3 wide: meets the test
 
     // Each case of the loop (PHASE7_API.md B), true where the loop does what the comment says; checked in constant
     // evaluation and again at run time.
@@ -78,48 +87,119 @@ namespace {
         return {
             // The first step that meets the request is returned, abs_error the larger distance to an end: the width
             // at an end point.
-            on_unit(Script<3>{ { s0, s1, s2 } })->value == 0.5005,
-            on_unit(Script<3>{ { s0, s1, s2 } })->abs_error == rt::detail::distance_bound(0.4995, 0.5005),
+            on_unit(Script<3>{ .steps = { s0, s1, s2 } })->value == 0.5005,
+            on_unit(Script<3>{ .steps = { s0, s1, s2 } })->abs_error == rt::detail::distance_bound(0.4995, 0.5005),
             // An interior point: the larger of its two distances to the ends.
-            on_unit(Script<1>{ { Step<double>{ 0.4995, -0.0005, 0.5005, 0.0005, 0.5 } } })->abs_error
+            on_unit(Script<1>{
+                        .steps = { Step<double>{
+                            .lower = 0.4995, .f_lower = -0.0005, .upper = 0.5005, .f_upper = 0.0005, .point = 0.5 } } })
+                    ->abs_error
                 == std::max(rt::detail::distance_bound(0.5, 0.4995), rt::detail::distance_bound(0.5005, 0.5)),
             // A point next to an end of a bracket that meets the width test: its distance to the far end rounds
             // to 1 and is raised a unit, above 2 tol = 1; abs_error is the width's bound, 1 (independent review of
             // Phase 7, finding 1).
-            rt::solve(Script<1>{ { Step<double>{ 0.0, -0.5, 1.0, 0.5, 1e-20 } } }, half_off, unit, { .abs_tol = 0.5 })
-                == rt::Root<double>{ 1e-20, 1.0 },
+            rt::solve(Script<1>{ .steps = { Step<double>{
+                                     .lower = 0.0, .f_lower = -0.5, .upper = 1.0, .f_upper = 0.5, .point = 1e-20 } } },
+                half_off,
+                unit,
+                { .abs_tol = 0.5 })
+                == rt::Root<double>{ .value = 1e-20, .abs_error = 1.0 },
             // A point that is an end where fn is exactly 0: that point, abs_error tol(point).
-            on_unit(Script<2>{ { s0, Step<double>{ 0.25, -0.25, 0.5, 0.0, 0.5 } } })
-                == rt::Root<double>{ 0.5, 1e-3 + 2.0 * deps * 0.5 },
+            on_unit(Script<2>{
+                .steps = { s0,
+                    Step<double>{ .lower = 0.25, .f_lower = -0.25, .upper = 0.5, .f_upper = 0.0, .point = 0.5 } } })
+                == rt::Root<double>{ .value = 0.5, .abs_error = 1e-3 + 2.0 * deps * 0.5 },
             // A NaN or an infinity anywhere in a step: non_finite.
-            on_unit(Script<2>{ { s0, Step<double>{ 0.25, -0.25, dinf, 0.25, 0.5 } } }).error() == error::non_finite,
-            on_unit(Script<2>{ { s0, Step<double>{ 0.25, dnan, 0.75, 0.25, 0.5 } } }).error() == error::non_finite,
+            on_unit(
+                Script<2>{ .steps = { s0,
+                               Step<double>{
+                                   .lower = 0.25, .f_lower = -0.25, .upper = dinf, .f_upper = 0.25, .point = 0.5 } } })
+                    .error()
+                == error::non_finite,
+            on_unit(
+                Script<2>{ .steps = { s0,
+                               Step<double>{
+                                   .lower = 0.25, .f_lower = dnan, .upper = 0.75, .f_upper = 0.25, .point = 0.5 } } })
+                    .error()
+                == error::non_finite,
             // The point outside its points; a step outside the caller's bracket; a lost sign change: invalid_step.
-            on_unit(Script<2>{ { s0, Step<double>{ 0.25, -0.25, 0.75, 0.25, 0.8 } } }).error() == error::invalid_step,
-            on_unit(Script<2>{ { s0, Step<double>{ 0.25, -0.25, 1.5, 0.25, 0.75 } } }).error() == error::invalid_step,
-            on_unit(Script<2>{ { s0, Step<double>{ 0.25, 0.25, 0.75, 0.25, 0.75 } } }).error() == error::invalid_step,
+            on_unit(
+                Script<2>{ .steps = { s0,
+                               Step<double>{
+                                   .lower = 0.25, .f_lower = -0.25, .upper = 0.75, .f_upper = 0.25, .point = 0.8 } } })
+                    .error()
+                == error::invalid_step,
+            on_unit(
+                Script<2>{ .steps = { s0,
+                               Step<double>{
+                                   .lower = 0.25, .f_lower = -0.25, .upper = 1.5, .f_upper = 0.25, .point = 0.75 } } })
+                    .error()
+                == error::invalid_step,
+            on_unit(
+                Script<2>{ .steps = { s0,
+                               Step<double>{
+                                   .lower = 0.25, .f_lower = 0.25, .upper = 0.75, .f_upper = 0.25, .point = 0.75 } } })
+                    .error()
+                == error::invalid_step,
             // The start is checked as every step is.
-            on_unit(Script<1>{ { Step<double>{ -0.5, -1.0, 1.0, 0.5, 0.5 } } }).error() == error::invalid_step,
+            on_unit(Script<1>{ .steps = { Step<double>{
+                                   .lower = -0.5, .f_lower = -1.0, .upper = 1.0, .f_upper = 0.5, .point = 0.5 } } })
+                    .error()
+                == error::invalid_step,
             // Opposite signs at a single point (lower == upper).
-            on_unit(Script<2>{ { s0, Step<double>{ 0.5, -0.25, 0.5, 0.25, 0.5 } } }).error() == error::invalid_step,
+            on_unit(
+                Script<2>{
+                    .steps = { s0,
+                        Step<double>{ .lower = 0.5, .f_lower = -0.25, .upper = 0.5, .f_upper = 0.25, .point = 0.5 } } })
+                    .error()
+                == error::invalid_step,
             // The ends in the wrong order: no point lies between them.
-            on_unit(Script<2>{ { s0, Step<double>{ 0.75, 0.25, 0.25, -0.25, 0.5 } } }).error() == error::invalid_step,
+            on_unit(
+                Script<2>{ .steps = { s0,
+                               Step<double>{
+                                   .lower = 0.75, .f_lower = 0.25, .upper = 0.25, .f_upper = -0.25, .point = 0.5 } } })
+                    .error()
+                == error::invalid_step,
             // fn exactly 0 at an end that is not the point: no sign change shown, so invalid_step.
-            on_unit(Script<2>{ { s0, Step<double>{ 0.25, -0.25, 0.5, 0.0, 0.25 } } }).error() == error::invalid_step,
+            on_unit(
+                Script<2>{ .steps = { s0,
+                               Step<double>{
+                                   .lower = 0.25, .f_lower = -0.25, .upper = 0.5, .f_upper = 0.0, .point = 0.25 } } })
+                    .error()
+                == error::invalid_step,
             // Progress: the same bracket twice, or one not nested in the last, is invalid_step (numerics review of
             // draft 1, finding 3); one end kept and the other moved inside is nested.
-            on_unit(Script<3>{ { s0, s1, s1 } }).error() == error::invalid_step,
-            on_unit(Script<3>{ { s0, s1, Step<double>{ 0.2, -0.3, 0.6, 0.1, 0.6 } } }).error() == error::invalid_step,
-            on_unit(Script<3>{ { s0, Step<double>{ 0.0, -0.5, 0.75, 0.25, 0.75 }, s2 } })->value == 0.5005,
+            on_unit(Script<3>{ .steps = { s0, s1, s1 } }).error() == error::invalid_step,
+            on_unit(Script<3>{ .steps = { s0,
+                                   s1,
+                                   Step<double>{
+                                       .lower = 0.2, .f_lower = -0.3, .upper = 0.6, .f_upper = 0.1, .point = 0.6 } } })
+                    .error()
+                == error::invalid_step,
+            on_unit(Script<3>{ .steps = { s0,
+                                   Step<double>{
+                                       .lower = 0.0, .f_lower = -0.5, .upper = 0.75, .f_upper = 0.25, .point = 0.75 },
+                                   s2 } })
+                    ->value
+                == 0.5005,
             // A point moved without moving the bracket is the same bracket: invalid_step.
-            on_unit(Script<2>{ { s0, Step<double>{ 0.0, -0.5, 1.0, 0.5, 0.0 } } }).error() == error::invalid_step,
+            on_unit(Script<2>{ .steps = { s0,
+                                   Step<double>{
+                                       .lower = 0.0, .f_lower = -0.5, .upper = 1.0, .f_upper = 0.5, .point = 0.0 } } })
+                    .error()
+                == error::invalid_step,
             // An error from advance is returned as it is.
-            on_unit(Script<3>{ { s0, s1, s2 }, 1 }).error() == error::not_converged,
-            on_unit(Script<1>{ { s0 } }).error() == error::no_sign_change,
+            on_unit(Script<3>{ .steps = { s0, s1, s2 }, .fail_at = 1 }).error() == error::not_converged,
+            on_unit(Script<1>{ .steps = { s0 } }).error() == error::no_sign_change,
             // The caller's bracket is the validated one: on [-1, 1] zero first halves it to [0, 1] (fn(0) = -0.5),
             // so a step reaching below 0 is outside it.
-            rt::solve(Script<2>{ { s0, Step<double>{ -0.5, -1.0, 0.75, 0.25, 0.75 } } }, half_off,
-                rt::Bracket{ -1.0, 1.0 }, { .abs_tol = 1e-3 })
+            rt::solve(
+                Script<2>{ .steps = { s0,
+                               Step<double>{
+                                   .lower = -0.5, .f_lower = -1.0, .upper = 0.75, .f_upper = 0.25, .point = 0.75 } } },
+                half_off,
+                rt::Bracket{ .lower = -1.0, .upper = 1.0 },
+                { .abs_tol = 1e-3 })
                     .error()
                 == error::invalid_step,
         };
@@ -133,8 +213,16 @@ namespace {
     constexpr std::expected<rt::Root<double>, rt::error> from(Script<N> const &m)
     { return rt::solve(m, half_off, 0.25, { .abs_tol = 1e-3 }); }
 
-    constexpr rt::Step<double> g0{ 0.25, -0.25, 0.25, -0.25, 0.25 }; // the start: one iterate
-    constexpr rt::Step<double> g1{ 0.25, -0.25, 0.3, -0.2, 0.3 };    // two iterates of one sign
+    constexpr rt::Step<double> g0{ .lower = 0.25,
+        .f_lower = -0.25,
+        .upper = 0.25,
+        .f_upper = -0.25,
+        .point = 0.25 }; // the start: one iterate
+    constexpr rt::Step<double> g1{ .lower = 0.25,
+        .f_lower = -0.25,
+        .upper = 0.3,
+        .f_upper = -0.2,
+        .point = 0.3 }; // two iterates of one sign
 
     // k steps without a sign change (the start the first), then s2: the cap is 4 times the bits of double, 212.
     template<std::size_t K>
@@ -155,29 +243,48 @@ namespace {
         using rt::Step;
         return {
             // Unbracketed steps, then a bracketed one that meets the request.
-            from(Script<3>{ { g0, g1, s2 } })->value == 0.5005,
+            from(Script<3>{ .steps = { g0, g1, s2 } })->value == 0.5005,
             // A sign change found, lost and found again: allowed (Q19), and the bracket found again need not lie
             // inside the one lost, here the same bracket s1 twice (review of step 2, finding 1).
-            from(Script<5>{ { g0, g1, s1, g1, s2 } })->value == 0.5005,
-            from(Script<6>{ { g0, g1, s1, g1, s1, s2 } })->value == 0.5005,
+            from(Script<5>{ .steps = { g0, g1, s1, g1, s2 } })->value == 0.5005,
+            from(Script<6>{ .steps = { g0, g1, s1, g1, s1, s2 } })->value == 0.5005,
             // A bracketed step after a bracketed one must nest, as on a bracket (Q18).
-            from(Script<4>{ { g0, s1, s1, s2 } }).error() == error::invalid_step,
-            from(Script<3>{ { g0, s1, Step<double>{ 0.2, -0.3, 0.6, 0.1, 0.6 } } }).error() == error::invalid_step,
+            from(Script<4>{ .steps = { g0, s1, s1, s2 } }).error() == error::invalid_step,
+            from(Script<3>{
+                     .steps = { g0,
+                         s1,
+                         Step<double>{ .lower = 0.2, .f_lower = -0.3, .upper = 0.6, .f_upper = 0.1, .point = 0.6 } } })
+                    .error()
+                == error::invalid_step,
             // Opposite signs at a single point (lower == upper): invalid_step.
-            from(Script<2>{ { g0, Step<double>{ 0.5, -0.25, 0.5, 0.25, 0.5 } } }).error() == error::invalid_step,
+            from(Script<2>{ .steps = { g0,
+                                Step<double>{
+                                    .lower = 0.5, .f_lower = -0.25, .upper = 0.5, .f_upper = 0.25, .point = 0.5 } } })
+                    .error()
+                == error::invalid_step,
             // fn exactly 0 at the point: that point, abs_error tol(point); no caller's bracket to stay inside.
-            from(Script<2>{ { g0, Step<double>{ 0.25, -0.25, 5.0, 0.0, 5.0 } } })
-                == rt::Root<double>{ 5.0, 1e-3 + 2.0 * deps * 5.0 },
+            from(Script<2>{
+                .steps = { g0,
+                    Step<double>{ .lower = 0.25, .f_lower = -0.25, .upper = 5.0, .f_upper = 0.0, .point = 5.0 } } })
+                == rt::Root<double>{ .value = 5.0, .abs_error = 1e-3 + 2.0 * deps * 5.0 },
             // The point outside its points is invalid here too; an infinity is non_finite.
-            from(Script<2>{ { g0, Step<double>{ 0.25, -0.25, 0.3, -0.2, 0.4 } } }).error() == error::invalid_step,
-            from(Script<2>{ { g0, Step<double>{ 0.25, -0.25, dinf, -0.2, 0.3 } } }).error() == error::non_finite,
+            from(Script<2>{ .steps = { g0,
+                                Step<double>{
+                                    .lower = 0.25, .f_lower = -0.25, .upper = 0.3, .f_upper = -0.2, .point = 0.4 } } })
+                    .error()
+                == error::invalid_step,
+            from(Script<2>{ .steps = { g0,
+                                Step<double>{
+                                    .lower = 0.25, .f_lower = -0.25, .upper = dinf, .f_upper = -0.2, .point = 0.3 } } })
+                    .error()
+                == error::non_finite,
             // The cap: cap - 1 and cap steps without a sign change, then a bracketed one, succeed; cap + 1 do not.
             from(unbracketed_then_s2<double_cap - 1>())->value == 0.5005,
             from(unbracketed_then_s2<double_cap>())->value == 0.5005,
             from(unbracketed_then_s2<double_cap + 1>()).error() == error::not_converged,
             // The guess is checked by solve(), before the method starts (Q7).
-            rt::solve(Script<1>{ { g0 } }, half_off, dinf).error() == error::non_finite,
-            rt::solve(Script<1>{ { g0 } }, half_off, dnan).error() == error::non_finite,
+            rt::solve(Script<1>{ .steps = { g0 } }, half_off, dinf).error() == error::non_finite,
+            rt::solve(Script<1>{ .steps = { g0 } }, half_off, dnan).error() == error::non_finite,
         };
     }
 
@@ -190,7 +297,7 @@ namespace {
     constexpr auto wal_fn = [](double x) { return (x * x - 2.0) * x - 5.0; }; // Wallis's x^3 - 2x - 5
     constexpr auto g1d = [](double x) { return std::array<double, 2>{ x * x - 2.0, 2.0 * x }; };
     constexpr auto g2d = [](double x) { return std::array<double, 3>{ x * x - 2.0, 2.0 * x, 2.0 }; };
-    constexpr rt::Bracket<double> one_two{ 1.0, 2.0 };
+    constexpr rt::Bracket<double> one_two{ .lower = 1.0, .upper = 2.0 };
 
     // The named form, the value form and both observed forms give the same result; reports counts the observer's
     // calls of one observed run.
@@ -290,7 +397,7 @@ namespace {
     struct Tally
     {
         int n = 0;
-        constexpr void operator()(rt::Step<double> const &) { ++n; }
+        constexpr void operator()(rt::Step<double> const & /*step*/) { ++n; }
     };
 
     // The number of steps of M on x^2 - 2 over [1, 2], from an lvalue recorder.
@@ -325,7 +432,9 @@ namespace {
         }
 
         template<nxx::real T, typename F>
-        constexpr std::expected<State<T>, rt::error> start(F &, rt::Start<T> const &s, rt::Tolerance<T> const &) const
+        constexpr std::expected<State<T>, rt::error>
+            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
+            start(F & /*fn*/, rt::Start<T> const &s, rt::Tolerance<T> const & /*tolerance*/) const
         {
             State<T> st{ s.lower, s.at_lower[0], s.at_lower[0], s.upper, s.at_upper[0], {} };
             st.step = report(st);
@@ -333,6 +442,7 @@ namespace {
         }
 
         template<nxx::real T, typename F>
+        // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
         constexpr std::expected<void, rt::error> advance(F &fn, State<T> &s, rt::Tolerance<T> const &t) const
         {
             T const lo = s.step.lower;
@@ -361,7 +471,7 @@ namespace {
             } else {
                 s.g0 = T(s.g0 * T(s.f1 / T(s.f1 + fx)));
             }
-            s.x1 = x;
+            s.x1 = std::move(x);
             s.f1 = fx;
             s.step = report(s);
             return {};
@@ -378,18 +488,29 @@ namespace {
 
         struct State
         {
-            double a, fa, b, fb;
+            double a = 0;
+            double fa = 0;
+            double b = 0;
+            double fb = 0;
             rt::Step<double> step;
         };
 
         static constexpr rt::Step<double> report(double a, double fa, double b, double fb)
-        { return rt::Step<double>{ a, fa, b, fb, nxx::math::abs(fa) < nxx::math::abs(fb) ? a : b }; }
+        {
+            return rt::Step<double>{ .lower = a,
+                .f_lower = fa,
+                .upper = b,
+                .f_upper = fb,
+                .point = nxx::math::abs(fa) < nxx::math::abs(fb) ? a : b };
+        }
 
         template<typename F>
-        constexpr std::expected<State, rt::error> start(F &, rt::Start<double> const &s, rt::Tolerance<double> const &) const
+        constexpr std::expected<State, rt::error>
+            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
+            start(F & /*fn*/, rt::Start<double> const &s, rt::Tolerance<double> const & /*tolerance*/) const
         {
-            return State{ s.lower, s.at_lower[0], s.upper, s.at_upper[0],
-                report(s.lower, s.at_lower[0], s.upper, s.at_upper[0]) };
+            return State{ .a = s.lower, .fa = s.at_lower[0], .b = s.upper, .fb = s.at_upper[0],
+                .step = report(s.lower, s.at_lower[0], s.upper, s.at_upper[0]) };
         }
 
         template<typename F>
@@ -405,7 +526,7 @@ namespace {
             double const fx = std::invoke(fn, x);
             if (!nxx::math::isfinite(fx)) return std::unexpected(rt::error::non_finite);
             if (fx == 0.0) {
-                s.step = rt::Step<double>{ s.a, s.fa, x, fx, x };
+                s.step = rt::Step<double>{ .lower = s.a, .f_lower = s.fa, .upper = x, .f_upper = fx, .point = x };
                 return {};
             }
             if ((fx < 0.0) == (s.fa < 0.0)) {
@@ -428,23 +549,25 @@ namespace {
 
         struct State
         {
-            double a;
-            std::array<double, 2> va;
-            double b;
-            std::array<double, 2> vb;
+            double a = 0;
+            std::array<double, 2> va{};
+            double b = 0;
+            std::array<double, 2> vb{};
             rt::Step<double> step;
         };
 
         static constexpr rt::Step<double> report(State const &s)
         {
-            return rt::Step<double>{ s.a, s.va[0], s.b, s.vb[0],
-                nxx::math::abs(s.va[0]) < nxx::math::abs(s.vb[0]) ? s.a : s.b };
+            return rt::Step<double>{ .lower = s.a, .f_lower = s.va[0], .upper = s.b, .f_upper = s.vb[0],
+                .point = nxx::math::abs(s.va[0]) < nxx::math::abs(s.vb[0]) ? s.a : s.b };
         }
 
         template<typename F>
-        constexpr std::expected<State, rt::error> start(F &, rt::Start<double, 2> const &s, rt::Tolerance<double> const &) const
+        constexpr std::expected<State, rt::error>
+            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
+            start(F & /*fn*/, rt::Start<double, 2> const &s, rt::Tolerance<double> const & /*tolerance*/) const
         {
-            State st{ s.lower, s.at_lower, s.upper, s.at_upper, {} };
+            State st{ .a = s.lower, .va = s.at_lower, .b = s.upper, .vb = s.at_upper, .step = {} };
             st.step = report(st);
             return st;
         }
@@ -454,11 +577,11 @@ namespace {
         {
             bool const at_a = s.step.point == s.a;
             std::array<double, 2> const &v = at_a ? s.va : s.vb;
-            double const from = at_a ? s.a : s.b;
-            double const margin = t.at(from);
+            double const origin = at_a ? s.a : s.b;
+            double const margin = t.at(origin);
             double x = s.a / 2 + s.b / 2;
             if (v[1] != 0.0) {
-                double const newton = from - v[0] / v[1];
+                double const newton = origin - v[0] / v[1];
                 if (s.a + margin < newton && newton < s.b - margin) x = newton;
             }
             if (!(s.a < x && x < s.b)) return std::unexpected(rt::error::not_converged);
@@ -466,7 +589,7 @@ namespace {
             std::array<double, 2> const vx{ std::get<0>(r), std::get<1>(r) };
             if (!nxx::math::isfinite(vx[0])) return std::unexpected(rt::error::non_finite);
             if (vx[0] == 0.0) {
-                s.step = rt::Step<double>{ s.a, s.va[0], x, vx[0], x };
+                s.step = rt::Step<double>{ .lower = s.a, .f_lower = s.va[0], .upper = x, .f_upper = vx[0], .point = x };
                 return {};
             }
             if ((vx[0] < 0.0) == (s.va[0] < 0.0)) {
@@ -490,8 +613,8 @@ namespace {
 
         struct State
         {
-            double x;
-            std::array<double, 2> vx;
+            double x = 0;
+            std::array<double, 2> vx{};
             std::optional<rt::bracketing_state_t<rt::Brent, double>> finish;
             rt::Step<double> step;
         };
@@ -504,14 +627,21 @@ namespace {
         }
 
         template<typename F>
-        constexpr std::expected<State, rt::error> start(F &fn, double const &guess, rt::Tolerance<double> const &) const
+        constexpr std::expected<State, rt::error>
+            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
+            start(F &fn, double const &guess, rt::Tolerance<double> const & /*tolerance*/) const
         {
             std::array<double, 2> const v = values_at(fn, guess);
             if (!nxx::math::isfinite(v[0])) return std::unexpected(rt::error::non_finite);
-            return State{ guess, v, std::nullopt, rt::Step<double>{ guess, v[0], guess, v[0], guess } };
+            return State{ .x = guess,
+                .vx = v,
+                .finish = std::nullopt,
+                .step = rt::Step<double>{
+                    .lower = guess, .f_lower = v[0], .upper = guess, .f_upper = v[0], .point = guess } };
         }
 
         template<typename F>
+        // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
         constexpr std::expected<void, rt::error> advance(F &fn, State &s, rt::Tolerance<double> const &t) const
         {
             if (s.finish) {
@@ -528,16 +658,28 @@ namespace {
             if (!nxx::math::isfinite(vn[0])) return std::unexpected(rt::error::non_finite);
             bool const low = s.x < next;
             if (vn[0] != 0.0 && (vn[0] < 0.0) != (s.vx[0] < 0.0)) {
-                rt::Start<double> const ends = low ? rt::Start<double>{ s.x, { s.vx[0] }, next, { vn[0] } }
-                                                   : rt::Start<double>{ next, { vn[0] }, s.x, { s.vx[0] } };
+                rt::Start<double> const ends =
+                    low ? rt::Start<double>{ .lower = s.x,
+                        .at_lower = { s.vx[0] },
+                        .upper = next,
+                        .at_upper = { vn[0] } }
+                        : rt::Start<double>{
+                              .lower = next, .at_lower = { vn[0] }, .upper = s.x, .at_upper = { s.vx[0] }
+                          };
                 auto started = rt::Brent{}.start(fn, ends, t);
                 if (!started) return std::unexpected(started.error());
                 s.finish = *started;
                 s.step = s.finish->step;
                 return {};
             }
-            s.step = low ? rt::Step<double>{ s.x, s.vx[0], next, vn[0], next }
-                         : rt::Step<double>{ next, vn[0], s.x, s.vx[0], next };
+            s.step = low ? rt::Step<double>{ .lower = s.x,
+                .f_lower = s.vx[0],
+                .upper = next,
+                .f_upper = vn[0],
+                .point = next }
+                         : rt::Step<double>{
+                               .lower = next, .f_lower = vn[0], .upper = s.x, .f_upper = s.vx[0], .point = next
+                           };
             s.x = next;
             s.vx = vn;
             return {};
@@ -607,10 +749,12 @@ namespace {
     {
         template<typename F>
         constexpr std::expected<rt::bracketing_state_t<rt::Brent, double>, rt::error>
+            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
             start(F &fn, rt::Start<double> const &s, rt::Tolerance<double> const &t) const
         { return rt::Brent{}.start(fn, s, t); }
 
         template<typename F>
+        // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
         constexpr std::expected<void, rt::error> advance(F &fn, Pass s, rt::Tolerance<double> const &t) const
         {
             auto copy = s;
@@ -628,10 +772,12 @@ namespace {
     {
         template<typename F>
         constexpr std::expected<BrentState, rt::error>
+            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
             start(F &fn, rt::Start<double> const &s, rt::Tolerance<double> const &t) const
         { return rt::Brent{}.start(fn, s, t); }
 
         template<typename F>
+        // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
         constexpr std::expected<void, rt::error> advance(F &fn, BrentState &s, rt::Tolerance<double> const &t)
         { return rt::Brent{}.advance(fn, s, t); }
     };
@@ -644,10 +790,12 @@ namespace {
     {
         template<typename F>
         constexpr std::expected<SecantState, rt::error>
+            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
             start(F &fn, double const &guess, rt::Tolerance<double> const &t) const
         { return rt::Secant{}.start(fn, guess, t); }
 
         template<typename F>
+        // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
         constexpr std::expected<void, rt::error> advance(F &fn, Pass s, rt::Tolerance<double> const &t) const
         {
             auto copy = s;
@@ -671,7 +819,9 @@ namespace {
         int reports = 0;
         bool first_is_guess = false;
         auto watch = [&](rt::Step<double> const &s) {
-            if (reports++ == 0) first_is_guess = s == rt::Step<double>{ 3.0, 7.0, 3.0, 7.0, 3.0 };
+            if (reports++ == 0)
+                first_is_guess =
+                    s == rt::Step<double>{ .lower = 3.0, .f_lower = 7.0, .upper = 3.0, .f_upper = 7.0, .point = 3.0 };
         };
         auto const observed = rt::solve<rt::Newton>(rt::observer(watch), g1d, 3.0);
         return near(rt::solve<NewtonThenBrent>(wal_fn, wal_df, 2.0), wallis, 30.0 * deps / 11.2)
@@ -719,9 +869,13 @@ namespace {
     constexpr std::array<bool, 3> bisection_cases()
     {
         return {
-            rt::solve<rt::Bisection>(shifted, rt::Bracket{ 1.0, 3.0 }, { .rel_tol = 0.5 }) == rt::Root<double>{ 2.0, 1.0 },
-            rt::solve<rt::Bisection>(step_at, rt::Bracket{ 1.0, 1.0 + 3.0 * deps }) == rt::Root<double>{ 1.0 + 2.0 * deps, 2.0 * deps },
-            rt::solve<rt::Bisection>(minus_one, rt::Bracket{ -dmax, dmax }, { .abs_tol = dmax / 4, .rel_tol = 1.0 }) == rt::Root<double>{ dmax / 2, dmax / 2 },
+            rt::solve<rt::Bisection>(shifted, rt::Bracket{ .lower = 1.0, .upper = 3.0 }, { .rel_tol = 0.5 })
+                == rt::Root<double>{ .value = 2.0, .abs_error = 1.0 },
+            rt::solve<rt::Bisection>(step_at, rt::Bracket{ .lower = 1.0, .upper = 1.0 + 3.0 * deps })
+                == rt::Root<double>{ .value = 1.0 + 2.0 * deps, .abs_error = 2.0 * deps },
+            rt::solve<rt::Bisection>(
+                minus_one, rt::Bracket{ .lower = -dmax, .upper = dmax }, { .abs_tol = dmax / 4, .rel_tol = 1.0 })
+                == rt::Root<double>{ .value = dmax / 2, .abs_error = dmax / 2 },
         };
     }
 
@@ -883,8 +1037,9 @@ TEST_CASE("roots:protocol:methods-of-ones-own")
     // cpp_bin_float_50 as 2 eps, the reference parsed from 70 digits).
     CHECK(brackets(rt::solve<Pegasus>(wal_fn, rt::Bracket{ 2.0, 3.0 }), wallis, 30.0 * deps / 11.2));
     CHECK(brackets(rt::solve<Pegasus>(g, one_two), sqrt2, deps));
-    bin50 const bin_sqrt2 = from_string<bin50>(sqrt2_70);
-    auto const big = rt::solve<Pegasus>([](bin50 const &x) { return bin50(x * x - 2); }, rt::Bracket<bin50>{ 1, 2 });
+    auto const bin_sqrt2 = from_string<bin50>(sqrt2_70);
+    auto const big = rt::solve<Pegasus>(
+        [](bin50 const &x) { return bin50(x * x - 2); }, rt::Bracket<bin50>{ .lower = 1, .upper = 2 });
     REQUIRE(big.has_value());
     bin50 const bin_eps = std::numeric_limits<bin50>::epsilon();
     bin50 const bin_tol = bin50(std::numeric_limits<bin50>::denorm_min() + bin50(2) * bin_eps * abs(big->value));
@@ -920,23 +1075,23 @@ TEST_CASE("roots:protocol:bisection")
     // (Sterbenz), so the sign change moves by at most eps / 2.83; the double literal sqrt2 adds half a unit, 0.5 eps.
     int n_float = 0;
     auto const sq_float = [&n_float](float x) { ++n_float; return x * x - 2.0f; };
-    auto const rf = rt::solve<rt::Bisection>(sq_float, rt::Bracket{ 0.0f, 10.0f });
+    auto const rf = rt::solve<rt::Bisection>(sq_float, rt::Bracket{ .lower = 0.0f, .upper = 10.0f });
     REQUIRE(rf.has_value());
     float const feps = std::numeric_limits<float>::epsilon();
     CHECK(nxx::math::abs(rf->value - static_cast<float>(sqrt2)) <= rf->abs_error + feps);
     CHECK(rf->abs_error <= 2.0f * (std::numeric_limits<float>::denorm_min() + 2.0f * feps * rf->value));
     CHECK(n_float == 26);
 
-    auto const [rd, n_double] = counted<rt::Bisection>(g, rt::Bracket{ 0.0, 10.0 });
+    auto const [rd, n_double] = counted<rt::Bisection>(g, rt::Bracket{ .lower = 0.0, .upper = 10.0 });
     CHECK(brackets(rd, sqrt2, deps));
     CHECK(n_double == 55);
 
     int n_long = 0;
     auto const sq_long = [&n_long](long double x) { ++n_long; return x * x - 2.0L; };
-    auto const rl = rt::solve<rt::Bisection>(sq_long, rt::Bracket{ 0.0L, 10.0L });
+    auto const rl = rt::solve<rt::Bisection>(sq_long, rt::Bracket{ .lower = 0.0L, .upper = 10.0L });
     REQUIRE(rl.has_value());
     long double const leps = std::numeric_limits<long double>::epsilon();
-    long double const lsqrt2 = from_string<long double>(sqrt2_70);
+    auto const lsqrt2 = from_string<long double>(sqrt2_70);
     CHECK(nxx::math::abs(rl->value - lsqrt2) <= rl->abs_error + leps);
     CHECK(rl->abs_error <= 2.0L * (std::numeric_limits<long double>::denorm_min() + 2.0L * leps * rl->value));
 
@@ -951,8 +1106,9 @@ TEST_CASE("roots:protocol:bisection")
         // evaluations of the header at 2dd3228 (regression baseline).
         int n_exp = 0;
         auto const exp2 = [&n_exp](long double x) { ++n_exp; return std::exp(x) - 2.0L; };
-        auto const re = rt::solve<rt::Bisection>(exp2, rt::Bracket{ -700.0L, 700.0L });
+        auto const re = rt::solve<rt::Bisection>(exp2, rt::Bracket{ .lower = -700.0L, .upper = 700.0L });
         REQUIRE(re.has_value());
+        // NOLINTNEXTLINE(modernize-use-std-numbers): libc++ gives long double constants double precision
         long double const lln2 = 0.693147180559945309417232121458176568L;
         CHECK(nxx::math::abs(re->value - lln2) <= re->abs_error + 2.0L * leps);
         CHECK(re->abs_error <= 2.0L * (std::numeric_limits<long double>::denorm_min() + 2.0L * leps * re->value));
@@ -986,7 +1142,7 @@ TEST_CASE("roots:protocol:negative-zero")
     CHECK(brackets(rt::solve<rt::Ridders>(neg_quarter, rt::Bracket{ -0.0, -1.0 }), -0.25, 0.0));
     // fn exactly 0 at -0.0: the end is the root.
     auto const identity = [](double x) { return x; };
-    auto const at_zero = rt::solve<rt::Illinois>(identity, rt::Bracket{ -0.0, 1.0 });
+    auto const at_zero = rt::solve<rt::Illinois>(identity, rt::Bracket{ .lower = -0.0, .upper = 1.0 });
     REQUIRE(at_zero.has_value());
     CHECK(at_zero->value == 0.0);
 }
