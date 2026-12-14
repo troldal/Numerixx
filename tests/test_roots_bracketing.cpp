@@ -57,8 +57,7 @@ static_assert(
 static_assert(nxx::math::abs(rt::solve<rt::Brent>([](long double x) { return x * x - 2.0L; },
                                  rt::Bracket{ .lower = 1.0L, .upper = 2.0L })
                                  ->value
-                             // NOLINTNEXTLINE(modernize-use-std-numbers): libc++'s is a double
-                             - 1.41421356237309504880L)
+                             - 1.41421356237309504880L) // NOLINT(modernize-use-std-numbers): libc++'s is a double
               <= 1e-15L);
 
 // The independent review's overflow cases (Phase 1, 02fffe5) evaluate in constant expressions, with abs_error
@@ -402,8 +401,7 @@ TEST_CASE("roots: fn's exceptions pass through")
         if (x > 1.2) throw std::runtime_error("fn failed");
         return x * x - 2.0;
     };
-    // NOLINTNEXTLINE(bugprone-unused-return-value): CHECK_THROWS_AS needs only the throw
-    CHECK_THROWS_AS((void)rt::solve<rt::Brent>(throwing, rt::Bracket{ 1.0, 2.0 }), std::runtime_error);
+    CHECK_THROWS_AS((void)rt::solve<rt::Brent>(throwing, rt::Bracket{ 1.0, 2.0 }), std::runtime_error); // NOLINT(bugprone-unused-return-value)
 }
 #endif
 

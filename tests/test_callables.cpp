@@ -40,9 +40,7 @@ namespace {
         double v = 0;
 
         constexpr Real() = default;
-        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
-        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
-        constexpr Real(int i) : v(i) {}
+        constexpr Real(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
         constexpr explicit Real(double d) : v(d) {}
 
         [[nodiscard]] constexpr Real square() const { return Real(v * v); }
@@ -71,9 +69,7 @@ namespace {
     {
         double v;
 
-        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
-        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
-        constexpr NoDefault(int i) : v(i) {}
+        constexpr NoDefault(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
         constexpr explicit NoDefault(double d) : v(d) {}
 
         friend constexpr NoDefault operator+(NoDefault a, NoDefault b) { return NoDefault(a.v + b.v); }
@@ -103,9 +99,7 @@ namespace {
     {
         double v;
 
-        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
-        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
-        constexpr Plain(int i) : v(i) {}
+        constexpr Plain(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
         constexpr explicit Plain(double d) : v(d) {}
 
         friend constexpr Plain operator+(Plain a, Plain b) { return Plain(a.v + b.v); }
@@ -154,9 +148,7 @@ namespace {
     {
         double v = 0;
 
-        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
-        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
-        constexpr Narrow(int i) : v(i) {}
+        constexpr Narrow(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
         constexpr explicit Narrow(double d) : v(d) {}
 
         friend constexpr Narrow operator+(Narrow a, Narrow b) { return Narrow(a.v + b.v); }
@@ -171,27 +163,20 @@ namespace {
     constexpr T narrow_square(T const &x) { return x * x; }
 
     template<typename M, int N, typename T>
-    // NOLINTNEXTLINE(modernize-avoid-c-style-cast): T(1) is the form for user types (CLAUDE.md)
-    constexpr bool accepted = requires { derivative<M, N>(narrow_square<T>, T(1)); };
+    constexpr bool accepted = requires { derivative<M, N>(narrow_square<T>, T(1)); }; // NOLINT(modernize-avoid-c-style-cast)
 
     template<typename M, int N, typename T>
-    // NOLINTNEXTLINE(modernize-avoid-c-style-cast): T(1) is the form for user types (CLAUDE.md)
-    constexpr bool accepted_with_step = requires { derivative<M, N>(narrow_square<T>, T(1), T(1)); };
+    constexpr bool accepted_with_step = requires { derivative<M, N>(narrow_square<T>, T(1), T(1)); }; // NOLINT(modernize-avoid-c-style-cast)
 
 } // namespace
 
 template<int D>
-// NOLINTNEXTLINE(bugprone-std-namespace-modification,cert-dcl58-cpp): specialising numeric_limits is allowed
-struct std::numeric_limits<Narrow<D>>
+struct std::numeric_limits<Narrow<D>> // NOLINT(bugprone-std-namespace-modification,cert-dcl58-cpp)
 {
-    // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real
-    static constexpr bool is_specialized = true;
-    // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real
-    static constexpr bool is_integer = false;
-    // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real
-    static constexpr bool is_bounded = true;
-    // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real
-    static constexpr bool is_exact = false;
+    static constexpr bool is_specialized = true; // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real
+    static constexpr bool is_integer = false; // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real
+    static constexpr bool is_bounded = true; // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real
+    static constexpr bool is_exact = false; // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real
     static constexpr int radix = 2;
     static constexpr int digits = D;
     static constexpr Narrow<D> epsilon() { return Narrow<D>(1e-3); }
@@ -338,7 +323,7 @@ namespace {
         auto operator()(T const &x) const
         {
             T const y = x * 2;
-            return y * y - 2; // NOLINT(clang-analyzer-core.StackAddressEscape): the defect shown
+            return y * y - 2; // NOLINT(clang-analyzer-core.StackAddressEscape): the defect under test
         }
     };
 
@@ -347,8 +332,7 @@ namespace {
     template<typename T>
     struct ExpressionOfParameter
     {
-        // NOLINTNEXTLINE(clang-analyzer-core.StackAddressEscape,performance-unnecessary-value-param): the defect
-        auto operator()(T x) const { return x * x - 2; }
+        auto operator()(T x) const { return x * x - 2; } // NOLINT(clang-analyzer-core.StackAddressEscape,performance-unnecessary-value-param): the defect under test
     };
 
     // What the rule asks for: T itself.

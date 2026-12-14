@@ -404,7 +404,7 @@ namespace {
     }
 
     template<int N, typename T, typename F>
-    bool accurate(F fn, T x, T exact, Reference ref, T cover = T(6)) // NOLINT(modernize-avoid-c-style-cast): T(...)
+    bool accurate(F fn, T x, T exact, Reference ref, T cover = T(6)) // NOLINT(modernize-avoid-c-style-cast)
     {
         int calls = 0;
         auto const r = derivative<Ridders, N>(Counted{ fn, &calls }, x);

@@ -113,12 +113,10 @@ static_assert(nxx::math::abs(rt::solve<rt::Steffensen>([](float x) { return x * 
 static_assert(nxx::math::abs(rt::solve<rt::Ridders>([](long double x) { return x * x - 2.0L; },
                                  rt::Bracket{ .lower = 1.0L, .upper = 2.0L })
                                  ->value
-                             // NOLINTNEXTLINE(modernize-use-std-numbers): libc++'s is a double
-                             - 1.4142135623730950488016887242096980785696718753769L)
+                             - 1.4142135623730950488016887242096980785696718753769L) // NOLINT(modernize-use-std-numbers): libc++'s is a double
               <= 8 * std::numeric_limits<long double>::epsilon());
 static_assert(nxx::math::abs(rt::solve<rt::Steffensen>([](long double x) { return x * x - 2.0L; }, 1.0L)->value
-                             // NOLINTNEXTLINE(modernize-use-std-numbers): libc++'s is a double
-                             - 1.4142135623730950488016887242096980785696718753769L)
+                             - 1.4142135623730950488016887242096980785696718753769L) // NOLINT(modernize-use-std-numbers): libc++'s is a double
               <= 8 * std::numeric_limits<long double>::epsilon());
 
 // The independent review of Phase 6 (840e04b).

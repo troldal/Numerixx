@@ -57,9 +57,7 @@ namespace {
         double v = 0.0;
 
         constexpr Flushed() = default;
-        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
-        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
-        constexpr Flushed(int i) : v(i) {}
+        constexpr Flushed(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
         constexpr explicit Flushed(double d) : v(d > -0x1p-1022 && d < 0x1p-1022 ? 0.0 : d) {}
 
         friend constexpr Flushed operator+(Flushed a, Flushed b) { return Flushed(a.v + b.v); }
@@ -110,8 +108,7 @@ static_assert([] {
 }());
 static_assert([] {
     auto const b = rt::search([](long double x) { return x * x - 2.0L; }, 1.0L);
-    // NOLINTNEXTLINE(modernize-use-std-numbers): libc++ gives long double constants double precision
-    return b && b->lower < 1.41421356237309504880L && 1.41421356237309504880L < b->upper;
+    return b && b->lower < 1.41421356237309504880L && 1.41421356237309504880L < b->upper; // NOLINT(modernize-use-std-numbers): libc++'s is a double
 }());
 static_assert([] {
     auto const b = rt::search([](double x) { return x > 0.0 ? x * x - 1e-6 : dnan; }, 1.0);
@@ -132,8 +129,7 @@ TEST_CASE("roots:search: evaluation counts and brackets in double")
     check(sq, 1.0, 19, 0x1.577ae147ae148p+0, 0x1.833851eb851ecp+0);
     check(sq, 0.0, 24, -0x1.bade147ae147cp+0, -0x1.273eb851eb853p+0); // the step below comes first
     check(wal, 0.0, 27, 0x1.bade147ae147cp+0, 0x1.4c268f5c28f5dp+1);
-    // NOLINTNEXTLINE(modernize-use-std-numbers): a recorded bracket bound, not ln 2
-    check(reciprocal, 3.0, 20, 0x1.63051eb851eb4p-1, 0x1.76570a3d70a3cp+0); // growth 2 would step over root and pole
+    check(reciprocal, 3.0, 20, 0x1.63051eb851eb4p-1, 0x1.76570a3d70a3cp+0); // NOLINT(modernize-use-std-numbers): a recorded bracket bound, not ln 2 // growth 2 would step over root and pole
     check([](double x) { return x - 1e6; }, 1.0, 91, 0x1.6c705dd02fdeap+19, 0x1.11543e5c23e70p+20);
     check([](double x) { return x - 1e-300; }, 1.0, 22, -0x1.39f5c28f5c298p-3, 0x1.d95c28f5c28f0p-3);
     // The first step |x0| / 50 underflows to 0 here; it is denorm_min instead.

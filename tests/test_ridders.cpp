@@ -281,8 +281,7 @@ TEST_CASE("ridders: restarts below a failing or untrusted step")
     REQUIRE(steep.has_value());
     CHECK(std::abs(steep->value - 5e9) <= *steep->abs_error);
     CHECK(*steep->abs_error <= 4 * eps * 5e9);
-    // cppcheck-suppress knownConditionTrueFalse ; false positive: Counted, which derivative calls, changes calls
-    CHECK(calls <= 64);
+    CHECK(calls <= 64); // cppcheck-suppress knownConditionTrueFalse ; false positive: Counted, which derivative calls, changes calls
 }
 
 TEST_CASE("ridders: failures, untrusted results and the level cap")

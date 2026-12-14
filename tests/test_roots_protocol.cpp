@@ -52,8 +52,7 @@ namespace {
 
         template<typename F>
         constexpr std::expected<void, rt::error>
-            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
-            advance(F & /*fn*/, State &s, rt::Tolerance<double> const & /*tolerance*/) const
+            advance(F & /*fn*/, State &s, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
         {
             if (static_cast<int>(s.next) == s.fail_at) return std::unexpected(rt::error::not_converged);
             if (s.next >= N) return std::unexpected(rt::error::no_sign_change);
@@ -433,8 +432,7 @@ namespace {
 
         template<nxx::real T, typename F>
         constexpr std::expected<State<T>, rt::error>
-            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
-            start(F & /*fn*/, rt::Start<T> const &s, rt::Tolerance<T> const & /*tolerance*/) const
+            start(F & /*fn*/, rt::Start<T> const &s, rt::Tolerance<T> const & /*tolerance*/) const // cppcheck-suppress functionStatic
         {
             State<T> st{ s.lower, s.at_lower[0], s.at_lower[0], s.upper, s.at_upper[0], {} };
             st.step = report(st);
@@ -442,8 +440,7 @@ namespace {
         }
 
         template<nxx::real T, typename F>
-        // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
-        constexpr std::expected<void, rt::error> advance(F &fn, State<T> &s, rt::Tolerance<T> const &t) const
+        constexpr std::expected<void, rt::error> advance(F &fn, State<T> &s, rt::Tolerance<T> const &t) const // cppcheck-suppress functionStatic
         {
             T const lo = s.step.lower;
             T const hi = s.step.upper;
@@ -506,8 +503,7 @@ namespace {
 
         template<typename F>
         constexpr std::expected<State, rt::error>
-            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
-            start(F & /*fn*/, rt::Start<double> const &s, rt::Tolerance<double> const & /*tolerance*/) const
+            start(F & /*fn*/, rt::Start<double> const &s, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
         {
             return State{ .a = s.lower, .fa = s.at_lower[0], .b = s.upper, .fb = s.at_upper[0],
                 .step = report(s.lower, s.at_lower[0], s.upper, s.at_upper[0]) };
@@ -564,8 +560,7 @@ namespace {
 
         template<typename F>
         constexpr std::expected<State, rt::error>
-            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
-            start(F & /*fn*/, rt::Start<double, 2> const &s, rt::Tolerance<double> const & /*tolerance*/) const
+            start(F & /*fn*/, rt::Start<double, 2> const &s, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
         {
             State st{ .a = s.lower, .va = s.at_lower, .b = s.upper, .vb = s.at_upper, .step = {} };
             st.step = report(st);
@@ -628,8 +623,7 @@ namespace {
 
         template<typename F>
         constexpr std::expected<State, rt::error>
-            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
-            start(F &fn, double const &guess, rt::Tolerance<double> const & /*tolerance*/) const
+            start(F &fn, double const &guess, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
         {
             std::array<double, 2> const v = values_at(fn, guess);
             if (!nxx::math::isfinite(v[0])) return std::unexpected(rt::error::non_finite);
@@ -641,8 +635,7 @@ namespace {
         }
 
         template<typename F>
-        // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
-        constexpr std::expected<void, rt::error> advance(F &fn, State &s, rt::Tolerance<double> const &t) const
+        constexpr std::expected<void, rt::error> advance(F &fn, State &s, rt::Tolerance<double> const &t) const // cppcheck-suppress functionStatic
         {
             if (s.finish) {
                 std::expected<void, rt::error> const r = rt::Brent{}.advance(fn, *s.finish, t);
@@ -749,13 +742,11 @@ namespace {
     {
         template<typename F>
         constexpr std::expected<rt::bracketing_state_t<rt::Brent, double>, rt::error>
-            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
-            start(F &fn, rt::Start<double> const &s, rt::Tolerance<double> const &t) const
+            start(F &fn, rt::Start<double> const &s, rt::Tolerance<double> const &t) const // cppcheck-suppress functionStatic
         { return rt::Brent{}.start(fn, s, t); }
 
         template<typename F>
-        // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
-        constexpr std::expected<void, rt::error> advance(F &fn, Pass s, rt::Tolerance<double> const &t) const
+        constexpr std::expected<void, rt::error> advance(F &fn, Pass s, rt::Tolerance<double> const &t) const // cppcheck-suppress functionStatic
         {
             auto copy = s;
             return rt::Brent{}.advance(fn, copy, t);
@@ -772,13 +763,11 @@ namespace {
     {
         template<typename F>
         constexpr std::expected<BrentState, rt::error>
-            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
-            start(F &fn, rt::Start<double> const &s, rt::Tolerance<double> const &t) const
+            start(F &fn, rt::Start<double> const &s, rt::Tolerance<double> const &t) const // cppcheck-suppress functionStatic
         { return rt::Brent{}.start(fn, s, t); }
 
         template<typename F>
-        // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
-        constexpr std::expected<void, rt::error> advance(F &fn, BrentState &s, rt::Tolerance<double> const &t)
+        constexpr std::expected<void, rt::error> advance(F &fn, BrentState &s, rt::Tolerance<double> const &t) // cppcheck-suppress functionStatic
         { return rt::Brent{}.advance(fn, s, t); }
     };
     static_assert(!rt::bracketing_method<NonConstAdvance, double>);
@@ -790,13 +779,11 @@ namespace {
     {
         template<typename F>
         constexpr std::expected<SecantState, rt::error>
-            // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
-            start(F &fn, double const &guess, rt::Tolerance<double> const &t) const
+            start(F &fn, double const &guess, rt::Tolerance<double> const &t) const // cppcheck-suppress functionStatic
         { return rt::Secant{}.start(fn, guess, t); }
 
         template<typename F>
-        // cppcheck-suppress functionStatic ; a method: the method concepts call it on an object
-        constexpr std::expected<void, rt::error> advance(F &fn, Pass s, rt::Tolerance<double> const &t) const
+        constexpr std::expected<void, rt::error> advance(F &fn, Pass s, rt::Tolerance<double> const &t) const // cppcheck-suppress functionStatic
         {
             auto copy = s;
             return rt::Secant{}.advance(fn, copy, t);
@@ -1108,8 +1095,7 @@ TEST_CASE("roots:protocol:bisection")
         auto const exp2 = [&n_exp](long double x) { ++n_exp; return std::exp(x) - 2.0L; };
         auto const re = rt::solve<rt::Bisection>(exp2, rt::Bracket{ .lower = -700.0L, .upper = 700.0L });
         REQUIRE(re.has_value());
-        // NOLINTNEXTLINE(modernize-use-std-numbers): libc++ gives long double constants double precision
-        long double const lln2 = 0.693147180559945309417232121458176568L;
+        long double const lln2 = 0.693147180559945309417232121458176568L; // NOLINT(modernize-use-std-numbers): libc++'s is a double
         CHECK(nxx::math::abs(re->value - lln2) <= re->abs_error + 2.0L * leps);
         CHECK(re->abs_error <= 2.0L * (std::numeric_limits<long double>::denorm_min() + 2.0L * leps * re->value));
         CHECK(n_exp <= 75);

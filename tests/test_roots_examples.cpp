@@ -45,13 +45,11 @@ TEST_CASE("roots: the examples of the header comments")
     // (k = 0, 1, ...) below and then above 300, every point exact in double; fn > 0 above 250, so the first sign change
     // is below, between 300 - 45.5625 = 254.4375 (fn = 0.42) and 300 - 68.34375 = 231.65625 (fn = -0.80), after
     // 1 + 2 * 6 + 1 = 14 evaluations. |fn| >= 0.42 at every point, so no rounding of exp can change a sign.
-    // cppcheck-suppress unpreciseMathCall ; roots.hpp's example; |fn| >= 0.42 at every point, so expm1 gains nothing
-    auto const f = [](double t) { return std::exp(20.0 - 5000.0 / t) - 1.0; };
+    auto const f = [](double t) { return std::exp(20.0 - 5000.0 / t) - 1.0; }; // cppcheck-suppress unpreciseMathCall ; |fn| >= 0.42 everywhere, so expm1 gains nothing
     int searches = 0;
     auto const b = rt::search(Counted<decltype(f)>{ .fn = f, .count = &searches }, 300.0);
     REQUIRE(b.has_value());
-    // cppcheck-suppress knownConditionTrueFalse ; false positive: Counted, which search calls, changes searches
-    CHECK(searches == 14);
+    CHECK(searches == 14); // cppcheck-suppress knownConditionTrueFalse ; false positive: Counted, which search calls, changes searches
     CHECK(*b == rt::Bracket{ 231.65625, 254.4375 });
     // And Brent in it: 5000/t rounds by at most half an ulp of 20 (1.8e-15), 20 - 5000/t and exp(.) - 1 are exact near
     // the root, exp adds at most 2 ulps of 1 (4.4e-16), and |f'(250)| = 5000/250^2 = 0.08, so the sign change is within

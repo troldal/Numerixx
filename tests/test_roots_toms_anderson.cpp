@@ -125,14 +125,12 @@ static_assert(nxx::math::abs(rt::solve<rt::AndersonBjorck>([](float x) { return 
 static_assert(nxx::math::abs(rt::solve<rt::Toms748>([](long double x) { return x * x - 2.0L; },
                                  rt::Bracket{ .lower = 1.0L, .upper = 2.0L })
                                  ->value
-                             // NOLINTNEXTLINE(modernize-use-std-numbers): libc++'s is a double
-                             - 1.4142135623730950488016887242096980785696718753769L)
+                             - 1.4142135623730950488016887242096980785696718753769L) // NOLINT(modernize-use-std-numbers): libc++'s is a double
               <= 8 * std::numeric_limits<long double>::epsilon());
 static_assert(nxx::math::abs(rt::solve<rt::AndersonBjorck>([](long double x) { return x * x - 2.0L; },
                                  rt::Bracket{ .lower = 1.0L, .upper = 2.0L })
                                  ->value
-                             // NOLINTNEXTLINE(modernize-use-std-numbers): libc++'s is a double
-                             - 1.4142135623730950488016887242096980785696718753769L)
+                             - 1.4142135623730950488016887242096980785696718753769L) // NOLINT(modernize-use-std-numbers): libc++'s is a double
               <= 8 * std::numeric_limits<long double>::epsilon());
 static_assert(rt::solve<rt::Toms748>(minus_1, B{ .lower = -dmax, .upper = dmax })->value == 1.0);
 static_assert(rt::solve<rt::AndersonBjorck>(minus_1, B{ .lower = -dmax, .upper = dmax })->value == 1.0);

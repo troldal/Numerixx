@@ -31,9 +31,7 @@ namespace {
     {
         double v = 0;
 
-        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
-        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
-        constexpr Own(int i) : v(i) {}
+        constexpr Own(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
         constexpr explicit Own(double d) : v(d) {}
 
         friend constexpr Own operator+(Own a, Own b) { return Own(a.v + b.v); }
@@ -52,9 +50,7 @@ namespace {
     {
         double v = 0;
 
-        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
-        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
-        constexpr NoCopy(int i) : v(i) {}
+        constexpr NoCopy(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
         NoCopy(NoCopy const &) = delete;
         NoCopy(NoCopy &&) = default;
         NoCopy &operator=(NoCopy const &) = delete;
@@ -72,8 +68,7 @@ namespace {
 } // namespace
 
 template<int V>
-// NOLINTNEXTLINE(bugprone-std-namespace-modification,cert-dcl58-cpp): specialising numeric_limits is allowed
-struct std::numeric_limits<Own<V>>
+struct std::numeric_limits<Own<V>> // NOLINT(bugprone-std-namespace-modification,cert-dcl58-cpp)
 {
     static constexpr bool is_specialized = true;
     static constexpr bool is_integer = false;

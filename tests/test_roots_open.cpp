@@ -94,8 +94,7 @@ static_assert(
 static_assert(
     nxx::math::abs(
         rt::solve<rt::Halley>([](long double x) { return std::tuple{ x * x - 2.0L, 2.0L * x, 2.0L }; }, 1.0L)->value
-        // NOLINTNEXTLINE(modernize-use-std-numbers): libc++ gives long double constants double precision
-        - 1.41421356237309504880L)
+        - 1.41421356237309504880L) // NOLINT(modernize-use-std-numbers): libc++'s is a double
     <= 1e-15L);
 static_assert(rt::solve<rt::Newton>(cycle, 0.0) == std::unexpected(rt::error::not_converged));
 
@@ -392,15 +391,9 @@ namespace {
     {
         double value = 0.0;
         constexpr Wrap() = default;
-        // cppcheck-suppress noExplicitConstructor ; converts implicitly: the case under test
-        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
-        constexpr Wrap(int v) : value(v) {}
-        // cppcheck-suppress noExplicitConstructor ; converts implicitly: the case under test
-        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
-        constexpr Wrap(double v) : value(v) {}
-        // cppcheck-suppress noExplicitConstructor ; converts implicitly: the case under test
-        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
-        constexpr Wrap(std::pair<double, double> p) : value(p.first) {}
+        constexpr Wrap(int v) : value(v) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr Wrap(double v) : value(v) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr Wrap(std::pair<double, double> p) : value(p.first) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
         friend constexpr Wrap operator+(Wrap a, Wrap b) { return a.value + b.value; }
         friend constexpr Wrap operator-(Wrap a, Wrap b) { return a.value - b.value; }
         friend constexpr Wrap operator*(Wrap a, Wrap b) { return a.value * b.value; }

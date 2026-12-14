@@ -106,8 +106,7 @@ static_assert([] {
 static_assert([] {
     auto const sql = [](long double x) { return x * x - 2.0L; };
     auto const r = rt::solve<rt::Newton>(sql, dv::derivative_of(sql), 1.0L);
-    // NOLINTNEXTLINE(modernize-use-std-numbers): libc++ gives long double constants double precision
-    return r && nxx::math::abs(r->value - 1.41421356237309504880L) <= r->abs_error + 2.0L * 1.0842e-19L;
+    return r && nxx::math::abs(r->value - 1.41421356237309504880L) <= r->abs_error + 2.0L * 1.0842e-19L; // NOLINT(modernize-use-std-numbers): libc++'s is a double
 }());
 // A derivative returning an expected gives Newton's result with the plain derivative, exactly; a failed one (always)
 // leaves Newton from a guess without a step.
@@ -139,8 +138,7 @@ namespace {
     // Converts to double only as an rvalue: the body converted a const copy.
     struct RvalueOnly
     {
-        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the case under test
-        constexpr operator double() && { return 2.0; }
+        constexpr operator double() && { return 2.0; } // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
     };
 
     // Not copyable: an expected of it returned by reference was copied.

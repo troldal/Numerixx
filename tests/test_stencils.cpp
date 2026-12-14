@@ -263,12 +263,10 @@ TEST_CASE("deriv: stencils call fn once per node")
     CHECK(calls == 6);
     calls = 0;
     CHECK(close(derivative<Forward<4>>(fn, 1.0), 1.0, 1e-11));
-    // cppcheck-suppress knownConditionTrueFalse ; false positive: fn, which derivative calls, changes calls
-    CHECK(calls == 5);
+    CHECK(calls == 5); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn, which derivative calls, changes calls
     calls = 0;
     CHECK(derivative<Backward<1>>(fn, 1.0, 0.5) == 1.0);
-    // cppcheck-suppress knownConditionTrueFalse ; false positive: fn, which derivative calls, changes calls
-    CHECK(calls == 2);
+    CHECK(calls == 2); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn, which derivative calls, changes calls
 }
 
 TEST_CASE("deriv: stencil failures")
@@ -297,8 +295,7 @@ TEST_CASE("deriv: stencil failures")
     CHECK(derivative<Forward<1>>(saturating_counted, dmax - 0x1p+971, 0x1.8p+971) == non_finite);
     CHECK(derivative<Backward<2>>(counted, -1.0, 0x1.8p-54) == non_finite);
     CHECK(derivative<Central<4>>(counted, -1.0, 0x1.8p-54) == non_finite);
-    // cppcheck-suppress knownConditionTrueFalse ; false positive: fn, which derivative calls, changes calls
-    CHECK(calls == 0);
+    CHECK(calls == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn, which derivative calls, changes calls
 
     // A non-finite x with the default step: no step is computed and fn is not called.
     CHECK(derivative(counted, qnan) == non_finite);
@@ -307,8 +304,7 @@ TEST_CASE("deriv: stencil failures")
     CHECK(derivative<Backward<1>>(counted, qnan) == non_finite);
     CHECK(derivative(counted, inf) == non_finite);
     CHECK(derivative<Forward<2>>(counted, -inf) == non_finite);
-    // cppcheck-suppress knownConditionTrueFalse ; false positive: fn, which derivative calls, changes calls
-    CHECK(calls == 0);
+    CHECK(calls == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn, which derivative calls, changes calls
 }
 
 TEST_CASE("deriv: stencils on multiprecision types")
