@@ -214,30 +214,37 @@ namespace {
         return { r, n };
     }
 
-    // Each step an observer receives, with the evaluations counted so far.
+    // Each step an observer received, with the evaluations counted so far.
+    struct Seen
+    {
+        std::vector<qd::Step<double>> steps{};
+        std::vector<int> counts{};
+    };
+
+    // The observer: it writes to a Seen and reads the evaluation count, both owned by run_observed(). Kept apart from
+    // Seen so that what run_observed() returns holds no pointer to its locals.
     struct Recorder
     {
         int const *evaluations;
-        std::vector<qd::Step<double>> steps{};
-        std::vector<int> counts{};
+        Seen *seen;
 
-        void operator()(qd::Step<double> const &s)
+        void operator()(qd::Step<double> const &s) const
         {
-            steps.push_back(s);
-            counts.push_back(*evaluations);
+            seen->steps.push_back(s);
+            seen->counts.push_back(*evaluations);
         }
     };
 
     // An observed run in double: its result and what the observer saw.
-    using Observed = std::pair<std::expected<qd::Integral<double>, qd::Failure<double>>, Recorder>;
+    using Observed = std::pair<std::expected<qd::Integral<double>, qd::Failure<double>>, Seen>;
 
     template<typename F>
     Observed run_observed(F fn, double a, double b, qd::Criteria<double> c = {})
     {
         int n = 0;
-        Recorder recorder{ &n };
-        auto const r = qd::integrate<tanh_sinh>(qd::observer(recorder), Counted<F>{ fn, &n }, a, b, c);
-        return { r, recorder };
+        Seen seen;
+        auto const r = qd::integrate<tanh_sinh>(qd::observer(Recorder{ &n, &seen }), Counted<F>{ fn, &n }, a, b, c);
+        return { r, seen };
     }
 
     double root_of(double x)
