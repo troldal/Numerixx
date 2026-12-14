@@ -3,10 +3,10 @@
 Each module of Numerixx solves its own kind of problem, but they all work the same way. You pass a function, written as
 a lambda or any other callable and called `fn` throughout this manual, together with the numbers that start the
 computation. The type of those numbers sets the type of the whole computation. You get back a result or the reason there
-is none, not an exception. And you can run the same call at compile time. This chapter explains these conventions once,
-so the module chapters need not repeat them. Most of its examples use `nxx::roots`, shortened to `rt` by
-`namespace rt = nxx::roots;`; the same rules hold for `nxx::deriv`, shortened to `dv`, and for `nxx::quadrature`,
-shortened to `qd`, whose examples come at the end of [Results](#results).
+is none, not an exception. You can run the same call at compile time, or from several threads at once. This chapter
+explains these conventions once, so the module chapters need not repeat them. Most of its examples use `nxx::roots`,
+shortened to `rt` by `namespace rt = nxx::roots;`; the same rules hold for `nxx::deriv`, shortened to `dv`, and for
+`nxx::quadrature`, shortened to `qd`, whose examples come at the end of [Results](#results).
 
 ## Real types
 
@@ -209,6 +209,19 @@ tolerances](quadrature/tolerances.md)). Under `using namespace` for both modules
 is ambiguous and does not compile. Qualify the names, or use namespace aliases, as this manual does
 (`rt`, `dv`, `qd`).
 ```
+
+## Threads and units
+
+No function of Numerixx keeps state between calls, so you can call them from several threads at once. The tables of
+nodes that `nxx::quadrature` builds for a type without them at compile time, such as a multiprecision type, are built
+once, safely, at their first use, and never changed. What you pass must allow it too: `fn`, an observer, and the
+type's arithmetic. A lambda that only reads what it captures is safe; one that counts its calls in a shared variable
+is not.
+
+Numerixx has no units of its own. A point, a step, a bracket, a root and its error bound are in the units of `fn`'s
+argument, and so is the absolute tolerance of `nxx::roots`. A derivative is in the units of `fn`'s value per unit of
+the argument, to the power of its order. An integral, and the absolute tolerance of `nxx::quadrature`, are in the
+units of the value times those of the argument. A relative tolerance has no units.
 
 ## Compile time
 

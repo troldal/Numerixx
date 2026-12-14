@@ -9,7 +9,8 @@ $$I = \int_a^b f(x)\,dx$$
 
 has to be computed from values of $f$. `nxx::quadrature` does this for a real function of one variable. You give it the
 function, as a lambda or any other callable, and the ends of the interval; it gives back the integral and an estimate of
-its error.
+its error. This chapter assumes you know C++, what an integral is, and the conventions of [Working with
+Numerixx](../basics.md); it explains the numerical analysis you need.
 
 ## A weighted sum, and an error estimate
 

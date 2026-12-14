@@ -3,7 +3,8 @@
 Many problems end in an equation that has to be solved numerically: the position of a planet at a given time, the volume
 of a gas at a given pressure. Each can be written as $f(x) = 0$, and a solution is a *root* of $f$. `nxx::roots` finds
 one for a function of one real variable. You give it the function, as any callable, and a place to start; it gives back
-the root and a bound on its error.
+the root and a bound on its error. This chapter assumes you know C++, what a root of an equation is, and the
+conventions of [Working with Numerixx](../basics.md); it explains the numerical analysis you need.
 
 ## Two ways to start
 

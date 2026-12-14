@@ -16,7 +16,7 @@
  * @endcode
  *
  * The manual's "Working with Numerixx" explains real types, and what else every module shares: results and errors,
- * exceptions and compile time.
+ * exceptions, threads and units, and compile time.
  *
  * @since 2.0
  */

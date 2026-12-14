@@ -21,7 +21,7 @@
  * parameters as a value, `integrate(m, fn, a, b)`, and put `observer(o)` before fn to see each Step.
  *
  * The manual's overview of nxx::quadrature tells the module's story, and its "Working with Numerixx" what every
- * module shares: real types, results and errors, exceptions and compile time.
+ * module shares: real types, results and errors, exceptions, threads and units, and compile time.
  *
  * @since 2.0
  */

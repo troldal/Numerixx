@@ -24,7 +24,7 @@
  * Pass a method with parameters as a value, `solve(m, fn, start)`, and put `observer(o)` before fn to see each Step.
  *
  * The manual's overview of nxx::roots tells the module's story, and its "Working with Numerixx" what every module
- * shares: real types, results and errors, exceptions and compile time.
+ * shares: real types, results and errors, exceptions, threads and units, and compile time.
  *
  * @since 2.0
  */

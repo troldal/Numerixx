@@ -16,10 +16,7 @@
  * @endcode
  *
  * The manual's overview of nxx::deriv tells the module's story, and its "Working with Numerixx" what every module
- * shares: real types, results and errors, exceptions and compile time. Two defaults are stated only here. No function
- * keeps state, so you can call them from several threads at once, as long as fn can be called that way too. The
- * module has no units of its own: x and the step are in the units of fn's argument, and the N-th derivative is in
- * fn's units per argument unit to the power N.
+ * shares: real types, results and errors, exceptions, threads and units, and compile time.
  *
  * @since 2.0
  */
