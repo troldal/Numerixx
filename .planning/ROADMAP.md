@@ -253,6 +253,12 @@ with the Doxygen pass. From the review of `deriv.hpp` against the user's C++ des
   and `Halley` show no `start` or `advance`, since those members come from `detail` base classes that the public
   documentation excludes. Fixing it changes code: members declared in the public types, or the protocol documented
   once where the method concepts are. Until the user chooses it, or with Phase 10.1.
+- From the same pass (2026-12-14): `quadrature`'s TanhSinh reads `numeric_limits<T>::min()` and `min_exponent`,
+  which `nxx::real` does not require, so a type with exactly the concept's members fails inside the method (a hard
+  error, not a failed constraint): require them in `real`, or stop reading them (with Phase 10.1's axioms of `real`,
+  C3). The iterative quadrature methods' public members name `detail::*State<T>` types, and `Observer::callable` is
+  a public member of type `detail::kept<O>`, so the reference shows types it does not document. TanhSinh's comment
+  runs to about 70 lines because one type holds three maps. Until the user chooses them, or with Phase 10.1.
 
 ### Walkthroughs
 
