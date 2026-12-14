@@ -1941,7 +1941,10 @@ namespace {
             << fraction << "$ & $" << term << "$ \\\\\n";
         // The constants S and C of the rules the text names (Central<2> ... <10> and Forward<1> ... <6> for f').
         if constexpr (N == 1) {
+            // words names the orders 1 to 10, which central_orders and one_sided_orders stay within.
+            static_assert(P >= 1 && P <= 10, "add the order's name to words");
             char const *const words[] = { "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten" };
+            // NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): P is at most 10, asserted above for every instantiation
             value(o, "Ampl" + family + words[P], sig(S_ampl, 3));
             value(o, "Errc" + family + words[P], sig(static_cast<double>(num) / static_cast<double>(den), 3));
         }
