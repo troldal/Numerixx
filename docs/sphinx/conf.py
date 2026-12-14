@@ -118,7 +118,7 @@ highlight_language = "cpp"
 # detail concepts the requires clauses name (Doxygen's HTML shows them as text too), and the formatters' base class,
 # which Doxygen writes without its std::.
 nitpicky = True
-nitpick_ignore_regex = [(r"cpp:identifier", r"nxx|std(::.*)?|(nxx::)?detail(::.*)?|formatter<string_view>|string_view")]
+nitpick_ignore_regex = [(r"cpp:identifier", r"nxx|std(::.*)?|(nxx::(\w+::)?)?detail(::.*)?|formatter<string_view>|string_view")]
 
 # Doxygen 1.18 writes a <conceptparts> element that Breathe 5.1 does not know; it reads the rest of the concept.
 warnings.filterwarnings("ignore", message=r'.*unexpected element "conceptparts"')

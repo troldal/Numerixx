@@ -1,37 +1,32 @@
 /**
  * @file
- * @brief Roots of a real function of one variable: bracketing methods and open methods.
+ * @brief Roots of a real function of one variable, from a bracket or from a guess.
  *
- * solve<M>(fn, start) finds a point where fn changes sign, by a method M. From a bracket, an interval at whose ends fn
- * has opposite signs: `Bisection`, which halves it, `Brent`, which interpolates and falls back on bisection,
- * `Toms748` and `AndersonBjorck`, two more interpolating methods, `Ridders`, `RegulaFalsi` and `Illinois`, kept as
- * teaching examples, and `Newton` and `Halley`, whose derivative steps the bracket safeguards. From a guess:
- * `Newton`, `Halley`, `Secant` and `Steffensen`,
- * which iterate until a sign change appears between two iterates and then finish inside it. Every method returns a
- * std::expected<Root<T>, error>: the root and a bound on its distance to a sign change of fn. Numerixx itself never
- * throws, but the result's own value() throws std::bad_expected_access on a failure, so test the result and read it
- * with `->` or `*`.
- *
- * Newton and Halley take fn's derivatives either from fn, which then returns a std::pair, std::tuple or std::array of
- * exactly T (the value, f', f''), or from separate callables passed after fn, which may return a std::expected:
- * nxx::deriv::derivative_of(fn) gives a numerical derivative as such a callable.
- *
- * A method computes and solve() decides: the method reports two points, fn's values there and its point after each
- * step (a Step), and solve() checks the report, applies the stop test and forms the bound. So a method of one's own,
- * a type that is a bracketing_method or an open_method, gets the same checks and the same guarantee as the
- * library's: `solve<M>(fn, start)`, or `solve(m, fn, start)` for a method with parameters. `observer(o)` before fn
- * reports each step to o.
- *
- * search(fn, x0) finds a bracket from a guess, by an outward search, for a bracketing method to finish:
- * `search(fn, x0).and_then([&](Bracket<double> b) { return solve<Brent>(fn, b); })`.
+ * solve<M>(fn, start) finds a point where fn changes sign, by the method M. From a Bracket, an interval at whose ends
+ * fn has opposite signs, the methods are `Bisection`, `Brent`, `Toms748`, `AndersonBjorck`, `Ridders`, `RegulaFalsi`
+ * and `Illinois`, and `Newton` and `Halley`, whose derivative steps the bracket then safeguards. From a guess they are
+ * `Newton`, `Halley`, `Secant` and `Steffensen`, which iterate until two iterates show a sign change and then finish
+ * inside it. search(fn, x0) finds a bracket from a guess, for a bracketing method to finish, and Criteria sets the
+ * tolerances. You get a Root, the point and a bound on its distance to a sign change of fn, inside a std::expected:
+ * test it before you read it.
  *
  * @code
  * namespace rt = nxx::roots;
  * auto const r = rt::solve<rt::Brent>([](double x) { return x * x - 2.0; }, rt::Bracket{1.0, 2.0});
- * if (r) use(r->value, r->abs_error); // sqrt(2) to about 1e-16, after 9 evaluations of fn
- * auto const fdf = [](double x) { return std::pair{x * x - 2.0, 2.0 * x}; };
- * auto const n = rt::solve<rt::Newton>(fdf, 1.0); // the same root from a guess, after 7 evaluations
+ * if (r) use(r->value, r->abs_error);          // sqrt(2) to about 1e-16, after 9 evaluations of fn
+ * else std::println("no root: {}", r.error()); // with Bracket{2.0, 3.0}: no root: no_sign_change
  * @endcode
+ *
+ * Newton and Halley take fn's derivatives from fn itself, which then returns a std::pair, std::tuple or std::array
+ * (the value, f', f''), or from separate callables passed after fn, such as nxx::deriv::derivative_of(fn). A method
+ * can also be a type of your own that models bracketing_method or open_method: it reports a Step after each step, and
+ * solve() checks the step, decides when to stop and forms the bound, so your method gets the library's guarantee.
+ * Pass a method with parameters as a value, `solve(m, fn, start)`, and put `observer(o)` before fn to see each Step.
+ *
+ * The manual's overview of nxx::roots tells the module's story, and its "Working with Numerixx" what every module
+ * shares: real types, results and errors, exceptions and compile time.
+ *
+ * @since 2.0
  */
 
 #pragma once
@@ -53,151 +48,196 @@
 #include <type_traits>
 #include <utility>
 
-/** @brief Roots of real functions of one variable. */
+/**
+ * @brief Roots of real functions of one variable.
+ * @since 2.0
+ */
 namespace nxx::roots {
 
     /**
-     * @brief Why solve() returned no root.
+     * @brief Why solve() or search() returned no result.
      *
-     * More values will be added, and a listed cause may move to a new value: a switch on it should have a default, and
-     * a caller should test for success rather than for a particular error. It is formattable: std::format("{}", e)
+     * More values may be added, and a cause listed here may move to a new value: a switch on it should have a default,
+     * and you should test for success rather than for a particular error. It is formattable: std::format("{}", e)
      * writes the enumerator's name, such as `no_sign_change`.
+     *
+     * @since 2.0
      */
     enum class error {
         /**
-         * A bracket end, the guess, a value of fn or a tolerance is not finite, or a tolerance is negative. A value of
-         * fn that is infinite at a bracket end is reported here; a later version may accept it for its sign. The
-         * derivatives are not checked: one that is 0 or not finite makes a derivative step unusable (see Newton).
+         * A start, a tolerance or a value of fn is not finite, or a tolerance is negative. solve() and search() list
+         * the causes under Errors.
          */
         non_finite,
 
         /**
-         * fn has the same sign at both ends of the bracket, and is 0 at neither; or search() found no sign change
-         * between the points it evaluated, within its cap or before both its sides ended.
+         * No sign change to start from: fn has the same sign at both ends of the bracket, or search() found no sign
+         * change between the points it tried.
          */
         no_sign_change,
 
         /**
-         * A method found no root. From a guess: no sign change between its iterates within its iteration cap, or no
-         * usable step (f' = 0, not finite or a failed std::expected, Secant's two values equal, a step that would
-         * overflow). With a numerical derivative also where its stencil leaves fn's domain at an iterate, or where |f'|
-         * is as small as the derivative's own error (a multiple root): see Newton with separate derivatives. On a
-         * bracket: a method that could place no point strictly inside it, which the library's methods do not reach.
+         * The method cannot go on, and has no root: from a guess, it found no sign change between its iterates or
+         * could not take a step. solve() from a guess lists the causes under Errors.
          */
         not_converged,
 
         /**
-         * A method of one's own broke the contract of bracketing_method: a step with its point outside its points,
-         * outside the caller's bracket, without a sign change, or not nested in the previous step. The
-         * library's methods never return it.
+         * A method of your own broke the contract of bracketing_method or open_method, which say what a step must
+         * hold. The library's methods never return it.
          */
         invalid_step
     };
 
     /**
-     * @brief An interval [lower, upper] in which fn changes sign. The ends may be given in either order.
+     * @brief An interval in which fn changes sign, the start of a bracketing method.
+     *
+     * Give the two ends in either order, and pass it to solve(); search() returns one, with its ends in order. The
+     * ends aren't checked when you make one: solve() checks them (see its Errors).
      *
      * @code
      * auto const b = nxx::roots::Bracket{300.0, 400.0}; // deduces Bracket<double>
      * @endcode
      *
      * @tparam T The real type.
+     * @since 2.0
      */
     template<real T>
     struct Bracket
     {
-        /** @brief One end of the interval, usually the lower. */
+        /**
+         * @brief One end of the interval, usually the lower.
+         * @since 2.0
+         */
         T lower;
 
-        /** @brief The other end, usually the upper. */
+        /**
+         * @brief The other end, usually the upper.
+         * @since 2.0
+         */
         T upper;
 
-        /** @brief Compares both ends. */
+        /**
+         * @brief Compares the ends as given, so `Bracket{1.0, 2.0}` and `Bracket{2.0, 1.0}` differ, although solve()
+         * treats them alike.
+         * @since 2.0
+         */
         friend constexpr bool operator==(Bracket const &, Bracket const &) = default;
     };
 
     /**
      * @brief A root, and a bound on its distance to a sign change of fn.
      *
-     * abs_error bounds the distance from value to a point where fn, as evaluated, changes sign, and is at most
-     * 2 tol(value) (see Criteria), for every method. It saturates at max where that distance exceeds what T holds
-     * (only with tolerances near max). The root of the exact function may differ by fn's own rounding error divided by
-     * |f'|, which no method can see. Where fn evaluates to exactly 0, abs_error is the requested tolerance tol(value),
-     * not 0: such a point is only as good as fn's evaluation (`(x + 1e10) - (1e10 + 1.0 / 3)` is 0 on an interval
-     * about 2e-6 wide). Read the members by name: members may be added in a later version, which would break a
-     * structured binding.
+     * solve() returns one. abs_error bounds the distance from value to a point where fn, as evaluated, changes sign,
+     * for every method; solve()'s Accuracy says how large it can be and what it doesn't cover. Where fn evaluates to
+     * exactly 0 at value, abs_error is the requested tolerance tol(value) (see Criteria), not 0: such a point is only
+     * as good as fn's evaluation (`(x + 1e10) - (1e10 + 1.0 / 3)` is 0 on an interval about 2e-6 wide). Read the
+     * members by name: members may be added in a later version, which would break a structured binding.
      *
      * @tparam T The real type.
+     * @since 2.0
      */
     template<real T>
     struct Root
     {
-        /** @brief The root. */
+        /**
+         * @brief The root: fn is exactly 0 there, or changes sign within abs_error of it.
+         * @since 2.0
+         */
         T value;
 
-        /** @brief A bound on the distance from value to a sign change of fn, or the tolerance at an exact zero. */
+        /**
+         * @brief A bound on the distance from value to a sign change of fn, or the tolerance at an exact zero.
+         * @since 2.0
+         */
         T abs_error;
 
-        /** @brief Compares both members. */
+        /**
+         * @brief Compares both members.
+         * @since 2.0
+         */
         friend constexpr bool operator==(Root const &, Root const &) = default;
     };
 
     /**
-     * @brief When to stop: when the bracket is at most 2 tol(x) wide, with tol(x) = abs_tol + rel_tol |x| at the
-     * current estimate x, or when fn is exactly 0.
+     * @brief The tolerances of solve(): it stops when the bracket is at most 2 tol(x) wide, with tol(x) = abs_tol +
+     * rel_tol |x| at the current estimate x, or when fn is exactly 0.
      *
      * The defaults ask for the full precision of T at every magnitude and assume no scale, so a root at 1e-12 comes
-     * out to about 2 eps relative. They are also the minimum: smaller tolerances are raised to them, and larger ones
-     * are capped at max / 4 and 1. Their cost falls on a sign change near 0 that fn does not evaluate to exactly 0: a
-     * root that fn misses at 0, a tiny root or a jump at 0 is approached down to T's smallest numbers, about
-     * log2(width / denorm_min) halvings: about 1100 in double, but far more in a Boost.Multiprecision type, whose
-     * exponent range is much wider (about 2e9 in cpp_bin_float_50, 2e8 in cpp_dec_float_50). Set abs_tol to the
-     * distance from 0 that is close enough there.
+     * out to about 2 eps relative. They are also the minimum: solve() raises a smaller tolerance to its default, and
+     * caps a larger one at max / 4 (abs_tol) or 1 (rel_tol). A tolerance that is negative or not finite is an error
+     * (see solve()'s Errors).
+     *
+     * The defaults cost most at a sign change near 0 that fn doesn't evaluate to exactly 0. A root that fn misses at
+     * 0, a tiny root or a jump at 0 is approached down to T's smallest numbers, in about log2(width / denorm_min)
+     * halvings: about 1100 in double, but far more in a Boost.Multiprecision type, whose exponent range is much wider
+     * (about 2e9 in cpp_bin_float_50, 2e8 in cpp_dec_float_50). Set abs_tol to the distance from 0 that is close
+     * enough for you there.
      *
      * @code
      * auto const r = nxx::roots::solve<nxx::roots::Brent>(fn, nxx::roots::Bracket{0.0, 1.0}, {.abs_tol = 1e-12});
      * @endcode
      *
      * @tparam T The real type.
+     * @since 2.0
      */
     template<real T>
     struct Criteria
     {
-        /** @brief The absolute tolerance, for roots near 0; at least denorm_min. */
+        /**
+         * @brief The absolute tolerance, which decides for roots near 0; at least denorm_min.
+         * @since 2.0
+         */
         T abs_tol = T(std::numeric_limits<T>::denorm_min());
 
-        /** @brief The relative tolerance; at least 2 epsilon. */
+        /**
+         * @brief The relative tolerance; at least 2 epsilon.
+         * @since 2.0
+         */
         T rel_tol = T(T(2) * T(std::numeric_limits<T>::epsilon()));
 
-        /** @brief Compares both members. */
+        /**
+         * @brief Compares both members.
+         * @since 2.0
+         */
         friend constexpr bool operator==(Criteria const &, Criteria const &) = default;
     };
 
     /**
-     * @brief The caller's tolerances after validation, as solve() passes them to a method: tol(x) = absolute +
-     * relative |x|, so that a method can scale its own steps to the request.
+     * @brief The tolerances after validation, as solve() passes them to a method: tol(x) = absolute + relative |x|.
      *
-     * solve() accepts a bracket at most 2 tol(x) wide around the method's point x. A method uses at(x) for its minimum
-     * step and its placement (Brent steps at least tol(b); Toms748 keeps its points 0.7 tol inside the ends), so that
-     * it never proposes points the request cannot tell apart. solve() builds it from Criteria: absolute in
-     * [denorm_min, max / 4], relative in [2 eps, 1].
+     * You meet it in a method of your own (see bracketing_method). solve() accepts a bracket at most 2 tol(x) wide
+     * around the method's point x, so a method uses at(x) for its minimum step and its placement, and never proposes
+     * points that the request cannot tell apart: Brent steps at least tol(b), and Toms748 keeps its points 0.7 tol
+     * inside the ends.
      *
      * @tparam T The real type.
+     *
+     * @invariant As solve() builds it from a Criteria: absolute is in [denorm_min, max / 4] and relative in
+     * [2 eps, 1]. at() relies on these ranges.
+     *
+     * @since 2.0
      */
     template<real T>
     struct Tolerance
     {
-        /** @brief The absolute tolerance, in [denorm_min, max / 4]. */
+        /**
+         * @brief The absolute tolerance, in [denorm_min, max / 4].
+         * @since 2.0
+         */
         T absolute;
 
-        /** @brief The relative tolerance, in [2 eps, 1]. */
+        /**
+         * @brief The relative tolerance, in [2 eps, 1].
+         * @since 2.0
+         */
         T relative;
 
         /**
-         * @brief tol(x), saturated at max.
-         * @param x The point.
-         * @return absolute + relative |x|, or max where relative |x| exceeds max / 2, before the sum could
-         *         overflow (independent review of Phase 7, finding 3).
+         * @brief Returns tol(x) = absolute + relative |x|, saturated at max.
+         * @param x The point at which you want the tolerance.
+         * @return The tolerance at x, or max where relative |x| exceeds max / 2, before the sum could overflow.
+         * @since 2.0
          */
         constexpr T at(T const &x) const
         {
@@ -210,79 +250,116 @@ namespace nxx::roots {
             return T(absolute + scaled);
         }
 
-        /** @brief Compares both members. */
+        /**
+         * @brief Compares both members.
+         * @since 2.0
+         */
         friend constexpr bool operator==(Tolerance const &, Tolerance const &) = default;
     };
 
     /**
-     * @brief A bracket as solve() hands it to a bracketing method, so that the method starts from a checked interval:
-     * lower < upper, both finite, fn's values there finite, nonzero and of opposite signs.
+     * @brief A checked bracket with fn's values at its ends, as solve() hands it to a bracketing method.
      *
-     * solve() has already validated the caller's bracket, put it in order, and evaluated fn at its ends and, for a
-     * bracket around 0, at 0 (zero first), so the bracket may be half the caller's. A method that needs fn's
-     * derivatives (values_of<M> > 1) receives them too: at_lower[0] is fn's value, at_lower[1] f', at_lower[2] f''.
-     * The derivatives are not checked.
+     * You meet it in a method of your own (see bracketing_method). solve() has validated the caller's bracket, put it
+     * in order, and evaluated fn at its ends and, for a bracket around 0, at 0, so the bracket may be half the
+     * caller's. A method that needs fn's derivatives (values_of<M> > 1) receives them too: at_lower[0] is fn's value,
+     * at_lower[1] f', at_lower[2] f''. The derivatives are not checked.
      *
      * @tparam T The real type.
      * @tparam K The number of values at each end: values_of<M>.
+     *
+     * @invariant As solve() builds it: lower < upper, both finite, and fn's values there, at_lower[0] and
+     * at_upper[0], finite, nonzero and of opposite signs.
+     *
+     * @since 2.0
      */
     template<real T, std::size_t K = 1>
     struct Start
     {
-        /** @brief The lower end. */
+        /**
+         * @brief The lower end.
+         * @since 2.0
+         */
         T lower;
 
-        /** @brief fn's values at the lower end. */
+        /**
+         * @brief fn's values at the lower end: the value, then the derivatives the method needs.
+         * @since 2.0
+         */
         std::array<T, K> at_lower;
 
-        /** @brief The upper end. */
+        /**
+         * @brief The upper end.
+         * @since 2.0
+         */
         T upper;
 
-        /** @brief fn's values at the upper end; the value of the other sign. */
+        /**
+         * @brief fn's values at the upper end; the value has the other sign than at the lower end.
+         * @since 2.0
+         */
         std::array<T, K> at_upper;
 
-        /** @brief Compares every member. */
+        /**
+         * @brief Compares every member.
+         * @since 2.0
+         */
         friend constexpr bool operator==(Start const &, Start const &) = default;
     };
 
     /**
-     * @brief What a stepped method reports after its start and after each step, so that solve() can check it and
-     * decide: the two points it holds, fn's values there, and its point.
+     * @brief What a method reports after its start and after each step: the two points it holds, fn's values there,
+     * and its point.
      *
-     * On a bracket: lower < upper with fn's values nonzero and of opposite signs, inside the caller's bracket and
-     * nested in the previous step's (neither end outside it, and not both ends the same); or point an end at which fn
-     * is exactly 0. solve() returns point once the bracket is at most 2 tol(point) wide or point is within tol(point)
-     * of both ends, with abs_error the smaller of the bound on the width and the larger distance from point to an
-     * end, and point with abs_error tol(point) where fn is exactly 0 there. From a guess,
-     * before a sign change: the last two iterates in order (one point after a start that evaluates only the guess;
-     * Secant's start holds its first two points), point the latest; such a step
-     * counts against the iteration cap. A method that cannot go on returns error::not_converged from advance.
+     * solve() reads it to check the method and to decide when to stop, and an observer receives it. On a bracket the
+     * two points are the bracket: lower < upper, with fn's values nonzero and of opposite signs, or point is an end at
+     * which fn is exactly 0. From a guess, before a sign change, they are the last two iterates in order (one point
+     * after a start that evaluates only the guess; Secant's start holds its first two points), and point is the
+     * latest. bracketing_method and open_method say what solve() requires of a step and when it stops.
      *
      * @tparam T The real type.
+     * @since 2.0
      */
     template<real T>
     struct Step
     {
-        /** @brief The lower point. */
+        /**
+         * @brief The lower point.
+         * @since 2.0
+         */
         T lower;
 
-        /** @brief fn's value at lower: its true value, not one the method has scaled. */
+        /**
+         * @brief fn's value at lower: its true value, not one the method has scaled.
+         * @since 2.0
+         */
         T f_lower;
 
-        /** @brief The upper point. */
+        /**
+         * @brief The upper point.
+         * @since 2.0
+         */
         T upper;
 
-        /** @brief fn's value at upper. */
+        /**
+         * @brief fn's value at upper: its true value too.
+         * @since 2.0
+         */
         T f_upper;
 
-        /** @brief The method's estimate: lower, upper, or a point between them (Bisection's midpoint). */
+        /**
+         * @brief The method's estimate: lower, upper, or a point between them (Bisection's midpoint).
+         * @since 2.0
+         */
         T point;
 
-        /** @brief Compares every member. */
+        /**
+         * @brief Compares every member.
+         * @since 2.0
+         */
         friend constexpr bool operator==(Step const &, Step const &) = default;
     };
 
-    /** @cond INTERNAL */
     namespace detail {
 
         /**
@@ -292,8 +369,8 @@ namespace nxx::roots {
          * @return The number of values.
          */
         // Only a static integral constant counts: a method with a data member that happens to be called values (a
-        // table of coefficients) needs one value (numerics review of Phase 7's draft 1, finding 7). At least 1: fn's
-        // value is always read, so values = 0 would index an empty array (review of step 1, finding 4).
+        // table of coefficients) needs one value. At least 1: fn's value is always read, so values = 0 would index an
+        // empty array.
         template<typename M>
         consteval std::size_t declared_values()
         {
@@ -308,21 +385,22 @@ namespace nxx::roots {
         }
 
     } // namespace detail
-    /** @endcond */
 
     /**
-     * @brief How many values a method needs from fn at a point: M::values where M declares it as a static integral
-     * constant of at least 1 (Newton 2, Halley 3), else 1, fn's value alone.
+     * @brief The number of values a method needs from fn at a point: 1, fn's value alone, unless the method declares
+     * more (Newton 2, Halley 3).
      *
-     * solve() evaluates that many at the bracket's ends for the method's Start, and requires fn to give them; a method
-     * with `values = 2` gets the form of solve() with the derivative as a separate callable.
+     * A method of your own declares the number as a static integral constant of at least 1,
+     * `static constexpr std::size_t values = 2;`; any other member named `values` is ignored, and the number is 1.
+     * solve() evaluates that many values at the bracket's ends for the method's Start, and requires fn to give them;
+     * a method with `values = 2` also gets the form of solve() that takes the derivative as a separate callable.
      *
      * @tparam M The method.
+     * @since 2.0
      */
     template<typename M>
     inline constexpr std::size_t values_of = detail::declared_values<M>();
 
-    /** @cond INTERNAL */
     namespace detail {
 
         /**
@@ -421,7 +499,7 @@ namespace nxx::roots {
          *
          * The value is the expression derivative_value converts, `*r` on the result as returned (by value: an rvalue;
          * by reference: with its reference and constness), so that a conversion the constraint admits is the one the
-         * body performs (independent review of Phase 3).
+         * body performs.
          *
          * @tparam D The callable type.
          * @tparam T The real type.
@@ -577,8 +655,8 @@ namespace nxx::roots {
                 }
             } else {
                 // Of opposite signs the distance is |u| + |v|: finite (at most max / 2) when both are at most max / 4;
-                // above that, by halves. Saturating there instead left a bracket around 0 under huge tolerances wider
-                // than its true width forever (independent review of Phase 2).
+                // above that, by halves. Saturating there instead would leave a bracket around 0 under huge tolerances
+                // wider than its true width for ever, and the loop would not end.
                 T const quarter = T(max / T(4));
                 if (au <= quarter && av <= quarter) {
                     distance = T(au + av);
@@ -626,9 +704,8 @@ namespace nxx::roots {
             T const m = T(a + T(T(b - a) / T(2)));
             if ((a < m && m < b) || (b < m && m < a)) return m;
             // Ends of one sign with no point formed between them: adjacent (then none exists), or, in a type without
-            // subnormals, closer than 2 min, where (b - a) / 2 flushes to 0 (numerics review of Phase 7's draft 1,
-            // finding 1). Then both are tiny and their sum fits; the guard keeps the sum from overflowing near max,
-            // which constant evaluation would reject.
+            // subnormals, closer than 2 min, where (b - a) / 2 flushes to 0. Then both are tiny and their sum fits;
+            // the guard keeps the sum from overflowing near max, which constant evaluation would reject.
             T const quarter = T(detail::largest<T>() / T(4));
             if (!(math::abs(a) <= quarter && math::abs(b) <= quarter)) return m;
             T const sum = T(T(a + b) / T(2));
@@ -640,8 +717,8 @@ namespace nxx::roots {
          * @brief a / b, where it can be formed: b is not 0 and the quotient is at most about max / 2.
          *
          * Formed directly where |b| >= 1 (then |a / b| <= |a|); otherwise only if |a| < (max / 2) |b|, which neither
-         * overflows nor underflows to 0 for |b| < 1. The one-line test |a| / max < |b| / 2 rejected representable
-         * quotients where both sides underflow to 0 (d (x - 1) / d with d = denorm_min; independent review).
+         * overflows nor underflows to 0 for |b| < 1. The one-line test |a| / max < |b| / 2 would reject representable
+         * quotients where both sides underflow to 0 (d (x - 1) / d with d = denorm_min).
          *
          * @param a A finite value.
          * @param b A finite value.
@@ -673,9 +750,11 @@ namespace nxx::roots {
 
         /**
          * @brief Whether x + s cannot overflow: opposite signs; or both at most max / 2; or the smaller magnitude at
-         * most max less the larger (exact there, by Sterbenz's lemma, since the larger exceeds max / 2). The test is on
-         * the magnitudes, not on x's: 0 + max fits (a first form tested |s| <= max / 2 wherever |x| was, and rejected
-         * Steffensen's first point on max - x from 0; independent review of Phase 6).
+         * most max less the larger (exact there, by Sterbenz's lemma, since the larger exceeds max / 2).
+         *
+         * The test is on the magnitudes, not on x's: 0 + max fits. A test of |s| <= max / 2 wherever |x| is would
+         * reject Steffensen's first point on max - x from 0, which is the root.
+         *
          * @param x A finite point.
          * @param s A finite step.
          * @return true if x + s may be formed.
@@ -748,7 +827,7 @@ namespace nxx::roots {
                 return static_cast<T>(std::invoke(dfn, x));
             } else {
                 // Called once, and the result kept as returned: a copy would require a copyable expected, and a const
-                // copy would refuse a value that converts only as an rvalue (independent review of Phase 3).
+                // copy would refuse a value that converts only as an rvalue.
                 decltype(auto) r = std::invoke(dfn, x);
                 if (!r) return T(0);
                 return static_cast<T>(*std::forward<decltype(r)>(r));
@@ -1147,15 +1226,16 @@ namespace nxx::roots {
         }
 
         /**
-         * @brief The square root of x >= 0, faithful (within one ulp), from + - * /, the same at compile time and run time.
+         * @brief The square root of x >= 0, faithful (within one ulp), from + - * /, the same at compile time and run
+         * time.
          *
-         * x is scaled into [1/radix^2, 1] by even powers of the radix, squared up so that the scaling takes a number of
-         * steps logarithmic in the exponent (single factors would take about 10^9 in cpp_bin_float_50), then Newton's
-         * iteration runs from 1, above the root, in the correction form y + (s/y - y)/2, as root_epsilon, until rounding
-         * stops it, and the result is unscaled exactly. The textbook form (y + s/y)/2 is up to 3 ulps off in radix 10,
-         * where y + s/y falls in the decade above; the correction form stays within one (exhaustive in decimal at 4 to 6
-         * digits). Correct rounding would need the exact residual x - y^2, which Dekker's splitting gives in radix 2 but
-         * not for every nxx::real.
+         * x is scaled into [1/radix^2, 1] by even powers of the radix, squared up so that the scaling takes a number
+         * of steps logarithmic in the exponent (single factors would take about 10^9 in cpp_bin_float_50), then
+         * Newton's iteration runs from 1, above the root, in the correction form y + (s/y - y)/2, as root_epsilon,
+         * until rounding stops it, and the result is unscaled exactly. The textbook form (y + s/y)/2 is up to 3 ulps
+         * off in radix 10, where y + s/y falls in the decade above; the correction form stays within one (exhaustive
+         * in decimal at 4 to 6 digits). Correct rounding would need the exact residual x - y^2, which Dekker's
+         * splitting gives in radix 2 but not for every nxx::real.
          *
          * @param x The value, not negative.
          * @return sqrt x; x itself for 0, +inf and NaN, and for a negative x (a precondition, asserted), so that the
@@ -1171,10 +1251,11 @@ namespace nxx::roots {
             T s = x;
             T scale = T(1);
             // A type too narrow to hold radix^2 (a Boost type whose max is 3.98) is not scaled, and Newton starts at
-            // max(1, s), above the root (independent review of Phase 6: radix^2 overflowed, and sqrt 2 came out 1.9e-6).
+            // max(1, s), above the root: scaled by a radix^2 that overflows, sqrt 2 would come out as 1.9e-6.
             bool const scalable = r <= T(top / r);
             T const r2 = scalable ? T(r * r) : r;
-            // p = q^2 is squared up while it fits and keeps s on its side of the interval; s is scaled by p, scale by q.
+            // p = q^2 is squared up while it fits and keeps s on its side of the interval; s is scaled by p, scale by
+            // q.
             while (scalable && s > T(1)) {
                 T p = r2;
                 T q = r;
@@ -1212,8 +1293,8 @@ namespace nxx::roots {
          * x4 = m + (m - a) sign(f(a) - f(b)) f(m) / sqrt(f(m)^2 - f(a) f(b)) (Ridders 1979), written as
          * x4 = e + w (m - e), w = 1 - |f(m)| / root = -g_e g_d / (root (root + |g_m|)), with g = f / s for
          * s = max(|f(e)|, |f(d)|, |f(m)|), so that no square overflows (root is in [|g_m|, sqrt 2]). The textbook form
-         * rounds |f(m)| / root to 1 where f(e) f(d) is below eps of f(m)^2, which put the point on the end: x - 1e-300
-         * over [0, 1] bisected through 1922 evaluations, against 4.
+         * rounds |f(m)| / root to 1 where f(e) f(d) is below eps of f(m)^2, which puts the point on the end: measured
+         * on x - 1e-300 over [0, 1], it bisects through 1922 evaluations, against 4 in this form.
          *
          * @param s The state after the midpoint step.
          * @param m The midpoint.
@@ -1381,7 +1462,7 @@ namespace nxx::roots {
 
         /**
          * @brief One iteration of Brent's procedure zero from the step's choice to the next point's evaluation, with
-         * the step chosen by G (detail::brent of Phase 1 to 6, its stop test moved to solve()).
+         * the step chosen by G; the stop test is solve()'s.
          *
          * Implemented from the book, with three changes: the tolerance is the caller's tol(b) rather than
          * 2 macheps |b| + t; the stop test (in solve()) is distance_bound(c, b) <= 2 tol(b) rather than |c - b| / 2 <=
@@ -1391,7 +1472,7 @@ namespace nxx::roots {
          *
          * @tparam G The step.
          * @param fn The function.
-         * @param s The state, normalized and not yet meeting the stop test.
+         * @param s The state, after normalize(), not yet meeting the stop test.
          * @param tolerance The tolerances.
          * @return Nothing, or error::non_finite if fn is not finite at the new point.
          */
@@ -1460,7 +1541,7 @@ namespace nxx::roots {
             if (math::abs(s.d) > tol)
                 next = T(s.b + s.d);
             else if (s.b < s.c) // towards c; m > 0 says the same wherever m is not 0, and m flushes to 0 in a type
-                                // without subnormals where c - b is below 2 min (numerics review of draft 1, finding 1)
+                                // without subnormals where c - b is below 2 min
                 next = T(s.b + tol);
             else
                 next = T(s.b - tol);
@@ -1525,8 +1606,7 @@ namespace nxx::roots {
         {
             T const c = detail::wide(s) ? detail::midpoint(s.a, s.b) : detail::place(s, proposed, tolerance);
             // Not reached: a midpoint not strictly inside means adjacent ends, which met the stop test before
-            // (midpoint() falls back on (a + b) / 2 where a + (b - a) / 2 flushes, numerics review of draft 1, finding
-            // 1).
+            // (midpoint() falls back on (a + b) / 2 where a + (b - a) / 2 flushes).
             assert(s.a < c && c < s.b);
             if (!(s.a < c && c < s.b)) return Narrowed<T>{ s, c, s.fa, false, true };
             Enclosure<T> next = s;
@@ -1834,8 +1914,8 @@ namespace nxx::roots {
 
         /**
          * @brief The secant's step from x: dx (f / (fp - f)), dx = x - xp, through (x, f) and (xp, fp) of one sign, at
-         * least tol(x) long, its direction from the signs of f, fp - f and dx in case the step underflowed. Secant's and
-         * Steffensen's.
+         * least tol(x) long, its direction from the signs of f, fp - f and dx in case the step underflowed. Secant's
+         * and Steffensen's.
          * @param x The latest point.
          * @param f fn there.
          * @param dx x - xp.
@@ -2094,22 +2174,28 @@ namespace nxx::roots {
         }
 
     } // namespace detail
-    /** @endcond */
 
     /**
-     * @brief Bisection: halves the bracket at every step, one bit per evaluation of fn, guaranteed.
+     * @brief Bisection, which halves the bracket with every evaluation of fn.
      *
-     * About log2(width / (2 tol)) evaluations, 52 for [1, 2] in double, whatever fn is. Its point is the midpoint of
-     * the bracket.
+     * A bracketing method for solve(), whose cost depends on the bracket and the tolerances but not on fn. Its
+     * Step's point is the midpoint of the bracket.
+     *
+     * @par Complexity
+     * About log2(width / (2 tol)) halvings, one evaluation of fn each, after the 2 evaluations at the ends. Measured
+     * in double with the default tolerances: 52 evaluations in all for x^2 - 2 on [1, 2].
+     *
+     * @since 2.0
      */
     struct Bisection
     {
         /**
-         * @brief The state on a validated bracket, reporting it with its midpoint.
+         * @brief Returns Bisection's state on a checked bracket, for solve().
          * @tparam T The real type.
          * @tparam F fn's type.
-         * @param s The bracket.
-         * @return The state.
+         * @param s The bracket, as solve() checked it.
+         * @return The state, whose step holds the bracket and its midpoint; never an error.
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<detail::BisectionState<T>, error>
@@ -2122,12 +2208,19 @@ namespace nxx::roots {
         }
 
         /**
-         * @brief One halving: fn at the midpoint, and the half with the sign change kept.
+         * @brief Halves the bracket once: evaluates fn at the midpoint and keeps the half with the sign change.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
-         * @param s The state.
-         * @return Nothing, or error::non_finite where fn is not finite at the midpoint.
+         * @param s The state, which the call updates.
+         * @return Nothing, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if fn is not finite at the midpoint.
+         * - error::not_converged if the midpoint is not strictly inside the bracket, which solve() does not reach: it
+         *   stops at such a bracket first.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<void, error> advance(F &fn, detail::BisectionState<T> &s, Tolerance<T> const &) const
@@ -2154,20 +2247,30 @@ namespace nxx::roots {
     };
 
     /**
-     * @brief Brent's method: inverse quadratic and linear interpolation, safeguarded by bisection (Brent 1973).
+     * @brief Brent's method: inverse quadratic and linear interpolation, safeguarded by bisection.
      *
-     * Superlinear on a smooth fn with a simple root, typically 8 to 12 evaluations in double, and never much slower
-     * than Bisection: at most (k + 1)^2 - 2 evaluations, k being Bisection's count. Slower on a multiple root
-     * ((x - 1)^3: 156 evaluations, against Bisection's 54). Its point is b, the end with the smaller |f|.
+     * A bracketing method for solve(), for fn's values alone. Its Step's point is b, the end of the bracket with the
+     * smaller |fn|.
+     *
+     * @par Complexity
+     * Bound: at most (k + 1)^2 - 2 evaluations of fn, k being Bisection's count. Measured in double with the default
+     * tolerances: superlinear on a smooth fn with a simple root, typically 8 to 12 evaluations (9 for x^2 - 2 on
+     * [1, 2]); slower on a multiple root (156 for (x - 1)^3 on [0, 3], where Bisection takes 54).
+     *
+     * @par Reference
+     * Brent (1973), Algorithms for Minimization without Derivatives, ch. 4: the procedure zero.
+     *
+     * @since 2.0
      */
     struct Brent
     {
         /**
-         * @brief The state on a validated bracket: Brent's a, b, c, d and e.
+         * @brief Returns Brent's state on a checked bracket, for solve(): Brent's a, b, c, d and e.
          * @tparam T The real type.
          * @tparam F fn's type.
-         * @param s The bracket.
-         * @return The state.
+         * @param s The bracket, as solve() checked it.
+         * @return The state, whose step holds the bracket; never an error.
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<detail::SafeguardedState<T, 1>, error>
@@ -2175,15 +2278,21 @@ namespace nxx::roots {
         { return detail::safeguarded_start(s); }
 
         /**
-         * @brief One iteration of Brent's procedure zero: an interpolated or bisection point, at least tol(b) from b,
-         * evaluated.
+         * @brief Takes one iteration of Brent's procedure zero: evaluates fn at an interpolated or bisection point, at
+         * least tol(b) from b.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
-         * @param s The state.
+         * @param s The state, which the call updates.
          * @param t The tolerances.
-         * @return Nothing, error::non_finite where fn is not finite at the point, or error::not_converged where no
-         *         point lies strictly inside (not reached in the arithmetic solve() assumes).
+         * @return Nothing, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if fn is not finite at the point.
+         * - error::not_converged if no point lies strictly inside the bracket, which is not reached in the arithmetic
+         *   that solve() assumes.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<void, error>
@@ -2192,24 +2301,35 @@ namespace nxx::roots {
     };
 
     /**
-     * @brief Alefeld, Potra and Shi's Algorithm 748 (1995, Algorithm 4.2): inverse cubic interpolation with quadratic
-     * and secant fallbacks, a double-length secant step, and a bisection whenever an iteration has not halved the
-     * bracket. A bracket only; no derivative form.
+     * @brief Alefeld, Potra and Shi's Algorithm 748: inverse cubic interpolation with quadratic and secant fallbacks,
+     * a double-length secant step, and a bisection whenever an iteration has not halved the bracket.
      *
-     * Costs about what Brent costs on smooth fn (the paper reports 4% fewer evaluations; on 27 of its test cases at
-     * full precision Brent took 309, Toms748 325), with a better worst case: at most about 4 evaluations per halving
-     * of the bracket, where Brent's bound is quadratic in the number of halvings. Like every bracketing method it
-     * returns a point and a bound, not the final bracket (Boost.Math's toms748_solve returns the bracket). Its point is
-     * the end with the smaller |f|; each step is one evaluation, so an iteration of the algorithm is up to four steps.
+     * A bracketing method for solve(), for fn's values alone; it has no derivative form. Like every bracketing method
+     * here it returns a point and a bound, not the final bracket (Boost.Math's toms748_solve returns the bracket). Its
+     * Step's point is the end with the smaller |fn|; each step is one evaluation, so an iteration of the algorithm is
+     * up to four steps.
+     *
+     * @par Complexity
+     * At most about 4 evaluations of fn per halving of the bracket, where Brent's bound is quadratic in the number of
+     * halvings. Measured in double with the default tolerances: 9 for x^2 - 2 on [1, 2]; in a run of the prototype, 325
+     * in all on 27 of the paper's test cases, where Brent takes 309 (the paper reports 4% fewer than Brent over its own
+     * test set).
+     *
+     * @par Reference
+     * Alefeld, Potra and Shi (1995), Algorithm 748, ACM Transactions on Mathematical Software 21(3), 327-344:
+     * Algorithm 4.2.
+     *
+     * @since 2.0
      */
     struct Toms748
     {
         /**
-         * @brief The state on a validated bracket, before the algorithm's first secant step.
+         * @brief Returns Toms748's state on a checked bracket, for solve(), before the algorithm's first secant step.
          * @tparam T The real type.
          * @tparam F fn's type.
-         * @param s The bracket.
-         * @return The state.
+         * @param s The bracket, as solve() checked it.
+         * @return The state, whose step holds the bracket; never an error.
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<detail::Toms748State<T>, error>
@@ -2223,21 +2343,27 @@ namespace nxx::roots {
         }
 
         /**
-         * @brief One evaluation: the algorithm's next secant, interpolation, double-length secant or bisection point.
+         * @brief Takes one evaluation of fn: at the algorithm's next secant, interpolation, double-length secant or
+         * bisection point.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
-         * @param s The state.
+         * @param s The state, which the call updates.
          * @param t The tolerances.
-         * @return Nothing, error::non_finite where fn is not finite at the point, or error::not_converged where no
-         *         point lies strictly inside (not reached in the arithmetic solve() assumes).
+         * @return Nothing, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if fn is not finite at the point.
+         * - error::not_converged if no point lies strictly inside the bracket, which is not reached in the arithmetic
+         *   that solve() assumes.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<void, error> advance(F &fn, detail::Toms748State<T> &s, Tolerance<T> const &t) const
         { return detail::toms748_advance(fn, s, t); }
     };
 
-    /** @cond INTERNAL */
     namespace detail {
 
         /**
@@ -2356,42 +2482,58 @@ namespace nxx::roots {
         };
 
     } // namespace detail
-    /** @endcond */
 
     /**
-     * @brief Regula falsi with Anderson and Bjorck's rescaling (1973): the secant through the latest point and the
-     * retained end, whose value is scaled down by 1 - f(c) / f(b) (or 1/2) whenever the same end is retained again. A
-     * bracket only.
+     * @brief Regula falsi with Anderson and Bjorck's rescaling, guarded by bisection.
      *
-     * Guarded by a bisection after three steps that have not halved the bracket, so at most about 4 evaluations per
-     * halving (the published method took 65 million evaluations on x^20 - 1 over [0, 5]; guarded, 30). Far cheaper than
-     * Brent where fn is strongly curved near one end of the bracket (ln(x / 1e-12) on [1e-20, 1]: 18 evaluations against
-     * 45) and on a walk to a sign change at 0; dearer on high powers and very wide brackets. Its point is the end with
-     * the smaller |f|; each step is one evaluation.
+     * A bracketing method for solve(), for fn's values alone. Each point is the zero of the secant through the latest
+     * point and the retained end, whose value is scaled down by 1 - f(c) / f(b) (or by 1/2) whenever the same end is
+     * retained again. A bisection follows three steps that have not halved the bracket; the published method has no
+     * such guard. Its Step's point is the end with the smaller |fn|; each step is one evaluation.
+     *
+     * @par Complexity
+     * At most about 4 evaluations of fn per halving of the bracket. Measured in double with the default tolerances: 9
+     * for x^2 - 2 on [1, 2]; 30 for x^20 - 1 on [0, 5], where the published method, without the guard, took 65 million;
+     * 18 for ln(x / 1e-12) on [1e-20, 1], where Brent takes 45; in a run of the prototype, 327 in all on 27 of Alefeld,
+     * Potra and Shi's test cases, where Brent takes 309.
+     *
+     * @par Reference
+     * Anderson and Bjorck (1973), BIT 13, 253-264.
+     *
+     * @since 2.0
      */
     struct AndersonBjorck : detail::FalsePositionMethod<detail::Scaling::anderson_bjorck>
     {
     };
 
     /**
-     * @brief Ridders' method (1979): the midpoint, then the zero of an exponential fit through the three values. A
-     * bracket. Not nxx::deriv::Ridders, the derivative method of the same author.
+     * @brief Ridders' method: the midpoint, then the zero of an exponential fit through the three values.
      *
-     * Each iteration halves the bracket at a cost of 2 evaluations (so at most twice Bisection's count) and converges
-     * quadratically per iteration on a simple root. A teaching example; of the interpolating methods the cheapest on
-     * roots of odd multiplicity ((x - 1)^3: 86 evaluations against Brent's 156, though Bisection takes 54), dearer than
-     * Brent otherwise (416 against 309 on 27 of Alefeld, Potra and Shi's test cases). The fit's zero is formed without
-     * the cancellation of the textbook formula, which loses roots near an end of the bracket. Its point is the end with
-     * the smaller |f|; each step is one evaluation, the midpoint or the fit's zero.
+     * A bracketing method for solve(), for fn's values alone, kept as a teaching example. It is not
+     * nxx::deriv::Ridders, the derivative method of the same author. The fit's zero is formed without the cancellation
+     * of the textbook formula, which loses roots near an end of the bracket. Its Step's point is the end with the
+     * smaller |fn|; each step is one evaluation, at the midpoint or at the fit's zero.
+     *
+     * @par Complexity
+     * Bound: each pair of evaluations halves the bracket, so at most twice Bisection's count. A pair converges
+     * quadratically on a simple root. Measured in double with the default tolerances: 12 for x^2 - 2 on [1, 2]; 86 for
+     * (x - 1)^3 on [0, 3], where Brent takes 156 and Bisection 54; in a run of the prototype, 416 in all on 27 of
+     * Alefeld, Potra and Shi's test cases, where Brent takes 309.
+     *
+     * @par Reference
+     * Ridders (1979), IEEE Transactions on Circuits and Systems 26(11), 979-980.
+     *
+     * @since 2.0
      */
     struct Ridders
     {
         /**
-         * @brief The state on a validated bracket, the midpoint next.
+         * @brief Returns Ridders' state on a checked bracket, for solve(), with the midpoint as the next point.
          * @tparam T The real type.
          * @tparam F fn's type.
-         * @param s The bracket.
-         * @return The state.
+         * @param s The bracket, as solve() checked it.
+         * @return The state, whose step holds the bracket; never an error.
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<detail::RiddersState<T>, error>
@@ -2404,14 +2546,21 @@ namespace nxx::roots {
         }
 
         /**
-         * @brief One evaluation: the midpoint, or the zero of the fit through the bracket's ends and the midpoint.
+         * @brief Takes one evaluation of fn: at the midpoint, or at the zero of the fit through the bracket's ends and
+         * the midpoint.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
-         * @param s The state.
+         * @param s The state, which the call updates.
          * @param t The tolerances.
-         * @return Nothing, error::non_finite where fn is not finite at the point, or error::not_converged where no
-         *         point lies strictly inside (not reached in the arithmetic solve() assumes).
+         * @return Nothing, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if fn is not finite at the point.
+         * - error::not_converged if no point lies strictly inside the bracket, which is not reached in the arithmetic
+         *   that solve() assumes.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<void, error> advance(F &fn, detail::RiddersState<T> &s, Tolerance<T> const &t) const
@@ -2419,69 +2568,112 @@ namespace nxx::roots {
     };
 
     /**
-     * @brief False position: the zero of the secant through the bracket's ends, guarded. A bracket.
+     * @brief False position: the zero of the secant through the bracket's ends, guarded by bisection.
      *
-     * A teaching example. As published, one end of the bracket stalls while the other converges: x^20 - 1 over [0, 5]
-     * took over 200,000 evaluations. Guarded here, as AndersonBjorck, by a bisection after three steps that have not
-     * halved the bracket (45 evaluations there), so the stall shows only in its counts: 645 on 27 of Alefeld, Potra and
-     * Shi's test cases, against Illinois' 382 and AndersonBjorck's 327.
+     * A bracketing method for solve(), for fn's values alone, kept as a teaching example. As published, one end of the
+     * bracket stalls while the other converges. Here a bisection follows three steps that have not halved the bracket,
+     * as for AndersonBjorck, so the stall shows only in the counts.
+     *
+     * @par Complexity
+     * At most about 4 evaluations of fn per halving of the bracket. Measured in double with the default tolerances: 20
+     * for x^2 - 2 on [1, 2]; 45 for x^20 - 1 on [0, 5], where the method without the guard took over 200,000; in a run
+     * of the prototype, 645 in all on 27 of Alefeld, Potra and Shi's test cases, where Illinois takes 382 and
+     * AndersonBjorck 327.
+     *
+     * @since 2.0
      */
     struct RegulaFalsi : detail::FalsePositionMethod<detail::Scaling::none>
     {
     };
 
     /**
-     * @brief The Illinois method (Dowell and Jarratt 1971): false position with the retained end's value halved
-     * whenever that end is retained again, the simplest cure for its stall; guarded, as AndersonBjorck. A bracket.
+     * @brief The Illinois method: false position with the retained end's value halved whenever that end is retained
+     * again.
+     *
+     * A bracketing method for solve(), for fn's values alone, kept as a teaching example: the simplest cure for the
+     * stall of false position. It is guarded by bisection as AndersonBjorck is.
+     *
+     * @par Complexity
+     * At most about 4 evaluations of fn per halving of the bracket. Measured in double with the default tolerances: 11
+     * for x^2 - 2 on [1, 2]; in a run of the prototype, 382 in all on 27 of Alefeld, Potra and Shi's test cases, where
+     * Brent takes 309.
+     *
+     * @par Reference
+     * Dowell and Jarratt (1971), BIT 11, 168-174.
+     *
+     * @since 2.0
      */
     struct Illinois : detail::FalsePositionMethod<detail::Scaling::illinois>
     {
     };
 
     /**
-     * @brief Newton's method: the step -f / f'. Needs fn and f' (values = 2).
+     * @brief Newton's method: the step -f / f', from a bracket or from a guess.
      *
-     * On a bracket it is Brent's method with Newton's step in place of the interpolation, safeguarded the same way:
-     * x^2 - 2 on [1, 2] in 8 evaluations. From a guess it iterates until a sign change appears between two iterates,
-     * then continues on that bracket; every result is then a verified sign change, at about one evaluation more than
-     * the textbook stop (7 from 1 for x^2 - 2). From a guess it returns a root, the first sign change its iterates
-     * cross, not necessarily the one nearest the guess, and error::not_converged where it finds none (a cycle, a
-     * divergence, f' = 0). Its iteration cap is 4 times the bits of T (212 in double): beyond it lie a multiple root
-     * at 0 with the default abs_tol (x^3 from 1 shrinks by 2/3 per step until x^3 underflows), a guess very far from
-     * the root, and roots of multiplicity above about 5; a bracket, or abs_tol, solves them.
+     * A method for solve() that needs fn and f' (values = 2): from fn, or from a separate callable. On a bracket it is
+     * Brent's method with Newton's step in place of the interpolation, safeguarded the same way. From a guess it
+     * iterates until a sign change appears between two iterates, then continues on that bracket, so every result is a
+     * verified sign change: the first one its iterates cross, not necessarily the one nearest the guess.
+     *
+     * @par Complexity
+     * One evaluation of fn and f' per step. Measured in double with the default tolerances, for x^2 - 2: 8
+     * evaluations on [1, 2], and 7 from the guess 1, about one more than the textbook stop takes. From a guess, at
+     * most 4 times the bits of T steps without a sign change (212 in double), then error::not_converged. Beyond that
+     * cap lie a multiple root at 0 with the default abs_tol (x^3 from 1 shrinks by 2/3 per step until x^3
+     * underflows), a guess very far from the root, and roots of multiplicity above about 5: a bracket, or abs_tol,
+     * solves them.
+     *
+     * @since 2.0
      */
     struct Newton : detail::DerivativeMethod<detail::Safeguard::newton, 2>
     {
     };
 
     /**
-     * @brief Halley's method: the step -t / (1 - t f'' / (2 f')) with t = f / f'. Needs fn, f' and f'' (values = 3).
+     * @brief Halley's method: the step -t / (1 - t f'' / (2 f')) with t = f / f', from a bracket or from a guess.
      *
-     * Cubic near a simple root: x^2 - 2 from 1 in 5 evaluations. Where its correction cannot be formed or would point
-     * against Newton's step (far from a root), it takes Newton's step, as Boost.Math's Halley does. On a bracket and
-     * from a guess as Newton.
+     * A method for solve() that needs fn, f' and f'' (values = 3). Where its correction cannot be formed or would
+     * point against Newton's step (far from a root), it takes Newton's step, as Boost.Math's Halley does. On a bracket
+     * and from a guess it works as Newton does, with the same cap.
+     *
+     * @par Complexity
+     * One evaluation of fn, f' and f'' per step; cubic near a simple root. Measured in double with the default
+     * tolerances, for x^2 - 2: 6 evaluations on [1, 2], and 5 from the guess 1.
+     *
+     * @since 2.0
      */
     struct Halley : detail::DerivativeMethod<detail::Safeguard::halley, 3>
     {
     };
 
     /**
-     * @brief The secant method: the step through the latest two iterates. Needs fn only; from a guess.
+     * @brief The secant method: the step through the latest two iterates, from a guess.
      *
-     * Its second point is x0 (1 + eps^(1/4)) (eps^(1/4) itself at x0 = 0). At the first sign change it continues as
-     * Brent's method on that bracket, so its results are verified sign changes, as Newton's are: x^2 - 2 from 1 in 9
-     * evaluations. Superlinear (order 1.62) on a simple root.
+     * An open method for solve(), for fn's values alone. Its second point is x0 (1 + eps^(1/4)), or eps^(1/4) at
+     * x0 = 0. At the first sign change it continues as Brent's method on that bracket, so its results are verified
+     * sign changes, as Newton's are, and it has Newton's cap.
+     *
+     * @par Complexity
+     * One evaluation of fn per step, and one more at the start; superlinear (order 1.62) on a simple root. Measured in
+     * double with the default tolerances: 9 evaluations for x^2 - 2 from the guess 1.
+     *
+     * @since 2.0
      */
     struct Secant
     {
         /**
-         * @brief The state from a guess: fn at the guess and at the second point.
+         * @brief Returns Secant's state from a guess, for solve(): fn at the guess and at the second point.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
          * @param guess The guess, finite.
          * @param tolerance The tolerances.
-         * @return The state, or error::non_finite where fn is not finite at either point.
+         * @return The state, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if fn is not finite at either point.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<detail::SecantState<T>, error>
@@ -2500,15 +2692,21 @@ namespace nxx::roots {
         }
 
         /**
-         * @brief One iteration: the secant step through the latest two iterates, at least tol(x) long; at the first
-         * sign change, Brent's procedure on them; then its steps.
+         * @brief Takes one iteration: the secant step through the latest two iterates, at least tol(x) long, or, after
+         * the first sign change, a step of Brent's procedure on it.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
-         * @param s The state.
+         * @param s The state, which the call updates.
          * @param t The tolerances.
-         * @return Nothing, error::non_finite where fn is not finite at the iterate, or error::not_converged where the
-         *         step cannot be formed (the two values equal, or a quotient, product or sum out of range).
+         * @return Nothing, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if fn is not finite at the iterate.
+         * - error::not_converged if the step cannot be formed: the two values are equal, or a quotient, product or sum
+         *   is out of range.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<void, error> advance(F &fn, detail::SecantState<T> &s, Tolerance<T> const &t) const
@@ -2516,23 +2714,36 @@ namespace nxx::roots {
     };
 
     /**
-     * @brief Steffensen's method: Newton's with the slope (f(z) - f(x)) / f(x) at z = x + f(x). Needs fn only; from a
-     * guess, 2 evaluations per iteration, at the first sign change continuing as Brent's method, as Secant.
+     * @brief Steffensen's method: Newton's step with the slope (f(z) - f(x)) / f(x) at z = x + f(x), from a guess.
      *
-     * A teaching example: quadratic without a derivative, at the price of scale dependence. f(x) is added to x, so fn's
-     * scale sets the cost and even which root is found: 1000 (x^2 - 2) from 1 returns -sqrt 2 after 27 evaluations,
-     * where x^2 - 2 returns sqrt 2 after 10 (z = 1 - 1000 brackets the other root). From a far guess it is slow (x^2 - 2
-     * from 10: 39 evaluations, Secant 13). Prefer Secant.
+     * An open method for solve(), for fn's values alone, kept as a teaching example. At the first sign change it
+     * continues as Brent's method, as Secant does, and it has Newton's cap. f(x) is added to x, so fn's scale sets
+     * the cost and even which root is found: for 1000 (x^2 - 2) from 1, z = 1 - 1000 brackets the negative root.
+     *
+     * @par Complexity
+     * 2 evaluations of fn per iteration; quadratic on a simple root. Measured in double with the default tolerances:
+     * x^2 - 2 from 1 returns sqrt 2 after 10 evaluations, and 1000 (x^2 - 2) from 1 returns -sqrt 2 after 27; x^2 - 2
+     * from 10 takes 39, where Secant takes 13.
+     *
+     * @par Reference
+     * Steffensen (1933), Skandinavisk Aktuarietidskrift 16, 64-72.
+     *
+     * @since 2.0
      */
     struct Steffensen
     {
         /**
-         * @brief The state from a guess: fn's value there.
+         * @brief Returns Steffensen's state from a guess, for solve(): fn's value there.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
          * @param guess The guess, finite.
-         * @return The state, or error::non_finite where fn is not finite at the guess.
+         * @return The state, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if fn is not finite at the guess.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<detail::SteffensenState<T>, error>
@@ -2544,22 +2755,26 @@ namespace nxx::roots {
         }
 
         /**
-         * @brief One iteration, up to two evaluations: z = x + f(x), at least tol(x) from x, then the secant step
-         * through x and z; at the first sign change, Brent's procedure on it; then its steps.
+         * @brief Takes one iteration, of up to two evaluations: z = x + f(x), at least tol(x) from x, then the secant
+         * step through x and z; or, after the first sign change, a step of Brent's procedure on it.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
-         * @param s The state.
+         * @param s The state, which the call updates.
          * @param t The tolerances.
-         * @return Nothing, error::non_finite where fn is not finite at a point, or error::not_converged where the
-         *         step cannot be formed.
+         * @return Nothing, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if fn is not finite at a point.
+         * - error::not_converged if the step cannot be formed.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<void, error> advance(F &fn, detail::SteffensenState<T> &s, Tolerance<T> const &t) const
         { return detail::steffensen_advance(fn, s, t); }
     };
 
-    /** @cond INTERNAL */
     namespace detail {
 
         /**
@@ -2606,63 +2821,71 @@ namespace nxx::roots {
         concept state_result = is_state_result<R>;
 
     } // namespace detail
-    /** @endcond */
 
     /**
-     * @brief The state type of a bracketing method M for fn of type F, for a method of one's own that holds a
-     * library method's state in its own: what `m.start(fn, start, tolerance)` returns inside its std::expected.
+     * @brief The state type of the bracketing method M for an fn of type F: what `m.start(fn, start, tolerance)`
+     * returns inside its std::expected.
+     *
+     * For a method of your own that holds a library method's state in its own state: the library's state types are
+     * unspecified, and this alias names them.
+     *
      * @tparam M The method.
      * @tparam T The real type.
      * @tparam F fn's type, reference removed; by default a plain function of T returning values_of<M> values.
+     * @since 2.0
      */
     template<typename M, typename T, typename F = detail::archetype<T, values_of<M>>>
     using bracketing_state_t = typename detail::start_result<M, T, F, Start<T, values_of<M>>>::value_type;
 
     /**
-     * @brief What a type must provide to work with solve() on a bracket, one step at a time: the method computes and
-     * reports, solve() checks each report and decides when to stop.
+     * @brief A method that solve() can run on a bracket, one step at a time.
      *
-     * The nine bracketing methods of the library are bracketing methods; a user's type can be another, given as a
-     * type, `solve<M>(fn, bracket)`, or as a value, `solve(m, fn, bracket)`. Two const members, each returning a
+     * The method computes and reports; solve() checks each report and decides when to stop. The library's nine
+     * bracketing methods model it, and so can a type of your own, which you pass as a type, `solve<M>(fn, bracket)`,
+     * or as a value, `solve(m, fn, bracket)`. Check your method where you define it,
+     * `static_assert(nxx::roots::bracketing_method<MyMethod, double>)`: a failure there names the cause (a member
+     * that is not const, a return type, the state's `step`), which solve()'s diagnostic doesn't.
+     *
+     * A type M models it for a real type T and an fn of type F when it has two const members, each returning a
      * std::expected with error:
-     * - `m.start(fn, start, tolerance)` returns a state S of the method's own type, whose member `step` is the Step<T>
-     *   after the start; `start` is a Start<T, values_of<M>>;
-     * - `m.advance(fn, s, tolerance)` takes one more step (usually one evaluation of fn) and updates `s.step`.
+     * - `m.start(fn, start, tolerance)` returns a state S of the method's own type, whose member `step` is the
+     *   Step<T> after the start; `start` is a Start<T, values_of<M>>;
+     * - `m.advance(fn, s, tolerance)` takes one more step (usually one evaluation of fn) and updates `s.step`. It
+     *   takes the state by non-const reference: one taken by value or by const reference fails the concept, since
+     *   the loop would then step a copy and never end.
      *
-     * advance takes the state by non-const reference: one taken by value or by const reference fails the concept,
-     * since the loop would then step a copy and never end.
+     * solve() runs the loop. After the start and after each advance it checks the step:
+     * - all five numbers are finite, else error::non_finite;
+     * - lower <= point <= upper, inside the caller's bracket; fn's values are nonzero and of opposite signs at
+     *   lower < upper, or exactly 0 at the point; and the bracket is nested in the previous step's (neither end
+     *   outside it, and not both ends the same), else error::invalid_step.
      *
-     * solve() runs the loop: after the start and after each advance it checks the step (all five numbers finite, else
-     * error::non_finite; lower <= point <= upper, inside the caller's bracket, fn's values nonzero and of opposite
-     * signs at lower < upper or exactly 0 at the point, and nested in the previous step's bracket: neither end
-     * outside it, and not both ends the same, else error::invalid_step), then returns point where fn is 0 there
-     * (abs_error tol(point)) or where the bracket is at most 2 tol(point) wide or point is within tol(point) of both
-     * ends (abs_error the smaller of the bound on the width and the larger distance to an end, so at most 2
-     * tol(point)). Since every bracket is nested in the last, every method ends.
+     * Then it returns point where fn is 0 there (abs_error tol(point)), or where the bracket is at most 2 tol(point)
+     * wide or point is within tol(point) of both ends (abs_error the smaller of the bound on the width and the
+     * larger distance to an end, so at most 2 tol(point)). Since every bracket is nested in the last, every method
+     * ends.
      *
      * The contract, which solve() relies on:
-     * - **Given:** the validated Tolerance; fn as an lvalue, valid for the call only (keep no reference, pointer or
-     *   copy of it in the state); a Start with lower < upper, finite, fn's value finite, nonzero and of opposite
-     *   signs at the ends, values_of<M> values at each, the derivatives unchecked. advance is called only on a step
-     *   that does not meet the request; nothing is called after an error.
-     * - **Required:** fn evaluated only inside the start's bracket, as the library does: with std::invoke and an
-     *   argument of type T, its result converted to T at once; a value of fn that is not finite returned as
-     *   error::non_finite; start and every advance leave `step` describing the state as above, with f_lower and
-     *   f_upper fn's true values at lower and upper (not a scaled value, such as Pegasus's), which solve() cannot
-     *   check and which make the result a verified sign change; error::not_converged from advance where the method
-     *   cannot go on. Exceptions, fn's and the method's own, pass through.
+     * - **Given to you:** the validated Tolerance; fn as an lvalue, valid for the call only (keep no reference,
+     *   pointer or copy of it in the state); a Start with lower < upper, finite, fn's value finite, nonzero and of
+     *   opposite signs at the ends, values_of<M> values at each, the derivatives unchecked. advance is called only
+     *   on a step that does not meet the request, and nothing is called after an error.
+     * - **Required of you:** evaluate fn only inside the start's bracket, and as the library does, with std::invoke
+     *   and an argument of type T, converting its result to T at once. Return error::non_finite for a value of fn
+     *   that is not finite, and error::not_converged from advance where the method cannot go on. Leave `step`,
+     *   after start and after every advance, describing the state as above, with f_lower and f_upper fn's true
+     *   values at lower and upper (not a scaled value, such as Pegasus's): solve() cannot check that, and the
+     *   result is a verified sign change only if it holds. Exceptions, fn's and your method's own, pass through
+     *   solve() unchanged.
      * - **For convergence, not checked:** keep each new point about tol(point) inside the ends. A method that moves
      *   only one end otherwise stalls at the stop test, the other end never moving.
      * - **Arithmetic:** IEEE round-to-nearest with subnormals, or a type that flushes below min() as
      *   Boost.Multiprecision's do; flush-to-zero modes (-ffast-math) are outside the derivations.
      *
-     * Check a method where it is defined: `static_assert(nxx::roots::bracketing_method<MyMethod, double>)`; a failure
-     * there names the cause (a member that is not const, a return type, the state's `step`), which solve()'s
-     * diagnostic does not.
-     *
      * @tparam M The method.
      * @tparam T The real type.
      * @tparam F fn's type, reference removed; by default a plain function of T returning values_of<M> values.
+     * @since 2.0
      */
     template<typename M, typename T, typename F = detail::archetype<T, values_of<M>>>
     concept bracketing_method =
@@ -2677,46 +2900,53 @@ namespace nxx::roots {
         };
 
     /**
-     * @brief The state type of an open method M for fn of type F, for a method of one's own that holds a library
-     * method's state in its own: what `m.start(fn, guess, tolerance)` returns inside its std::expected.
+     * @brief The state type of the open method M for an fn of type F: what `m.start(fn, guess, tolerance)` returns
+     * inside its std::expected.
+     *
+     * For a method of your own that holds a library method's state in its own state, as bracketing_state_t is on a
+     * bracket.
+     *
      * @tparam M The method.
      * @tparam T The real type.
      * @tparam F fn's type, reference removed; by default a plain function of T returning values_of<M> values.
+     * @since 2.0
      */
     template<typename M, typename T, typename F = detail::archetype<T, values_of<M>>>
     using open_state_t = typename detail::start_result<M, T, F, T>::value_type;
 
     /**
-     * @brief What a type must provide to work with solve() from a guess, one step at a time: the method iterates,
-     * solve() checks each report and returns once two of its points bracket a sign change that meets the request.
+     * @brief A method that solve() can run from a guess, one step at a time.
      *
-     * Newton, Halley, Secant and Steffensen are open methods; a user's type can be another, given as a type,
-     * `solve<M>(fn, guess)`, or as a value, `solve(m, fn, guess)`. The members are those of bracketing_method, with
-     * `m.start(fn, guess, tolerance)` taking a finite guess of type T in place of a Start.
+     * The method iterates; solve() checks each report and returns once two of the method's points bracket a sign
+     * change that meets the request. Newton, Halley, Secant and Steffensen model it, and so can a type of your own,
+     * which you pass as a type, `solve<M>(fn, guess)`, or as a value, `solve(m, fn, guess)`. Check your method where
+     * you define it: `static_assert(nxx::roots::open_method<MyMethod, double>)`.
      *
-     * The step reports two points and fn's values there. Before a sign change they are the last two iterates, in order
-     * (one point after a start that evaluates only the guess; Secant's holds its first two), and point the latest.
-     * solve() checks each step as for bracketing_method, without a
-     * caller's bracket: a step whose values have opposite signs at lower < upper is bracketed and is tested as on a
-     * bracket, and a bracketed step after a bracketed one must be nested in it; fn exactly 0 at the point ends
-     * the solve. A step without a sign change counts against the iteration cap, 4 times the bits of T (212 in double):
-     * at the cap solve() returns error::not_converged. So every open method ends, and every success is a bracketed
-     * step that met the request, a verified sign change.
+     * A type M models it when it has the two members of bracketing_method, with `m.start(fn, guess, tolerance)`
+     * taking a finite guess of type T in place of a Start.
      *
-     * The contract: as for bracketing_method, and
-     * - **Given:** a finite guess; fn may be evaluated anywhere.
-     * - **Allowed:** a sign change may be lost again (a plain iteration need not keep it); the steps without one keep
-     *   counting against the cap.
-     * - **For convergence, not checked:** steps of at least tol(x), or an iterate converging from one side never
-     *   brackets; and once a sign change is found, keep each point about tol inside it, as on a bracket. Holding a
-     *   bracketing method's state (`std::optional<bracketing_state_t<Brent, T, F>>`) and forwarding to it after the
-     *   first sign change is one way, which the library's open methods take.
+     * The step reports two points and fn's values there. Before a sign change they are the last two iterates, in
+     * order (one point after a start that evaluates only the guess; Secant's holds its first two), and point is the
+     * latest. solve() checks each step as for bracketing_method, without a caller's bracket: a step whose values have
+     * opposite signs at lower < upper is bracketed and is tested as on a bracket, and a bracketed step after a
+     * bracketed one must be nested in it; fn exactly 0 at the point ends the solve. A step without a sign change
+     * counts against the iteration cap, 4 times the bits of T (212 in double): at the cap solve() returns
+     * error::not_converged. So every open method ends, and every success is a bracketed step that met the request,
+     * a verified sign change.
      *
-     * Check a method where it is defined: `static_assert(nxx::roots::open_method<MyMethod, double>)`.
+     * The contract is that of bracketing_method, with these differences:
+     * - **Given to you:** a finite guess; fn may be evaluated anywhere.
+     * - **Allowed:** a sign change may be lost again (a plain iteration need not keep it); the steps without one
+     *   keep counting against the cap.
+     * - **For convergence, not checked:** take steps of at least tol(x), or an iterate converging from one side
+     *   never brackets; and once a sign change is found, keep each point about tol inside it, as on a bracket.
+     *   Holding a bracketing method's state (`std::optional<bracketing_state_t<Brent, T, F>>`) and forwarding to it
+     *   after the first sign change is one way, which the library's open methods take.
      *
      * @tparam M The method.
      * @tparam T The real type.
      * @tparam F fn's type, reference removed; by default a plain function of T returning values_of<M> values.
+     * @since 2.0
      */
     template<typename M, typename T, typename F = detail::archetype<T, values_of<M>>>
     concept open_method = requires(M const &m, F &fn, T const &guess, Tolerance<T> const &t) {
@@ -2730,23 +2960,26 @@ namespace nxx::roots {
     };
 
     /**
-     * @brief The observer's marker, nxx::Observer, shared with the other modules: solve() tells an observer from fn
-     * by this type.
+     * @brief The marker type of an observer, nxx::Observer, by which solve() tells an observer from fn.
+     *
+     * The same type in every module; observer() makes one.
+     *
+     * @since 2.0
      */
     using nxx::Observer;
 
     /**
-     * @brief nxx::observer, shared with the other modules: makes a callable the observer of a solve by a stepped
-     * method, `o(step)` called with the Step<T> after the method's start and after each step.
+     * @brief Makes the callable @p o the observer of a solve: nxx::observer, the same function in every module.
      *
-     * An observed run computes exactly what an unobserved one does. See nxx::observer for the rest.
+     * Pass the result to solve() before fn. solve() then calls `o(step)` with the Step<T> after the method's start
+     * and after each step, and computes exactly what an unobserved run does. nxx::observer says how o is kept.
      *
      * @param o A callable taking Step<T> const &, returning void.
      * @return The observer, for solve().
+     * @since 2.0
      */
     using nxx::observer;
 
-    /** @cond INTERNAL */
     namespace detail {
 
         /**
@@ -2903,11 +3136,10 @@ namespace nxx::roots {
          *
          * The stop test is Criteria's rule, the bracket at most 2 tol(point) wide, or point within tol(point) of both
          * ends. For a method whose point is an end the two are one test; Bisection's midpoint can meet the second
-         * where the unit distance_bound adds to a width that rounds fails the first (numerics review of Phase 7's
-         * draft 1, finding 2). Each bracketed step after a bracketed step nested in it (neither end outside, not
-         * both the same): finitely many such
-         * brackets of T's numbers exist (the same review, finding 3); from a guess the steps without a sign change
-         * count against the cap. So every method ends.
+         * where the unit distance_bound adds to a width that rounds fails the first. Each bracketed step after a
+         * bracketed step must be nested in it (neither end outside, not both the same): finitely many such brackets of
+         * T's numbers exist, and from a guess the steps without a sign change count against the cap. So every method
+         * ends.
          *
          * @param m The method.
          * @param fn The function.
@@ -2947,14 +3179,12 @@ namespace nxx::roots {
                     T const larger = below < above ? above : below;
                     T const width = detail::distance_bound(s.lower, s.upper);
                     // Both bound the distance from the point to the sign change; the smaller keeps Root's bound,
-                    // 2 tol, where the width test passed but a point next to an end rounds its far distance up
-                    // (independent review of Phase 7, finding 1).
+                    // 2 tol, where the width test passed but a point next to an end rounds its far distance up.
                     if (width <= detail::twice(tol) || larger <= tol)
                         return Root<T>{ s.point, width < larger ? width : larger };
                 } else {
                     // On a bracket the sign change must be kept; from a guess a step without one counts against the
-                    // cap, so that a method that finds and loses sign changes still ends (simplicity review of
-                    // draft 1, finding 3).
+                    // cap, so that a method that finds and loses sign changes still ends.
                     if (within) return std::unexpected(error::invalid_step);
                     previous.reset();
                     if (unbracketed == detail::iteration_cap<T>()) return std::unexpected(error::not_converged);
@@ -3012,33 +3242,19 @@ namespace nxx::roots {
         }
 
     } // namespace detail
-    /** @endcond */
 
     /**
-     * @brief A root of @p fn in @p bracket by the method @p M: a bracketing method (Bisection, Brent, Toms748,
-     * AndersonBjorck, Ridders, RegulaFalsi or Illinois), Newton or Halley safeguarded by the bracket, or a
-     * bracketing_method of one's own.
+     * @brief Finds a root of @p fn in @p bracket by the method @p M.
      *
-     * The bracket's ends may come in either order; fn must have opposite signs at them, or be 0 at one. When the
-     * bracket contains 0 in its interior, fn is also evaluated at 0 first: a root at 0 is then found at once, and the
-     * bracket is halved at 0 (skipped where fn(0) is not finite). The method then narrows the bracket until it is at
-     * most 2 tol(x) wide (see Criteria), or fn is exactly 0 at a point. Newton and Halley take their derivatives from
-     * fn, which then returns a std::pair, std::tuple or std::array of exactly T (the value, f', f''); the other methods
-     * accept such a fn too and use its first element.
+     * Returns a point where fn changes sign, and a bound on its distance to the sign change. The method narrows the
+     * bracket until it is at most 2 tol(x) wide (see Criteria), or fn is exactly 0 at a point. When the bracket holds
+     * 0 in its interior, fn is evaluated at 0 before the method starts: a root at 0 is then found at once, and the
+     * method gets the half of the bracket that holds the sign change (the whole bracket where fn(0) is not finite).
      *
-     * A pole inside the bracket changes sign like a root, and is returned as one (a later version may report a pole as
-     * an error). |fn(value)| alone does not tell them apart: a well-conditioned root can have a large |fn| nearby, a
-     * pole a small one. Where fn may have poles, compare |fn(value)| with |fn| a little to each side, at value +-
-     * 1024 abs_error: it grows away from a root and falls away from a pole. A point that lands exactly on a pole, where
-     * fn is infinite, is error::non_finite. fn's exceptions pass through unchanged.
-     *
-     * Choosing a method: Brent by default. Toms748 costs about the same, with a worst case of about 4 evaluations per
-     * halving of the bracket where Brent's grows with the square of the halvings. AndersonBjorck where fn is strongly
-     * curved near one end of the bracket (a logarithm, 1/x) or the sign change is at 0. Bisection where fn is rough,
-     * its count must be predictable, or the root has odd multiplicity ((x - 1)^3: 54 evaluations, against Ridders' 86
-     * and Brent's 156). Ridders, RegulaFalsi and Illinois are teaching examples. For a value-only fn, not a derivative
-     * method with a numerical derivative.
-     * Each returns a point and a bound on its distance to the sign change, not the final bracket.
+     * Newton and Halley take their derivatives from fn, which then returns a std::pair, std::tuple or std::array of
+     * exactly T (the value, f', f''), or from separate callables passed after fn (the overloads with dfn); the other
+     * methods accept such an fn too and use its first element. A pole inside the bracket changes sign like a root,
+     * and is returned as one (see Preconditions); a later version may report a pole as an error.
      *
      * @code
      * namespace rt = nxx::roots;
@@ -3046,25 +3262,56 @@ namespace nxx::roots {
      * auto const s = rt::solve<rt::Bisection>(fn, rt::Bracket{0.0, 1.0}, {.rel_tol = 1e-8});
      * auto const n = rt::solve<rt::Newton>([](double x) { return std::pair{x * x - 2.0, 2.0 * x}; },
      *                                      rt::Bracket{1.0, 2.0});
+     * if (!s) std::println("no root: {}", s.error()); // if fn has one sign on [0, 1]: no root: no_sign_change
      * @endcode
      *
      * @tparam M The method: `Bisection`, `Brent`, `Toms748`, `AndersonBjorck`, `Ridders`, `RegulaFalsi`, `Illinois`,
-     *           `Newton`, `Halley`, or a default-constructible bracketing_method (a method with parameters is given
-     *           as a value).
+     *           `Newton`, `Halley`, or a default-constructible bracketing_method of your own (pass a method with
+     *           parameters as a value).
      * @tparam T The real type, deduced from @p bracket.
      * @tparam F A callable taking T const & and returning T (for a class type T, T itself or a built-in arithmetic
-     *           type, not an expression template; for a built-in T, anything convertible to T), or (for Newton and
-     *           Halley, which need it) a std::pair, std::tuple or std::array of exactly T: the value and the
-     *           derivatives. For Newton on a fn without a derivative, pass the derivative as a callable after fn, use
-     *           nxx::deriv::derivative_of, or use Secant or Brent.
-     * @param fn The function.
-     * @param bracket An interval in which fn changes sign.
-     * @param criteria When to stop; it converts to T, so `{.rel_tol = 1e-10}` works for any T.
-     * @return The root and a bound on its distance to a sign change of fn; error::non_finite if an end, a tolerance or
-     *         a value of fn is not finite or a tolerance is negative; error::no_sign_change if fn has the same sign at
-     *         both ends; error::not_converged if the method cannot go on (not reached by the library's methods);
-     *         error::invalid_step if a method of one's own broke the contract of bracketing_method. Any other error a
-     *         method of one's own returns passes through.
+     *           type, not an expression template; for a built-in T, anything convertible to T), or a std::pair,
+     *           std::tuple or std::array of exactly T: the value and the derivatives, which Newton and Halley need.
+     * @param fn The function whose root you want.
+     * @param bracket An interval in which fn changes sign, its ends in either order.
+     * @param criteria When to stop. It converts to T, so `{.rel_tol = 1e-10}` works for any T.
+     * @return The root and a bound on its distance to a sign change of fn, or why there is none.
+     *
+     * @par Preconditions
+     * - For the result to be a root, you must pass an fn that is continuous on the bracket; otherwise the sign change
+     *   that solve() returns may be a jump or a pole, and no error tells you so. The manual's "Handle failures" shows
+     *   how to tell a pole from a root.
+     *
+     * @par Errors
+     * - error::non_finite if an end of the bracket or a tolerance is not finite, or a tolerance is negative; fn is
+     *   not called then.
+     * - error::non_finite if fn returns an infinite or NaN value at an end of the bracket, or at a point the method
+     *   tries, such as a point that lands exactly on a pole: keep the bracket inside fn's domain. An infinite value
+     *   at an end is an error although its sign is known; a later version may accept it.
+     * - error::no_sign_change if fn has the same sign at both ends and is 0 at neither: get a bracket from search(),
+     *   or start an open method from a guess.
+     * - error::not_converged if the method can place no point strictly inside the bracket, which the library's
+     *   methods do not reach.
+     * - error::invalid_step if a method of your own broke the contract of bracketing_method. Any other error that a
+     *   method of your own returns passes through unchanged.
+     * - No error for a derivative: where f' or f'' is 0 or not finite, the method takes a bisection step instead, and
+     *   Halley takes Newton's step where only f'' fails.
+     *
+     * @par Complexity
+     * 2 evaluations of fn at the ends, 1 at 0 for a bracket around 0, then the method's own: see the method's
+     * Complexity. There is no iteration cap on a bracket. Every method ends, since each bracket is nested in the
+     * last, but with the default tolerances a sign change near 0 can take very long (see Criteria). Which points
+     * the method evaluates, and how many within its bound, are unspecified.
+     *
+     * @par Accuracy
+     * Bound: a point where fn, as evaluated, changes sign lies within abs_error of value, and abs_error is at most
+     * 2 tol(value) (@f$|x - x^*| \le 2\,\mathrm{tol}(x)@f$), for every method. Where fn is exactly 0 at value,
+     * abs_error is tol(value). The bound saturates at max where the distance exceeds what T holds, which takes
+     * tolerances near max. It does not cover fn's own rounding: the root of the exact function may lie further away,
+     * by fn's rounding error divided by |f'|, which no method can see.
+     *
+     * @see Root, Criteria, search()
+     * @since 2.0
      */
     // criteria is a non-deduced context (type_identity_t), so T comes from the bracket alone and a braced list of
     // doubles converts to a multiprecision T.
@@ -3076,22 +3323,32 @@ namespace nxx::roots {
     { return detail::on_bracket(M{}, fn, bracket, criteria); }
 
     /**
-     * @brief A root of @p fn in @p bracket by the method @p m, given as a value: for a method of one's own with
-     * parameters, as solve<M>(fn, bracket) otherwise.
+     * @brief Finds a root of @p fn in @p bracket by the method @p m, given as a value.
+     *
+     * The same as `solve<M>(fn, bracket)`, for a method of your own that has parameters, or for any method you hold as
+     * a value.
      *
      * @code
      * namespace rt = nxx::roots;
      * auto const r = rt::solve(rt::Toms748{}, fn, rt::Bracket{1.0, 2.0}, {.rel_tol = 1e-12});
      * @endcode
      *
-     * @tparam M The method: a bracketing_method.
+     * @tparam M The method's type: a bracketing_method.
      * @tparam T The real type, deduced from @p bracket.
      * @tparam F As for solve<M>(fn, bracket).
-     * @param m The method.
-     * @param fn The function.
-     * @param bracket An interval in which fn changes sign.
+     * @param m The method, which solve() only reads.
+     * @param fn The function whose root you want.
+     * @param bracket An interval in which fn changes sign, its ends in either order.
      * @param criteria When to stop.
      * @return As for solve<M>(fn, bracket).
+     *
+     * @par Preconditions
+     * - As for solve<M>(fn, bracket).
+     *
+     * @par Errors
+     * As for solve<M>(fn, bracket).
+     *
+     * @since 2.0
      */
     template<typename M, real T, typename F>
     requires(!detail::is_observer<M>) && bracketing_method<M, T, std::remove_reference_t<F>>
@@ -3101,11 +3358,12 @@ namespace nxx::roots {
     { return detail::on_bracket(m, fn, bracket, criteria); }
 
     /**
-     * @brief As solve<M>(fn, bracket), each step reported to an observer: `o(step)` with the Step<T> after the
-     * method's start and after each step, the ends in order.
+     * @brief Finds a root of @p fn in @p bracket by the method @p M, and reports each step to an observer.
      *
-     * The observed run computes exactly what an unobserved one does. An lvalue observer is kept by reference, an
-     * rvalue by value; it is called as a non-const callable, must return void, and its exceptions pass through.
+     * The same as `solve<M>(fn, bracket)`, and it computes exactly what that call does. It calls `o(step)` with the
+     * Step<T> after the method's start and after each step, the ends in order. An lvalue observer is kept by
+     * reference, an rvalue by value; it is called as a non-const callable, must return void, and its exceptions pass
+     * through.
      *
      * @code
      * namespace rt = nxx::roots;
@@ -3114,14 +3372,22 @@ namespace nxx::roots {
      * @endcode
      *
      * @tparam M The method, as for solve<M>(fn, bracket).
-     * @tparam O The observer's callable.
+     * @tparam O The observer's callable: it takes a Step<T> const & and returns void.
      * @tparam T The real type, deduced from @p bracket.
      * @tparam F As for solve<M>(fn, bracket).
      * @param o The observer, made by observer().
-     * @param fn The function.
-     * @param bracket An interval in which fn changes sign.
+     * @param fn The function whose root you want.
+     * @param bracket An interval in which fn changes sign, its ends in either order.
      * @param criteria When to stop.
      * @return As for solve<M>(fn, bracket).
+     *
+     * @par Preconditions
+     * - As for solve<M>(fn, bracket).
+     *
+     * @par Errors
+     * As for solve<M>(fn, bracket).
+     *
+     * @since 2.0
      */
     template<typename M, typename O, real T, typename F>
     requires std::default_initializable<M> && bracketing_method<M, T, std::remove_reference_t<F>>
@@ -3131,17 +3397,29 @@ namespace nxx::roots {
     { return detail::on_bracket(detail::observed(M{}, std::move(o)), fn, bracket, criteria); }
 
     /**
-     * @brief As solve(m, fn, bracket), each step reported to an observer, as for solve<M>(observer(o), fn, bracket).
-     * @tparam M The method: a bracketing_method.
-     * @tparam O The observer's callable.
+     * @brief Finds a root of @p fn in @p bracket by the method @p m, given as a value, and reports each step to an
+     * observer.
+     *
+     * The same as `solve(m, fn, bracket)`, with the observer of `solve<M>(observer(o), fn, bracket)`.
+     *
+     * @tparam M The method's type: a bracketing_method.
+     * @tparam O The observer's callable: it takes a Step<T> const & and returns void.
      * @tparam T The real type, deduced from @p bracket.
      * @tparam F As for solve<M>(fn, bracket).
-     * @param m The method.
+     * @param m The method, which solve() only reads.
      * @param o The observer, made by observer().
-     * @param fn The function.
-     * @param bracket An interval in which fn changes sign.
+     * @param fn The function whose root you want.
+     * @param bracket An interval in which fn changes sign, its ends in either order.
      * @param criteria When to stop.
      * @return As for solve<M>(fn, bracket).
+     *
+     * @par Preconditions
+     * - As for solve<M>(fn, bracket).
+     *
+     * @par Errors
+     * As for solve<M>(fn, bracket).
+     *
+     * @since 2.0
      */
     template<typename M, typename O, real T, typename F>
     requires bracketing_method<M, T, std::remove_reference_t<F>> && detail::gives<F, T, values_of<M>>
@@ -3153,39 +3431,60 @@ namespace nxx::roots {
     { return detail::on_bracket(detail::observed(m, std::move(o)), fn, bracket, criteria); }
 
     /**
-     * @brief A root of @p fn from @p guess by the open method @p M: Newton, Halley, Secant, Steffensen, or an
-     * open_method of one's own.
+     * @brief Finds a root of @p fn from @p guess by the open method @p M.
      *
      * The method iterates from the guess until fn's values at two consecutive iterates have opposite signs, then
-     * continues inside that bracket (Newton and Halley safeguarded, Secant and Steffensen as Brent), so the result is a
-     * verified sign change with a bound, as for the bracketing methods. It returns a root, the first sign change its
-     * iterates cross, not necessarily the one nearest the guess; from a guess already within tol of a root it takes one
-     * step past it (2 evaluations). error::not_converged where it finds no sign change within the cap (4 times the bits
-     * of T: 212 steps in double) or cannot take a step: a cycle, a divergence, f' = 0, a multiple root at 0 with the
-     * default abs_tol. A bracket solves those.
+     * continues inside that bracket (Newton and Halley safeguarded, Secant and Steffensen as Brent). So the result is
+     * a verified sign change with a bound, as for the bracketing methods: the first sign change the iterates cross,
+     * not necessarily the root nearest the guess.
      *
      * @code
      * namespace rt = nxx::roots;
      * auto const fdf = [](double x) { return std::pair{x * x - 2.0, 2.0 * x}; };
-     * auto const n = rt::solve<rt::Newton>(fdf, 1.0);                              // 7 evaluations
+     * auto const n = rt::solve<rt::Newton>(fdf, 1.0);                                  // 7 evaluations
      * auto const s = rt::solve<rt::Secant>([](double x) { return x * x - 2.0; }, 1.0); // 9
+     * if (!n) std::println("no root: {}", n.error()); // from the guess 0.0, where f' is 0: no root: not_converged
      * @endcode
      *
-     * @tparam M The method: `Newton`, `Halley`, `Secant`, `Steffensen`, or a default-constructible open_method (a
-     *           method with parameters is given as a value).
+     * @tparam M The method: `Newton`, `Halley`, `Secant`, `Steffensen`, or a default-constructible open_method of
+     *           your own (pass a method with parameters as a value).
      * @tparam T The real type, deduced from @p guess.
      * @tparam F A callable taking T const &: for Secant and Steffensen returning T (for a class type T, T itself or a
      *           built-in arithmetic type, not an expression template; for a built-in T, anything convertible to T),
-     *           for Newton and Halley a std::pair, std::tuple or std::array of exactly T (the value, f', f''). For
-     *           Newton on a fn without a derivative, pass the derivative as a callable after fn, use
-     *           nxx::deriv::derivative_of, or use Secant.
-     * @param fn The function.
-     * @param guess The starting point.
-     * @param criteria When to stop; it converts to T.
-     * @return The root and a bound on its distance to a sign change of fn; error::non_finite if the guess, a tolerance
-     *         or a value of fn is not finite or a tolerance is negative; error::not_converged if the method found no
-     *         root; error::invalid_step if a method of one's own broke the contract of open_method. Any other error a
-     *         method of one's own returns passes through.
+     *           for Newton and Halley a std::pair, std::tuple or std::array of exactly T (the value, f', f'').
+     * @param fn The function whose root you want.
+     * @param guess The point to start from.
+     * @param criteria When to stop. It converts to T, so `{.rel_tol = 1e-10}` works for any T.
+     * @return The root and a bound on its distance to a sign change of fn, or why there is none.
+     *
+     * @par Preconditions
+     * - As for solve<M>(fn, bracket), wherever the iterates go.
+     *
+     * @par Errors
+     * - error::non_finite if the guess or a tolerance is not finite, or a tolerance is negative; fn is not called
+     *   then.
+     * - error::non_finite if fn returns an infinite or NaN value at the guess or at an iterate. An iterate can leave
+     *   fn's domain: a bracket inside the domain prevents that.
+     * - error::not_converged if the iterates show no sign change within the cap, 4 times the bits of T steps (212 in
+     *   double): a cycle, a divergence, a guess very far from the root, or a multiple root at 0 with the default
+     *   abs_tol. Use a bracket, which search() can find, or set abs_tol for a root at 0.
+     * - error::not_converged if the method cannot take a step: f' is 0 or not finite, a separate derivative returns
+     *   a std::expected without a value, Secant's two values are equal, or the step would overflow. Start from
+     *   another guess, or use a bracket.
+     * - error::invalid_step if a method of your own broke the contract of open_method. Any other error that a
+     *   method of your own returns passes through unchanged.
+     *
+     * @par Complexity
+     * At most 4 times the bits of T steps without a sign change, then the steps on the bracket, which have no cap
+     * (see solve<M>(fn, bracket)); the method's Complexity gives typical counts. From a guess already within tol of
+     * a root the method still takes one step past it: measured in double, 2 evaluations for Newton and Halley, and 4
+     * for Secant. Which points the method evaluates, and how many within these bounds, are unspecified.
+     *
+     * @par Accuracy
+     * As for solve<M>(fn, bracket).
+     *
+     * @see Root, Criteria
+     * @since 2.0
      */
     template<typename M, real T, typename F>
     requires std::default_initializable<M> && open_method<M, T, std::remove_reference_t<F>>
@@ -3195,16 +3494,27 @@ namespace nxx::roots {
     { return detail::on_guess(M{}, fn, guess, criteria); }
 
     /**
-     * @brief A root of @p fn from @p guess by the open method @p m, given as a value: for a method of one's own with
-     * parameters, as solve<M>(fn, guess) otherwise.
-     * @tparam M The method: an open_method.
+     * @brief Finds a root of @p fn from @p guess by the open method @p m, given as a value.
+     *
+     * The same as `solve<M>(fn, guess)`, for a method of your own that has parameters, or for any method you hold as a
+     * value.
+     *
+     * @tparam M The method's type: an open_method.
      * @tparam T The real type, deduced from @p guess.
      * @tparam F As for solve<M>(fn, guess).
-     * @param m The method.
-     * @param fn The function.
-     * @param guess The starting point.
+     * @param m The method, which solve() only reads.
+     * @param fn The function whose root you want.
+     * @param guess The point to start from.
      * @param criteria When to stop.
      * @return As for solve<M>(fn, guess).
+     *
+     * @par Preconditions
+     * - As for solve<M>(fn, guess).
+     *
+     * @par Errors
+     * As for solve<M>(fn, guess).
+     *
+     * @since 2.0
      */
     template<typename M, real T, typename F>
     requires(!detail::is_observer<M>) && open_method<M, T, std::remove_reference_t<F>>
@@ -3214,22 +3524,31 @@ namespace nxx::roots {
     { return detail::on_guess(m, fn, guess, criteria); }
 
     /**
-     * @brief As solve<M>(fn, guess), each step reported to an observer: `o(step)` with the Step<T> after the method's
-     * start and after each step.
+     * @brief Finds a root of @p fn from @p guess by the open method @p M, and reports each step to an observer.
      *
-     * Before the first sign change the step holds the last two iterates, in order (one point after a start that
-     * evaluates only the guess; Secant's start holds its first two), its point
-     * the latest; after it, the bracket. The observed run computes exactly what an unobserved one does.
+     * The same as `solve<M>(fn, guess)`, and it computes exactly what that call does. It calls `o(step)` with the
+     * Step<T> after the method's start and after each step. Before the first sign change the step holds the last two
+     * iterates, in order (one point after a start that evaluates only the guess; Secant's start holds its first two),
+     * and its point is the latest; after it, the step holds the bracket. The observer is kept and called as for
+     * solve<M>(observer(o), fn, bracket).
      *
      * @tparam M The method, as for solve<M>(fn, guess).
-     * @tparam O The observer's callable.
+     * @tparam O The observer's callable: it takes a Step<T> const & and returns void.
      * @tparam T The real type, deduced from @p guess.
      * @tparam F As for solve<M>(fn, guess).
      * @param o The observer, made by observer().
-     * @param fn The function.
-     * @param guess The starting point.
+     * @param fn The function whose root you want.
+     * @param guess The point to start from.
      * @param criteria When to stop.
      * @return As for solve<M>(fn, guess).
+     *
+     * @par Preconditions
+     * - As for solve<M>(fn, guess).
+     *
+     * @par Errors
+     * As for solve<M>(fn, guess).
+     *
+     * @since 2.0
      */
     template<typename M, typename O, real T, typename F>
     requires std::default_initializable<M> && open_method<M, T, std::remove_reference_t<F>>
@@ -3239,17 +3558,29 @@ namespace nxx::roots {
     { return detail::on_guess(detail::observed(M{}, std::move(o)), fn, guess, criteria); }
 
     /**
-     * @brief As solve(m, fn, guess), each step reported to an observer, as for solve<M>(observer(o), fn, guess).
-     * @tparam M The method: an open_method.
-     * @tparam O The observer's callable.
+     * @brief Finds a root of @p fn from @p guess by the open method @p m, given as a value, and reports each step to
+     * an observer.
+     *
+     * The same as `solve(m, fn, guess)`, with the observer of `solve<M>(observer(o), fn, guess)`.
+     *
+     * @tparam M The method's type: an open_method.
+     * @tparam O The observer's callable: it takes a Step<T> const & and returns void.
      * @tparam T The real type, deduced from @p guess.
      * @tparam F As for solve<M>(fn, guess).
-     * @param m The method.
+     * @param m The method, which solve() only reads.
      * @param o The observer, made by observer().
-     * @param fn The function.
-     * @param guess The starting point.
+     * @param fn The function whose root you want.
+     * @param guess The point to start from.
      * @param criteria When to stop.
      * @return As for solve<M>(fn, guess).
+     *
+     * @par Preconditions
+     * - As for solve<M>(fn, guess).
+     *
+     * @par Errors
+     * As for solve<M>(fn, guess).
+     *
+     * @since 2.0
      */
     template<typename M, typename O, real T, typename F>
     requires open_method<M, T, std::remove_reference_t<F>> && detail::gives<F, T, values_of<M>>
@@ -3261,28 +3592,20 @@ namespace nxx::roots {
     { return detail::on_guess(detail::observed(m, std::move(o)), fn, guess, criteria); }
 
     /**
-     * @brief Newton on @p bracket with the derivative as a separate callable: the same as Newton on a fn returning
-     * (f, f'), with each callable evaluated once per point. Also for a method of one's own that declares
-     * `values = 2`.
+     * @brief Finds a root of @p fn in @p bracket by Newton's method, with the derivative as a separate callable.
      *
-     * The derivative may return a value, as fn does, or a std::expected whose value converts to T (its error is never
-     * read), such as the callable nxx::deriv::derivative_of(fn) or a lambda around nxx::deriv::derivative(fn, x, h)
-     * with a step of one's own. A std::expected without a value counts as a derivative that is not finite: on a
-     * bracket the step is a
-     * bisection step, from a guess the method ends with error::not_converged, and Halley takes Newton's step where only
-     * f'' failed. A numerical derivative fails where fn is not finite at a node or the stencil cannot be formed (a
-     * point near max, a step below the resolution of x); a fn that stays finite outside its domain gives a finite,
-     * wrong derivative instead, so return NaN there. Only the value is read: nxx::deriv::Ridders' error estimate does
-     * not steer the search.
+     * The same as Newton on an fn that returns (f, f'), with each callable evaluated once per point. It also serves a
+     * method of your own that declares `values = 2`. The forms with separate derivatives take the method by name
+     * only: with a method value or an observer, fn is one callable that returns the values, as in the last example.
      *
-     * A numerical derivative is a convenience. With nxx::deriv's default `Central<2>` a point costs 3 calls of fn for
-     * Newton and 6 for Halley, about twice Secant from a guess and two to three times Brent on a bracket for a
-     * value-only fn; with nxx::deriv::Ridders, 6 to 11 times Secant. The bound never depends on the derivative, but from a guess
-     * the iterates can: where |f'| is as small as the derivative's own error, at a multiple root or a stationary point,
-     * Newton can stall into error::not_converged ((x - 1)^3 from 2) or jump far. A bracket always converges.
-     *
-     * The separate-derivative forms take the method by name only: with a method value or an observer, fn is one
-     * callable returning the values, as in the last example.
+     * dfn may return a value, as fn does, or a std::expected whose value converts to T (its error is never read),
+     * such as the callable nxx::deriv::derivative_of(fn), or a lambda around nxx::deriv::derivative(fn, x, h) with a
+     * step of your own. A std::expected without a value counts as a derivative that is not finite: on a bracket the
+     * step is then a bisection step, from a guess the method ends with error::not_converged, and Halley takes
+     * Newton's step where only f'' failed. A numerical derivative fails where fn is not finite at a node or the
+     * stencil cannot be formed (a point near max, a step below the resolution of x). An fn that stays finite outside
+     * its domain gives a finite, wrong derivative instead, so make it return NaN there. Only the value is read: the
+     * error estimate of nxx::deriv::Ridders doesn't steer the search.
      *
      * @code
      * namespace rt = nxx::roots;
@@ -3299,16 +3622,36 @@ namespace nxx::roots {
      * A misuse fails one of the constraints, named in the compiler's message: detail::value_valued (fn returns a
      * value, not a tuple or a std::expected), detail::derivative_valued (the derivatives), bracketing_method and
      * open_method (the method and the start).
-     * @tparam M Newton, or a default-constructible bracketing_method with `values = 2`.
+     *
+     * @tparam M Newton, or a default-constructible bracketing_method of your own with `values = 2`.
      * @tparam T The real type, deduced from @p bracket.
      * @tparam F A callable taking T const & and returning T (for a class type T, T itself or a built-in arithmetic
      *           type, not an expression template; for a built-in T, anything convertible to T).
      * @tparam D The derivative: a callable as F, or one returning a std::expected whose value converts to T.
-     * @param fn The function.
-     * @param dfn Its derivative.
-     * @param bracket An interval in which fn changes sign.
+     * @param fn The function whose root you want.
+     * @param dfn Its derivative, f'.
+     * @param bracket An interval in which fn changes sign, its ends in either order.
      * @param criteria When to stop.
-     * @return As for a bracket.
+     * @return As for solve<M>(fn, bracket).
+     *
+     * @par Preconditions
+     * - As for solve<M>(fn, bracket).
+     *
+     * @par Errors
+     * As for solve<M>(fn, bracket); a derivative that fails is not an error on a bracket.
+     *
+     * @par Complexity
+     * As for Newton, with fn and dfn each called once per point. The calls of fn inside a numerical derivative come
+     * on top: with nxx::deriv's default `Central<2>` a point costs 3 calls of fn for Newton and 6 for Halley
+     * (measured in double: 24 calls for x^2 - 2 on [1, 2], where Newton with an exact f' takes 8 evaluations).
+     *
+     * @par Accuracy
+     * As for solve<M>(fn, bracket): the bound never depends on the derivative. From a guess the iterates do. Where
+     * |f'| is as small as the numerical derivative's own error, at a multiple root or a stationary point, Newton can
+     * stall into error::not_converged ((x - 1)^3 from 2) or jump far; on a bracket it always converges.
+     *
+     * @see nxx::deriv::derivative_of()
+     * @since 2.0
      */
     template<typename M, real T, typename F, typename D>
     requires(values_of<M> == 2) && detail::value_valued<F, T> && detail::derivative_valued<D, T>
@@ -3323,18 +3666,29 @@ namespace nxx::roots {
     }
 
     /**
-     * @brief Newton from @p guess with the derivative as a separate callable. Also for an open method of one's own
-     * that declares `values = 2`.
-     * @tparam M Newton, or a default-constructible open_method with `values = 2`.
+     * @brief Finds a root of @p fn from @p guess by Newton's method, with the derivative as a separate callable.
+     *
+     * The same as Newton on an fn that returns (f, f'); it also serves an open method of your own that declares
+     * `values = 2`. dfn is treated as for the overload on a bracket.
+     *
+     * @tparam M Newton, or a default-constructible open_method of your own with `values = 2`.
      * @tparam T The real type, deduced from @p guess.
      * @tparam F A callable taking T const & and returning T (for a class type T, T itself or a built-in arithmetic
      *           type, not an expression template; for a built-in T, anything convertible to T).
      * @tparam D The derivative: a callable as F, or one returning a std::expected whose value converts to T.
-     * @param fn The function.
-     * @param dfn Its derivative.
-     * @param guess The starting point.
+     * @param fn The function whose root you want.
+     * @param dfn Its derivative, f'.
+     * @param guess The point to start from.
      * @param criteria When to stop.
-     * @return As from a guess.
+     * @return As for solve<M>(fn, guess).
+     *
+     * @par Preconditions
+     * - As for solve<M>(fn, guess).
+     *
+     * @par Errors
+     * As for solve<M>(fn, guess); a derivative that fails makes the step unusable, which is error::not_converged.
+     *
+     * @since 2.0
      */
     template<typename M, real T, typename F, typename D>
     requires(values_of<M> == 2) && detail::value_valued<F, T> && detail::derivative_valued<D, T>
@@ -3349,20 +3703,32 @@ namespace nxx::roots {
     }
 
     /**
-     * @brief Halley on @p bracket with the first and second derivatives as separate callables. Also for a method of
-     * one's own that declares `values = 3`.
-     * @tparam M Halley, or a default-constructible bracketing_method with `values = 3`.
+     * @brief Finds a root of @p fn in @p bracket by Halley's method, with the first and second derivatives as
+     * separate callables.
+     *
+     * The same as Halley on an fn that returns (f, f', f''); it also serves a method of your own that declares
+     * `values = 3`. dfn and d2fn are treated as dfn is for Newton on a bracket.
+     *
+     * @tparam M Halley, or a default-constructible bracketing_method of your own with `values = 3`.
      * @tparam T The real type, deduced from @p bracket.
      * @tparam F A callable taking T const & and returning T (for a class type T, T itself or a built-in arithmetic
      *           type, not an expression template; for a built-in T, anything convertible to T).
      * @tparam D The first derivative: a callable as F, or one returning a std::expected whose value converts to T.
      * @tparam D2 The second derivative: as D.
-     * @param fn The function.
-     * @param dfn Its first derivative.
-     * @param d2fn Its second derivative.
-     * @param bracket An interval in which fn changes sign.
+     * @param fn The function whose root you want.
+     * @param dfn Its first derivative, f'.
+     * @param d2fn Its second derivative, f''.
+     * @param bracket An interval in which fn changes sign, its ends in either order.
      * @param criteria When to stop.
-     * @return As for a bracket.
+     * @return As for solve<M>(fn, bracket).
+     *
+     * @par Preconditions
+     * - As for solve<M>(fn, bracket).
+     *
+     * @par Errors
+     * As for solve<M>(fn, bracket); a derivative that fails is not an error on a bracket.
+     *
+     * @since 2.0
      */
     template<typename M, real T, typename F, typename D, typename D2>
     requires(values_of<M> == 3) && detail::value_valued<F, T> && detail::derivative_valued<D, T>
@@ -3385,20 +3751,33 @@ namespace nxx::roots {
     }
 
     /**
-     * @brief Halley from @p guess with the first and second derivatives as separate callables. Also for an open
-     * method of one's own that declares `values = 3`.
-     * @tparam M Halley, or a default-constructible open_method with `values = 3`.
+     * @brief Finds a root of @p fn from @p guess by Halley's method, with the first and second derivatives as
+     * separate callables.
+     *
+     * The same as Halley on an fn that returns (f, f', f''); it also serves an open method of your own that declares
+     * `values = 3`. dfn and d2fn are treated as dfn is for Newton on a bracket.
+     *
+     * @tparam M Halley, or a default-constructible open_method of your own with `values = 3`.
      * @tparam T The real type, deduced from @p guess.
      * @tparam F A callable taking T const & and returning T (for a class type T, T itself or a built-in arithmetic
      *           type, not an expression template; for a built-in T, anything convertible to T).
      * @tparam D The first derivative: a callable as F, or one returning a std::expected whose value converts to T.
      * @tparam D2 The second derivative: as D.
-     * @param fn The function.
-     * @param dfn Its first derivative.
-     * @param d2fn Its second derivative.
-     * @param guess The starting point.
+     * @param fn The function whose root you want.
+     * @param dfn Its first derivative, f'.
+     * @param d2fn Its second derivative, f''.
+     * @param guess The point to start from.
      * @param criteria When to stop.
-     * @return As from a guess.
+     * @return As for solve<M>(fn, guess).
+     *
+     * @par Preconditions
+     * - As for solve<M>(fn, guess).
+     *
+     * @par Errors
+     * As for solve<M>(fn, guess); a first derivative that fails makes the step unusable, which is
+     * error::not_converged, and where only the second fails the method takes Newton's step.
+     *
+     * @since 2.0
      */
     template<typename M, real T, typename F, typename D, typename D2>
     requires(values_of<M> == 3) && detail::value_valued<F, T> && detail::derivative_valued<D, T>
@@ -3417,7 +3796,6 @@ namespace nxx::roots {
         return nxx::roots::solve<M>(joined, guess, criteria);
     }
 
-    /** @cond INTERNAL */
     namespace detail {
 
         /**
@@ -3446,6 +3824,13 @@ namespace nxx::roots {
 
         /**
          * @brief The outward search behind search() (`PHASE5_API.md`).
+         *
+         * Outline: evaluate fn at x0, then at x0 - h and x0 + h for a step h that grows by 3/2 per round, until a
+         * value has the other sign than fn(x0): the bracket is that point and the side's last point of x0's sign. A
+         * side that meets a value that is not finite stops growing and bisects between its last finite point and that
+         * edge, at most as many times as T has bits. A side ends when its next point cannot be formed or its probes
+         * are used up; the search ends when both sides have ended, when h can grow no more, or at the cap.
+         *
          * @param fn The function.
          * @param x0 The start.
          * @return The bracket, or error::non_finite or error::no_sign_change.
@@ -3461,7 +3846,7 @@ namespace nxx::roots {
             // underflows to 0 for |x0| below 25 denorm_min.
             T h = x0 == T(0) ? T(T(1) / T(50)) : T(math::abs(x0) / T(50));
             if (h == T(0)) h = T(std::numeric_limits<T>::denorm_min());
-            // A type whose denorm_min() is 0, where the standard says min() (independent reviews of Phase 5).
+            // A type whose denorm_min() is 0, where the standard says min().
             if (h == T(0)) h = math::abs(x0);
             T const growth = T(T(3) / T(2));
             T const half_max = T(detail::largest<T>() / T(2));
@@ -3508,8 +3893,8 @@ namespace nxx::roots {
                 }
                 if (!sides[0].alive && !sides[1].alive) return std::unexpected(error::no_sign_change);
                 // h grows by 3/2 where that fits: h (3/2) below max / 2, and above it h + h / 2, checked (the same
-                // value in binary, where h / 2 is exact). A guard h <= max / (3/2) let 1.5 h overflow where the quotient
-                // rounds up, as in double and std::float16_t (independent reviews of Phase 5). Else no larger step.
+                // value in binary, where h / 2 is exact). A guard h <= max / (3/2) would let 1.5 h overflow where the
+                // quotient rounds up, as in double and std::float16_t. Else no larger step.
                 if (h <= half_max)
                     h = T(h * growth);
                 else if (detail::sum_fits(h, T(h / T(2))))
@@ -3521,45 +3906,57 @@ namespace nxx::roots {
         }
 
     } // namespace detail
-    /** @endcond */
 
     /**
-     * @brief A bracket around a sign change of @p fn, searched outward from @p x0.
+     * @brief Finds a bracket around a sign change of @p fn by searching outward from @p x0.
      *
      * fn is evaluated at x0, then at x0 - h and x0 + h for h = |x0| / 50 (1/50 at x0 = 0) growing by 3/2 per step,
-     * until fn's sign differs from its sign at x0. The result is the narrowest bracket that shows the sign change: the
-     * last point on that side where fn had x0's sign, and the new point, in order; {x, x} where fn is exactly 0 at x,
-     * which solve() returns at once as a root. x0 sets the scale of the search, so a quantity searches at its own
-     * scale; from a tiny x0 a root at scale 1 can lie beyond the cap. At most 4 times the bits of T steps (212 in
-     * double, so at most 425 evaluations), and no step that would pass max: from x0 = max, whose largest step is
-     * 0.77 max, the search reaches down to 0.23 max.
+     * until fn's sign differs from its sign at x0. The result is the narrowest bracket that shows the sign change:
+     * the last point on that side where fn had x0's sign, and the new point; or {x, x} where fn is exactly 0 at x,
+     * which solve() returns at once as a root. Pass the bracket to solve() with a bracketing method.
      *
-     * Where fn is not finite at a point (outside its domain), that side bisects towards its last finite point, at most
-     * as many times as T has bits, to find a root near the domain's edge. Where fn is finite outside its domain,
-     * return NaN there, so that the search does not cross the edge: a pole at the edge, as van der Waals' at its
-     * co-volume, would otherwise be bracketed.
+     * x0 sets the scale of the search, so a quantity searches at its own scale; from a tiny x0 a root at scale 1 can
+     * lie beyond the cap. No step passes max: from x0 = max, whose largest step is 0.77 max, the search reaches down
+     * to 0.23 max. Where fn is not finite at a point (outside its domain), that side bisects towards its last finite
+     * point, at most as many times as T has bits, to find a root near the domain's edge.
      *
-     * What it cannot find: a root of even multiplicity (unless fn is exactly 0 at a point it tries), two roots within
-     * one step (x^2 - 2 from 100), a root beyond a region where fn is not finite on the same side, and a sign change
-     * beyond the cap. A pole brackets like a root (tan x from 1.4), and solve() then returns the pole; solve()'s
-     * comment says how to tell a pole from a root. The bracket need not hold the root nearest x0,
-     * and where several roots lie in it, solve() returns one of them.
+     * The search cannot find a root of even multiplicity (unless fn is exactly 0 at a point it tries), two roots
+     * within one step (x^2 - 2 from 100), or a root beyond a region where fn is not finite on the same side. A pole
+     * brackets like a root (tan x from 1.4), and solve() then returns the pole. The bracket need not hold the root
+     * nearest x0, and where several roots lie in it, solve() returns one of them.
      *
      * @code
      * namespace rt = nxx::roots;
      * auto const f = [](double t) { return std::exp(20.0 - 5000.0 / t) - 1.0; };
      * auto const r = rt::search(f, 300.0) // [231.7, 254.4], 14 evaluations
      *                    .and_then([&](rt::Bracket<double> b) { return rt::solve<rt::Brent>(f, b); }); // 250
+     * if (!r) std::println("no root: {}", r.error()); // for x * x - 2.0 from 100.0: no root: no_sign_change
      * @endcode
      *
-     * @tparam T The real type, deduced from @p x0 (search(fn, 0) deduces int: write 0.0).
+     * @tparam T The real type, deduced from @p x0 (search(fn, 0) deduces int, which is not a real type: write 0.0).
      * @tparam F A callable taking T const & and returning T (for a class type T, T itself or a built-in arithmetic
      *           type, not an expression template; for a built-in T, anything convertible to T), or a std::pair,
      *           std::tuple or std::array of exactly T, whose first element is used.
-     * @param fn The function.
-     * @param x0 The start.
-     * @return The bracket, its ends in order; error::non_finite if x0 or fn(x0) is not finite; error::no_sign_change
-     *         if no sign change was found.
+     * @param fn The function in which you look for a sign change.
+     * @param x0 The point to start from, which also sets the size of the first step.
+     * @return The bracket, its ends in order, or why there is none.
+     *
+     * @par Preconditions
+     * - If fn is finite outside its domain, you must make it return NaN there; otherwise the search crosses the
+     *   domain's edge and may bracket a pole there, as van der Waals' equation has at its co-volume, and no error
+     *   tells you so.
+     *
+     * @par Errors
+     * - error::non_finite if x0 or fn(x0) is not finite: start inside fn's domain.
+     * - error::no_sign_change if the search finds no sign change within its cap, or before both of its sides have
+     *   ended, at max or at an edge of fn's domain: start nearer the root, at its scale.
+     *
+     * @par Complexity
+     * At most 4 times the bits of T steps, of 2 evaluations each: at most 425 evaluations of fn in double. The
+     * example takes 14.
+     *
+     * @see solve()
+     * @since 2.0
      */
     template<real T, typename F>
     requires detail::gives<F, T, 1>
@@ -3572,12 +3969,14 @@ namespace nxx::roots {
 namespace std {
 
     /**
-     * @brief Formats an nxx::roots::error as the name of its enumerator, such as `no_sign_change`, with the format
-     * specification of a string.
+     * @brief The formatter of nxx::roots::error, which writes the name of its enumerator, such as `no_sign_change`,
+     * with the format specification of a string.
      *
      * @code
      * if (!r) std::println("no root: {}", r.error());   // no root: no_sign_change
      * @endcode
+     *
+     * @since 2.0
      */
     template<>
     struct formatter<nxx::roots::error> : formatter<string_view>
@@ -3586,9 +3985,10 @@ namespace std {
          * @brief Writes the name of @p e.
          *
          * @tparam FormatContext The format context.
-         * @param e The error.
-         * @param ctx The format context.
+         * @param e The error to format.
+         * @param ctx The format context, which receives the name.
          * @return The end of the output.
+         * @since 2.0
          */
         template<typename FormatContext>
         auto format(nxx::roots::error e, FormatContext &ctx) const
