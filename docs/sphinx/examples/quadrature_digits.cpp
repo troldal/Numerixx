@@ -11,6 +11,7 @@
 
 #include <boost/multiprecision/cpp_bin_float.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <print>
@@ -31,9 +32,9 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // pi / 4 to 60 digits, from mpmath: an independent value to check each result against.
     bin50 const exact("0.785398163397448309615660845819875721049292349843776455243736");
@@ -113,8 +114,8 @@ digits,default,tanh_sinh
 
     // What the page says. Up to 22 digits the default needs only its first 150 evaluations, fewer than TanhSinh's
     // 172; at 23 it begins to cut; its count never falls as the request tightens, and reaches 18,990 at 48 digits.
-    for (Count const &c : counts)
-        if (!(c.digits > 22 || (c.kronrod == 150 && c.tanh_sinh == 172))) return 4;
+    auto const cheap = [](Count const &c) { return c.digits > 22 || (c.kronrod == 150 && c.tanh_sinh == 172); };
+    if (!std::ranges::all_of(counts, cheap)) return 4;
     if (!(counts[23 - 4].kronrod > 150)) return 5;
     for (std::size_t i = 1; i < counts.size(); ++i)
         if (!(counts[i].kronrod >= counts[i - 1].kronrod)) return 6;
@@ -127,8 +128,8 @@ digits,default,tanh_sinh
                                                  static_cast<double>(counts[30 - 4].kronrod));
     if (!(per_doubling > 3.8 && per_doubling < 4.6)) return 8;
     // TanhSinh's cost rises in one step: 172 evaluations up to 28 digits, 325 from 29 to 48.
-    for (Count const &c : counts)
-        if (!(c.tanh_sinh == (c.digits <= 28 ? 172u : 325u))) return 9;
+    if (!std::ranges::all_of(counts, [](Count const &c) { return c.tanh_sinh == (c.digits <= 28 ? 172u : 325u); }))
+        return 9;
     // At the default request, sqrt(eps), about 25 digits: 420 evaluations for the default and 172 for TanhSinh.
     {
         std::size_t n = 0;
@@ -138,7 +139,7 @@ digits,default,tanh_sinh
         };
         if (!(qd::integrate(fn, bin50(0), bin50(1)) && n == 420)) return 10;
         n = 0;
-        if (!(qd::integrate<qd::TanhSinh>(fn, bin50(0), bin50(1)) && n == 172)) return 11;
+        if (!(qd::integrate<qd::TanhSinh>(fn, bin50(0), bin50(1)) && n == 172)) return 11; // cppcheck-suppress knownConditionTrueFalse ; false positive: fn changes n
     }
     return 0;
 }

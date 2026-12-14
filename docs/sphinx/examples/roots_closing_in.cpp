@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstddef>
 #include <expected>
+#include <numbers>
 #include <print>
 #include <string_view>
 #include <utility>
@@ -36,7 +37,7 @@ namespace {
         std::vector<rt::Step<double>> steps;
         std::vector<Point> points;
         std::expected<rt::Root<double>, rt::error> root;
-        int evaluations;
+        int evaluations = 0;
     };
 
     // A solve by M, each step recorded with the evaluations of fn so far. upper - lower is exact for the brackets here,
@@ -70,13 +71,13 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     auto const square = [](double x) { return x * x - 2.0; };
-    Run const bisection = run<rt::Bisection>(square, rt::Bracket{1.0, 2.0});
-    Run const brent = run<rt::Brent>(square, rt::Bracket{1.0, 2.0});
+    Run const bisection = run<rt::Bisection>(square, rt::Bracket{.lower = 1.0, .upper = 2.0});
+    Run const brent = run<rt::Brent>(square, rt::Bracket{.lower = 1.0, .upper = 2.0});
     if (!bisection.root || !brent.root) return 2;
 
     std::println("method,evaluations,width");
@@ -167,7 +168,7 @@ brent,9,6.66e-16
     // Both roots within their bounds of sqrt(2) = 1.41421356237309504880 (20 digits), plus c: x * x rounds by at most
     // half an ulp of 2 and the subtraction is exact, so the computed sign change lies within 2.2e-16 / |f'| =
     // 2.2e-16 / 2.83 < 8e-17 of sqrt(2); and half an ulp of sqrt(2), 1.2e-16, for the reference held in a double.
-    double const sqrt2 = 1.41421356237309504880;
+    double const sqrt2 = std::numbers::sqrt2;
     for (Run const *r : {&bisection, &brent})
         if (!(std::abs(r->root->value - sqrt2) <= r->root->abs_error + 8e-17 + 1.2e-16)) return 8;
     // "A step can land next to the end it replaces and narrow the bracket little; the next makes up for it": at the
@@ -180,7 +181,8 @@ brent,9,6.66e-16
           && brent.points[5].width < 1e-4 * brent.points[4].width))
         return 9;
     // The same on Wallis's cubic over [2, 3]: the step is the method's, not this function's.
-    Run const wallis = run<rt::Brent>([](double x) { return (x * x - 2.0) * x - 5.0; }, rt::Bracket{2.0, 3.0});
+    Run const wallis =
+        run<rt::Brent>([](double x) { return (x * x - 2.0) * x - 5.0; }, rt::Bracket{ .lower = 2.0, .upper = 3.0 });
     if (!(wallis.root && flat_then_cliff(brent.points) && flat_then_cliff(wallis.points))) return 10;
     return 0;
 }

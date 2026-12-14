@@ -10,11 +10,13 @@
 
 #include "printed.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
 #include <print>
+#include <ranges>
 #include <string_view>
 #include <vector>
 
@@ -33,9 +35,9 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // 100 (atan 70 + atan 30), the closed form, from mpmath at 60 digits (as in quadrature_tolerances.cpp).
     double const exact = 309.39869151241494108699839806789614552002783882631;
@@ -84,8 +86,8 @@ rel_tol,evaluations,estimate,error,floor
 
     // What the page says.
     // From 1e-2 to 1e-12 every estimate meets its request, and the evaluations grow from 150 to 630, never falling.
-    for (std::size_t i = 0; i <= 10; ++i)
-        if (!(runs[i].abs_error <= runs[i].rel_tol * std::abs(runs[i].value))) return 3;
+    auto const meets = [](Run const &r) { return r.abs_error <= r.rel_tol * std::abs(r.value); };
+    if (!std::ranges::all_of(runs | std::views::take(11), meets)) return 3;
     if (!(runs[0].evaluations == 150 && runs[10].evaluations == 630)) return 4;
     for (std::size_t i = 1; i < runs.size(); ++i)
         if (!(runs[i].evaluations >= runs[i - 1].evaluations)) return 5;
@@ -95,23 +97,23 @@ rel_tol,evaluations,estimate,error,floor
     if (!(std::abs(runs[10].abs_error / exact - 4.3e-13) < 0.05e-13 &&
           std::abs(runs[11].abs_error / exact - 2.1e-14) < 0.05e-14))
         return 13;
-    for (std::size_t i = 11; i < runs.size(); ++i)
-        if (!(runs[i].evaluations == 690 && runs[i].abs_error == runs[11].abs_error)) return 6;
+    auto const same_run = [&](Run const &r) { return r.evaluations == 690 && r.abs_error == runs[11].abs_error; };
+    if (!std::ranges::all_of(runs | std::views::drop(11), same_run)) return 6;
     // At 1e-13 that estimate still meets the request; from 1e-14 on it is above it, and the method accepts it as
     // within twice the floor, the default's attainable error.
     if (!(runs[11].abs_error <= runs[11].rel_tol * std::abs(runs[11].value))) return 7;
-    for (std::size_t i = 12; i < runs.size(); ++i)
-        if (!(runs[i].abs_error > runs[i].rel_tol * std::abs(runs[i].value))) return 14;
+    auto const above = [](Run const &r) { return r.abs_error > r.rel_tol * std::abs(r.value); };
+    if (!std::ranges::all_of(runs | std::views::drop(12), above)) return 14;
     double const at_floor = runs[11].abs_error / exact;
     if (!(at_floor > 1.8 * floor && at_floor <= 2.0 * floor)) return 8;
     // At every request the actual error is at least a hundred times smaller than the estimate.
-    for (Run const &r : runs)
-        if (!(100.0 * std::abs(r.value - exact) < r.abs_error)) return 9;
+    if (!std::ranges::all_of(runs, [&](Run const &r) { return 100.0 * std::abs(r.value - exact) < r.abs_error; }))
+        return 9;
     // From 1e-7 on it is within four units in the last place of the integral, 2^-44 for a number in [256, 512); at
     // 1e-9 it is 0, the double nearest the integral.
     double const ulp = std::ldexp(1.0, -44);
-    for (std::size_t i = 5; i < runs.size(); ++i)
-        if (!(std::abs(runs[i].value - exact) <= 4.0 * ulp)) return 10;
+    auto const within = [&](Run const &r) { return std::abs(r.value - exact) <= 4.0 * ulp; };
+    if (!std::ranges::all_of(runs | std::views::drop(5), within)) return 10;
     if (!(runs[7].value == exact)) return 11;
     return 0;
 }

@@ -33,9 +33,9 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
     // clang-format off
     // <search>
     auto const wallis = [](double x) { return (x * x - 2.0) * x - 5.0; };
@@ -71,7 +71,8 @@ int main(int, char **argv)
             return wallis(x);
         },
         0.0);
-    if (!(counted == rt::Bracket{0x1.bade147ae147cp+0, 0x1.4c268f5c28f5dp+1} && calls == 27)) return 2;
+    if (!(counted == rt::Bracket{ .lower = 0x1.bade147ae147cp+0, .upper = 0x1.4c268f5c28f5dp+1 } && calls == 27))
+        return 2;
     if (!(*bracket == *counted)) return 3;
 
     // The root 2.0945514815423265915 (mpmath): within abs_error + c, c = 2e-16 for fn's rounding (x * x, - 2, * x and
@@ -81,8 +82,9 @@ int main(int, char **argv)
     if (!(std::abs(root->value - reference) <= root->abs_error + 2e-16 + 2.3e-16)) return 4;
     if (!(root->abs_error <= 2 * (std::numeric_limits<double>::denorm_min() + 2 * eps * root->value))) return 5;
 
-    // "From a guess of 300 the search tries 294 and 306, then 291 and 309, then 286.5 and 313.5": the steps 300 / 50 = 6
-    // and 6 (3/2)^k, each point exact in a double. A function positive everywhere, so that the search goes on.
+    // "From a guess of 300 the search tries 294 and 306, then 291 and 309, then 286.5 and 313.5": the steps
+    // 300 / 50 = 6 and 6 (3/2)^k, each point exact in a double. A function positive everywhere, so that the search goes
+    // on.
     std::vector<double> tried;
     auto const positive = [&tried](double x) {
         tried.push_back(x);

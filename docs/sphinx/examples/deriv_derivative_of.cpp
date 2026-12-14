@@ -20,11 +20,12 @@ namespace dv = nxx::deriv;
 #include "printed.hpp"
 
 #include <format>
+#include <numbers>
 #include <string>
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <callable>
@@ -74,7 +75,7 @@ the original counted 2 calls
         return 1;
 
     // "The exact values are 0.5, 0.353553390593274 and 0.25": 1 / (2 sqrt 2) to 15 decimals.
-    if (!(std::format("{:.15f}", std::sqrt(2.0) / 4.0) == "0.353553390593274")) return 5;
+    if (!(std::format("{:.15f}", std::numbers::sqrt2 / 4.0) == "0.353553390593274")) return 5;
     // The values: within their estimates of 1 / (2 sqrt x), and bit for bit what derivative<Ridders> gives.
     for (double const x : {1.0, 2.0, 4.0}) {
         auto const d = slope(x);
@@ -85,7 +86,7 @@ the original counted 2 calls
     // holds to half an ulp (1.2e-16 allowed).
     auto const at_two = own_step(2.0);
     if (!at_two || !at_two->abs_error
-        || !(std::abs(at_two->value - std::sqrt(2.0) / 4.0) <= *at_two->abs_error + 1.2e-16))
+        || !(std::abs(at_two->value - std::numbers::sqrt2 / 4.0) <= *at_two->abs_error + 1.2e-16))
         return 6;
     // The copy: Central<2> calls fn twice for f', so the copy counted 2 and the original only the 2 calls made through
     // std::ref.

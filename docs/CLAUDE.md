@@ -53,7 +53,7 @@ a test.
 with the table it holds in a raw string, as the programs compare the output their pages quote (`examples/printed.hpp`):
 
 ```cpp
-if (!docs::capture(argv[0])) return 100;
+if (!docs::capture(argv)) return 100;
 // ... compute, then print the table: a header line, then one row per point
 std::println("request,left,right");
 constexpr std::string_view panels_table = R"(

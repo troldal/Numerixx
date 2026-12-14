@@ -72,9 +72,9 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // The run on the peak at 0, 1 / (1 + x^2), ends after the five levels every run takes.
     Levels const centred = levels_of(0.0);

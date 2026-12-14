@@ -1,5 +1,5 @@
 // What a documentation program prints, captured so that its main can compare it with the output its page quotes.
-// capture(argv[0]) sends stdout to a file named after the program in the current directory (under node, argv[0] is a
+// capture(argv) sends stdout to a file named after the program in the current directory (under node, argv[0] is a
 // host path that Emscripten's file system does not have); printed() reads it back, and writes it to stderr too, where
 // the test's log shows it. A page quotes the expected output from a raw string in its program, which starts on
 // the line after R"( so that the page can include its lines: quoted() drops that first newline.
@@ -12,16 +12,19 @@
 
 namespace docs {
 
-    inline bool capture(char const *program)
+    // argv is main's, unchanged, so that main need not name a const pointee its signature cannot have.
+    inline bool capture(char **argv)
     {
-        std::string const name = program;
+        std::string const name = *argv;
         std::string const path = name.substr(name.find_last_of("/\\") + 1) + ".out";
 #if defined(_MSC_VER)
         // The Microsoft runtime deprecates freopen in favour of its freopen_s.
         std::FILE *file = nullptr;
         return freopen_s(&file, path.c_str(), "w+", stdout) == 0;
 #else
-        return std::freopen(path.c_str(), "w+", stdout) != nullptr;
+        // A test, not a returned stream: cppcheck takes a function that returns freopen's result for an allocator.
+        if (std::freopen(path.c_str(), "w+", stdout) == nullptr) return false;
+        return true;
 #endif
     }
 

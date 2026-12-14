@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <print>
 #include <span>
 #include <string_view>
@@ -51,8 +52,8 @@ namespace {
 
     struct Curve {
         std::vector<double> errors; // relative, one per step
-        double default_step;
-        double default_error;
+        double default_step = 0;
+        double default_error = 0;
     };
 
     // The central difference of fn at x for every step, and with the default step, relative to exact; nothing if a
@@ -78,14 +79,14 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // The references. sqrt(2) / 4 is within half an ulp of 1 / (2 sqrt 2), a relative 1.1e-16. For the peak, -1.2e7:
     // a^2 and x^2 are each within half an ulp, their difference -3 a^2 and the squared sum 25 a^4 then within about 3
     // ulps, a relative 1e-15 in all; both far below the smallest error compared, 4e-12.
-    double const root_exact = std::sqrt(2.0) / 4.0;
+    double const root_exact = std::numbers::sqrt2 / 4.0;
     double const peak_exact = (a * a - peak_x * peak_x) / ((peak_x * peak_x + a * a) * (peak_x * peak_x + a * a));
     std::vector<double> const hs = steps(14);
     Curve slow;

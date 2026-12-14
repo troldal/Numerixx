@@ -22,6 +22,7 @@ namespace rt = nxx::roots;
 #include <cmath>
 #include <expected>
 #include <limits>
+#include <numbers>
 #include <string>
 #include <utility>
 
@@ -55,9 +56,9 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <near-zero>
@@ -105,12 +106,12 @@ abs_tol 1e-12:  9.095e-13 +- 9.1e-13
     // with abs_tol = 1e-12: 2 for the ends, then halvings of [0, 1] until half the width is at most tol, about
     // 1e-12, so 2^-(k+1) <= 1e-12 at k = 39. Brent reaches it in 3, and on a jump at 0 walks as Bisection does, 1076
     // evaluations, where AndersonBjorck takes 51.
-    if (!(counted<rt::Bisection>(tiny, {0.0, 1.0}).second == 1049)) return 2;
-    if (!(counted<rt::Bisection>(tiny, {0.0, 1.0}, {.abs_tol = 1e-12}).second == 41)) return 3;
-    if (!(counted<rt::Brent>(tiny, {0.0, 1.0}).second == 3)) return 4;
+    if (!(counted<rt::Bisection>(tiny, {.lower = 0.0, .upper = 1.0}).second == 1049)) return 2;
+    if (!(counted<rt::Bisection>(tiny, {.lower = 0.0, .upper = 1.0}, {.abs_tol = 1e-12}).second == 41)) return 3;
+    if (!(counted<rt::Brent>(tiny, {.lower = 0.0, .upper = 1.0}).second == 3)) return 4;
     auto const jump = [](double x) { return x < 0.0 ? -1.0 : 1.0; };
-    if (!(counted<rt::Brent>(jump, {-1.0, 2.0}).second == 1076)) return 5;
-    if (!(counted<rt::AndersonBjorck>(jump, {-1.0, 2.0}).second == 51)) return 6;
+    if (!(counted<rt::Brent>(jump, {.lower = -1.0, .upper = 2.0}).second == 1076)) return 5;
+    if (!(counted<rt::AndersonBjorck>(jump, {.lower = -1.0, .upper = 2.0}).second == 51)) return 6;
     // x - 1e-300 is exact near its root, so the result is within abs_error of 1e-300; with abs_tol = 1e-12 it is at
     // most 2e-12 from it.
     if (!(std::abs(full->value - 1e-300) <= full->abs_error && within_contract(*full, defaults))) return 7;
@@ -125,9 +126,9 @@ abs_tol 1e-12:  9.095e-13 +- 9.1e-13
     // Fewer digits: with rel_tol = 1e-6, Bisection on x^2 - 2 stops once 2^-(k+1) <= 1e-6 sqrt(2) = 1.414e-6, at
     // k = 19 (2^-20 = 9.5e-7), so 21 evaluations against 52; the root within abs_error + 8e-17 (x * x rounds by half
     // an ulp of 2, over |f'| = 2.83) of sqrt(2), plus half an ulp of sqrt(2) for the reference in a double.
-    if (!(counted<rt::Bisection>(square, {1.0, 2.0}, {.rel_tol = 1e-6}).second == 21)) return 11;
-    if (!(counted<rt::Bisection>(square, {1.0, 2.0}).second == 52)) return 12;
-    double const sqrt2 = 1.4142135623730950488;
+    if (!(counted<rt::Bisection>(square, {.lower = 1.0, .upper = 2.0}, {.rel_tol = 1e-6}).second == 21)) return 11;
+    if (!(counted<rt::Bisection>(square, {.lower = 1.0, .upper = 2.0}).second == 52)) return 12;
+    double const sqrt2 = std::numbers::sqrt2;
     if (!(std::abs(coarse->value - sqrt2) <= coarse->abs_error + 8e-17 + 1.2e-16)) return 13;
     if (!within_contract(*coarse, {.rel_tol = 1e-6})) return 14;
 
@@ -143,10 +144,10 @@ abs_tol 1e-12:  9.095e-13 +- 9.1e-13
     if (!(std::abs(capped->value - 1e-9) <= 2 * std::numeric_limits<double>::epsilon() * 1e-9)) return 20;
 
     // Tolerances below the minimum are raised to it, giving the default result; a negative one is non_finite.
-    if (!(rt::solve<rt::Brent>(square, rt::Bracket{1.0, 2.0}, {.abs_tol = 0.0, .rel_tol = 1e-20})
-          == rt::solve<rt::Brent>(square, rt::Bracket{1.0, 2.0})))
+    if (!(rt::solve<rt::Brent>(square, rt::Bracket{.lower = 1.0, .upper = 2.0}, {.abs_tol = 0.0, .rel_tol = 1e-20})
+          == rt::solve<rt::Brent>(square, rt::Bracket{.lower = 1.0, .upper = 2.0})))
         return 15;
-    if (!(rt::solve<rt::Brent>(square, rt::Bracket{1.0, 2.0}, {.rel_tol = -1.0})
+    if (!(rt::solve<rt::Brent>(square, rt::Bracket{.lower = 1.0, .upper = 2.0}, {.rel_tol = -1.0})
           == std::unexpected(rt::error::non_finite)))
         return 16;
     return 0;

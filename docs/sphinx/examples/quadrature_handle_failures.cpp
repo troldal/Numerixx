@@ -19,6 +19,7 @@
 
 #include <bit>
 #include <cstdint>
+#include <numbers>
 #include <string>
 
 namespace {
@@ -37,9 +38,9 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <reasons>
@@ -174,7 +175,7 @@ not_converged after 10 steps and 5159 evaluations
     if (!(docs::printed() == expected)) return 1;
 
     // Each check states what must hold, so that a NaN, which fails every comparison, fails it.
-    double const ln2 = 0.69314718055994530941723212145817656807550013436026;
+    double const ln2 = std::numbers::ln2;
     // The noisy run's best: "here within its abs_error alone" (2.0e-12 against 3.4e-12); "what you can count on is
     // abs_error plus the noise's bound, 1e-10 times the integral of |f|, about 7e-11 in all".
     if (!(!n && n.error().best && std::abs(n.error().best->value - ln2) <= n.error().best->abs_error)) return 2;

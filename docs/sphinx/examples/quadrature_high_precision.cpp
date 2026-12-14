@@ -22,9 +22,9 @@
 
 #include <string>
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <request>

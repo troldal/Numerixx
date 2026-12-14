@@ -1,0 +1,5 @@
+# The manual's programs. Their pages show rt::Bracket{1.0, 2.0}, the short form the headers document, so designated
+# initialisers are not asked for here.
+InheritParentConfig: true
+Checks:
+  - '-modernize-use-designated-initializers'

@@ -42,8 +42,8 @@ namespace {
     struct Run {
         std::vector<Panel> panels; // in order of x
         std::vector<Panel> cuts;   // the panels bisected, in order
-        std::size_t evaluations;
-        std::size_t bisections;
+        std::size_t evaluations = 0;
+        std::size_t bisections = 0;
     };
 
     // The final panels of the default method at the request rel_tol, or nothing if the integral fails or the points do
@@ -108,9 +108,9 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     auto const loose = run(qd::Criteria<double>{}.rel_tol); // the default request
     auto const tight = run(1e-12);

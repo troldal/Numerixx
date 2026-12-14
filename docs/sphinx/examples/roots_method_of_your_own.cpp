@@ -25,13 +25,13 @@ namespace rt = nxx::roots;
 
 #include "printed.hpp"
 
-#include <cmath>
 #include <limits>
 #include <vector>
 #include <string>
 #include <string_view>
 
 // clang-format off
+namespace {
 // <pegasus>
 // The Pegasus method: false position whose retained end's value is scaled by f1 / (f1 + fx) whenever that end is
 // retained again; each new point kept `inside` times tol(point) away from the ends
@@ -58,7 +58,8 @@ struct Pegasus
 
     template<nxx::real T, typename F>
     constexpr std::expected<State<T>, rt::error>
-        start(F &, rt::Start<T> const &s, rt::Tolerance<T> const &) const
+        start(F & /*fn*/, rt::Start<T> const &s, // cppcheck-suppress functionStatic
+              rt::Tolerance<T> const & /*tolerance*/) const
     {
         State<T> state{ s.lower, s.at_lower[0], s.at_lower[0], s.upper, s.at_upper[0], {} };
         state.step = report(state);
@@ -105,6 +106,7 @@ struct Pegasus
 };
 static_assert(rt::bracketing_method<Pegasus, double>); // checked where it is defined
 // </pegasus>
+} // namespace
 // clang-format on
 
 // "Nothing overflows": in constant evaluation an overflow is not a constant, so these compile only if none occurs.
@@ -115,14 +117,17 @@ namespace {
     constexpr bool brackets_root(std::expected<rt::Root<double>, rt::error> const &r, double root)
     { return r.has_value() && nxx::math::abs(r->value - root) <= r->abs_error; }
 
+    static_assert(brackets_root(rt::solve<Pegasus>([](double x) { return 1.6e308 * (2.0 * x - 3.0); },
+                                    rt::Bracket{ .lower = 1.0, .upper = 2.0 }),
+        1.5));
     static_assert(brackets_root(
-        rt::solve<Pegasus>([](double x) { return 1.6e308 * (2.0 * x - 3.0); }, rt::Bracket{ 1.0, 2.0 }), 1.5));
-    static_assert(
-        brackets_root(rt::solve<Pegasus>([](double x) { return x - 1.5; }, rt::Bracket{ -1e308, 1e308 }), 1.5));
+        rt::solve<Pegasus>([](double x) { return x - 1.5; }, rt::Bracket{ .lower = -1e308, .upper = 1e308 }),
+        1.5));
 
 } // namespace
 
 // clang-format off
+namespace {
 // <chebyshev>
 // Chebyshev's method (values = 3): the step -t (1 + t f'' / (2 f')), t = f / f', at least `min_step` times
 // tol(x) long; at the first sign change between two iterates it continues as Brent's method, whose state it holds
@@ -148,7 +153,9 @@ struct Chebyshev
     }
 
     template<nxx::real T, typename F>
-    constexpr std::expected<State<T>, rt::error> start(F &fn, T const &guess, rt::Tolerance<T> const &) const
+    constexpr std::expected<State<T>, rt::error>
+        start(F &fn, T const &guess, // cppcheck-suppress functionStatic
+              rt::Tolerance<T> const & /*tolerance*/) const
     {
         std::array<T, 3> const v = values_at(fn, guess);
         if (!nxx::math::isfinite(v[0])) return std::unexpected(rt::error::non_finite);
@@ -191,11 +198,12 @@ struct Chebyshev
 };
 static_assert(rt::open_method<Chebyshev, double>);
 // </chebyshev>
+} // namespace
 // clang-format on
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <call>
@@ -253,9 +261,10 @@ Halley           2.0945514815423265 +- 8.9e-16, 5 evaluations
     // An observed run (not shown), for the checks on observation: Pegasus at a relative tolerance of 1e-6.
     int observed = 0;
     auto const tally = [&observed](rt::Step<double> const &) { ++observed; };
-    auto const r = rt::solve<Pegasus>(rt::observer(tally), plain, rt::Bracket{ 2.0, 3.0 }, { .rel_tol = 1e-6 });
-    if (!(near(rt::solve<Pegasus>(plain, rt::Bracket{ 2.0, 3.0 }))
-          && near(rt::solve(Pegasus{ .inside = 0.0 }, plain, rt::Bracket{ 2.0, 3.0 }))
+    auto const r =
+        rt::solve<Pegasus>(rt::observer(tally), plain, rt::Bracket{ .lower = 2.0, .upper = 3.0 }, { .rel_tol = 1e-6 });
+    if (!(near(rt::solve<Pegasus>(plain, rt::Bracket{ .lower = 2.0, .upper = 3.0 }))
+          && near(rt::solve(Pegasus{ .inside = 0.0 }, plain, rt::Bracket{ .lower = 2.0, .upper = 3.0 }))
           && near(rt::solve<Chebyshev>(plain, df, d2f, 2.0)) && near(r)))
         return 2;
     // "Without its minimum step, from 2 its iterates approach the root from below and never cross it": fn is
@@ -274,15 +283,18 @@ Halley           2.0945514815423265 +- 8.9e-16, 5 evaluations
     // "The upper end stays at 3 for the start and the four steps after it": the observed run's first five reports.
     int at_three = 0;
     auto const count = [&at_three](rt::Step<double> const &s) { at_three += s.upper == 3.0 ? 1 : 0; };
-    (void)rt::solve<Pegasus>(rt::observer(count), plain, rt::Bracket{ 2.0, 3.0 }, { .rel_tol = 1e-6 });
+    (void)rt::solve<Pegasus>(
+        rt::observer(count), plain, rt::Bracket{ .lower = 2.0, .upper = 3.0 }, { .rel_tol = 1e-6 });
     if (!(at_three == 5)) return 4;
     // "An observed solve computes exactly what an unobserved one does": the same result, after seven reports.
-    if (!(observed == 7 && r == rt::solve<Pegasus>(plain, rt::Bracket{ 2.0, 3.0 }, { .rel_tol = 1e-6 }))) return 5;
+    if (!(observed == 7
+            && r == rt::solve<Pegasus>(plain, rt::Bracket{ .lower = 2.0, .upper = 3.0 }, { .rel_tol = 1e-6 })))
+        return 5;
     // The reports of a run, for the claims about the stall and the crossing.
     auto const reports = [&plain](Pegasus const &m, rt::Criteria<double> const &c) {
         std::vector<rt::Step<double>> steps;
         auto record = [&steps](rt::Step<double> const &s) { steps.push_back(s); };
-        (void)rt::solve(m, rt::observer(record), plain, rt::Bracket{ 2.0, 3.0 }, c);
+        (void)rt::solve(m, rt::observer(record), plain, rt::Bracket{ .lower = 2.0, .upper = 3.0 }, c);
         return steps;
     };
     // "With inside = 0, after nine evaluations its lower end is the double just below the root, and only the
@@ -307,7 +319,7 @@ Halley           2.0945514815423265 +- 8.9e-16, 5 evaluations
     if (!(seen.size() == 7 && plain_seen.size() >= 6)) return 9;
     for (std::size_t i = 0; i < 6; ++i)
         if (!(seen[i] == plain_seen[i])) return 10;
-    rt::Tolerance<double> const loose{ std::numeric_limits<double>::denorm_min(), 1e-6 };
+    rt::Tolerance<double> const loose{ .absolute = std::numeric_limits<double>::denorm_min(), .relative = 1e-6 };
     if (!(plain(seen[5].point) > 0.0 && seen[6].lower == seen[5].upper - loose.at(seen[5].point))) return 11;
     // The concepts: each method is of its kind only.
     static_assert(!rt::open_method<Pegasus, double> && !rt::bracketing_method<Chebyshev, double>);

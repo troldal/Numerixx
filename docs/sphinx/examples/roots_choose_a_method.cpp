@@ -12,6 +12,7 @@
 namespace rt = nxx::roots;
 // </includes>
 
+namespace {
 // <count>
 // The number of calls of fn that solve<M> makes on bracket, or -1 where it finds no root.
 template<typename M, typename F>
@@ -25,13 +26,14 @@ int evaluations(F const &fn, rt::Bracket<double> const &bracket)
     return rt::solve<M>(counted, bracket) ? calls : -1;
 }
 // </count>
+} // namespace
 // clang-format on
 
 #include "printed.hpp"
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <compare>

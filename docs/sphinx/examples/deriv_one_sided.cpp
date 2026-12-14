@@ -35,9 +35,9 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <edge>
@@ -259,8 +259,8 @@ distance  method           error  estimate  evaluations
     // d nearest 1e-6 (the subtraction is exact there, by Sterbenz), that is at x = d^2 to within the width of the
     // inputs that round to d, 2 sqrt(x) ulp(d) = 4.2e-28; d is within half an ulp, 1.1e-22, of 1e-6, which moves d^2
     // by 2.1e-28; and the double 1e-12 is within half an ulp, 1e-28, of 1e-12: c = 8e-28.
-    auto const in_bracket =
-        rt::solve<rt::Newton>(steep, dv::derivative_of<dv::Forward<2>>(steep), rt::Bracket{0.0, 1e-11});
+    auto const in_bracket = rt::solve<rt::Newton>(
+        steep, dv::derivative_of<dv::Forward<2>>(steep), rt::Bracket{ .lower = 0.0, .upper = 1e-11 });
     if (!in_bracket || !(std::abs(in_bracket->value - 1e-12) <= in_bracket->abs_error + 8e-28)) return 31;
     return 0;
 }

@@ -19,7 +19,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <iterator>
+#include <numbers>
 #include <print>
 #include <string_view>
 #include <vector>
@@ -56,14 +58,14 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     auto const fn = [](double x) { return std::sqrt(x); };
     // 1 / (2 sqrt 2) = sqrt(2) / 4: the correctly rounded sqrt(2), divided exactly by 4, is within half an ulp of the
     // closed form, a relative 1.1e-16, below every error the program compares.
-    double const exact = std::sqrt(2.0) / 4.0;
+    double const exact = std::numbers::sqrt2 / 4.0;
     auto const relative = [exact](double value) { return std::abs(value - exact) / exact; };
 
     std::vector<Point> curve;
@@ -152,8 +154,8 @@ default_step,default_error,ridders_error,ridders_estimate
     // It falls at every step from 1 down to the smallest error of the curve, which is within a factor 8 of the default
     // step, 1.2e-5 (eps^(1/3) times the scale 2); the default step's own error is within ten times that smallest one.
     auto const best = std::ranges::min_element(curve, {}, &Point::error);
-    for (auto p = curve.begin(); p != best; ++p)
-        if (!(std::next(p)->error < p->error)) return 5;
+    auto const falls = [](Point const &a, Point const &b) { return b.error < a.error; };
+    if (std::adjacent_find(curve.begin(), std::next(best), std::not_fn(falls)) != std::next(best)) return 5;
     if (!(best->h < 8.0 * step && best->h > step / 8.0)) return 6;
     if (!(central_error <= 10.0 * best->error)) return 7;
     if (!(step > 1.2e-5 && step < 1.22e-5)) return 8;

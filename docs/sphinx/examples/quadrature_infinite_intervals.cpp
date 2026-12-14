@@ -23,9 +23,9 @@
 
 #include <string>
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
     namespace qd = nxx::quadrature;
     double const pi = std::numbers::pi;
 
@@ -186,7 +186,7 @@ a = 1e+15: error 1.2e-03, abs_error 7.9e-02
     // Underflow is harmless after the terms are negligible: e^(-x^2/2) is 0 beyond 38.6 (x^2 / 2 > 745.1), and the
     // tail over [3, inf), sqrt(pi / 2) erfc(3 / sqrt 2) = 3.38369257395272758...e-3 (mpmath), is within its
     // estimate. An integrand tiny everywhere, 1e-300 x^-1.5 over [1, inf): not_converged.
-    if (!(std::exp(-38.7 * 38.7 / 2.0) == 0.0 && std::exp(-38.5 * 38.5 / 2.0) > 0.0)) return 18;
+    if (!(std::exp(-38.7 * 38.7 / 2.0) == 0.0 && std::exp(-38.5 * 38.5 / 2.0) > 0.0)) return 18; // cppcheck-suppress knownConditionTrueFalse ; a check of the libm's exp
     auto const tail = qd::integrate<qd::TanhSinh>([](double x) { return std::exp(-x * x / 2.0); }, 3.0, inf);
     if (!(tail && std::abs(tail->value - 3.3836925739527276e-3) <= tail->abs_error + 2.0 * eps * 3.4e-3)) return 19;
     auto const tiny = qd::integrate<qd::TanhSinh>([](double x) { return 1e-300 * std::pow(x, -1.5); }, 1.0, inf);

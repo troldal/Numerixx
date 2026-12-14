@@ -16,6 +16,7 @@
 namespace dv = nxx::deriv;
 // </includes>
 
+namespace {
 // <count>
 // The relative error of derivative<M> on fn at x, and the number of calls of fn it made.
 template<typename M, typename F>
@@ -31,6 +32,7 @@ void compare(char const *name, F const &fn, double x, double exact)
                         std::abs(d->value - exact) / std::abs(exact));
 }
 // </count>
+} // namespace
 // clang-format on
 
 #include "printed.hpp"
@@ -50,9 +52,9 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <compare>

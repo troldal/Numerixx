@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <initializer_list>
+#include <numbers>
 #include <print>
 // </includes>
 // clang-format on
@@ -36,14 +37,14 @@ namespace {
     }
 
     // A braced value without a name is the first member, abs_tol.
-    static_assert(qd::Criteria<double>{ 1e-12 }.abs_tol == 1e-12);
+    static_assert(qd::Criteria<double>{ .abs_tol = 1e-12 }.abs_tol == 1e-12);
     static_assert(qd::Criteria<double>{ .rel_tol = 1e-12 }.abs_tol == 0.0);
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // 100 (atan 70 + atan 30), the closed form, from mpmath at 60 digits.
     double const exact = 309.39869151241494108699839806789614552002783882631;
@@ -89,7 +90,7 @@ int main(int, char **argv)
 
     // <noisy>
     auto const noisy = [](double x) { return 1.0 / (1.0 + x) * (1.0 + 1e-10 * hash(x)); };
-    double const ln2 = 0.69314718055994530941723212145817656807550013436026;
+    double const ln2 = std::numbers::ln2;
     auto const n = qd::integrate<qd::TanhSinh>(noisy, 0.0, 1.0, {.rel_tol = 1e-12});
     if (n) std::println("abs_error {:.1e}, error {:.1e}", n->abs_error, std::abs(n->value - ln2));
     // </noisy>

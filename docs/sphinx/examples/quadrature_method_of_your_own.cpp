@@ -24,6 +24,7 @@
 #include <string>
 
 // clang-format off
+namespace {
 // <rule>
 namespace qd = nxx::quadrature;
 
@@ -58,11 +59,12 @@ struct Simpson
 };
 static_assert(qd::fixed_rule<Simpson, double>); // checked where it is defined
 // </rule>
+} // namespace
 // clang-format on
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <call>

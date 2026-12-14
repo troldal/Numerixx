@@ -21,6 +21,7 @@ namespace rt = nxx::roots;
 
 #include <cmath>
 #include <expected>
+#include <numbers>
 
 namespace {
 
@@ -56,7 +57,7 @@ namespace {
     // it is an expression; nor does a separate derivative returning 2 * x there.
     template<typename T>
     constexpr bool solvable_returning_arithmetic = requires(T const &x0) {
-        rt::solve<rt::Brent>([](T const &x) { return x * x - 2; }, rt::Bracket<T>{x0, x0});
+        rt::solve<rt::Brent>([](T const &x) { return x * x - 2; }, rt::Bracket<T>{.lower = x0, .upper = x0});
     };
     template<typename T>
     constexpr bool solvable_with_derivative_returning_arithmetic = requires(T const &x0) {
@@ -73,9 +74,9 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <float>
@@ -102,8 +103,8 @@ int main(int, char **argv)
 )";
     if (!(docs::printed() == docs::quoted(output))) return 7;
 
-    if (!accurate(in_float, 1.41421356f)) return 1;
-    if (!accurate(in_long_double, 1.414213562373095048801688724209698078570L)) return 2;
+    if (!accurate(in_float, std::numbers::sqrt2_v<float>)) return 1;
+    if (!accurate(in_long_double, 1.414213562373095048801688724209698078570L)) return 2; // NOLINT(modernize-use-std-numbers): libc++'s is a double
     if (!accurate(in_bin50, bin50(sqrt2_70))) return 3;
     if (!accurate(in_dec50, dec50(sqrt2_70))) return 4;
 
@@ -113,12 +114,12 @@ int main(int, char **argv)
     // The lambda rounds x to float as a float parameter would, without the conversion warning MSVC gives for one.
     auto const mixed = rt::solve<rt::Brent>(
         [](double x) {
-            float const y = static_cast<float>(x);
+            auto const y = static_cast<float>(x);
             return y * y - 2.0f;
         },
-        rt::Bracket{1.0, 2.0});
-    if (!mixed || !(std::abs(mixed->value - 1.4142135623730950488) > 2e-8
-                    && std::abs(mixed->value - 1.4142135623730950488) < 5e-8 && mixed->abs_error < 1e-15))
+        rt::Bracket{.lower = 1.0, .upper = 2.0});
+    if (!mixed || !(std::abs(mixed->value - std::numbers::sqrt2) > 2e-8
+                    && std::abs(mixed->value - std::numbers::sqrt2) < 5e-8 && mixed->abs_error < 1e-15))
         return 5;
 
     // The open methods' iteration cap, 4 times the bits of T: 212 steps for a double. Newton from 0 on x^3 - 2x + 2
@@ -129,6 +130,7 @@ int main(int, char **argv)
         return std::pair{(x * x - 2.0) * x + 2.0, 3.0 * x * x - 2.0};
     };
     if (!(rt::solve<rt::Newton>(cycle, 0.0) == std::unexpected(rt::error::not_converged))) return 6;
-    if (!(calls == 1 + 4 * std::numeric_limits<double>::digits && calls == 213)) return 8;
+    static_assert(1 + 4 * std::numeric_limits<double>::digits == 213);
+    if (!(calls == 213)) return 8;
     return 0;
 }

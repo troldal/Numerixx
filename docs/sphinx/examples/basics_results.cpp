@@ -20,6 +20,7 @@
 
 #include <cmath>
 #include <expected>
+#include <numbers>
 #include <string>
 #include <type_traits>
 
@@ -31,9 +32,9 @@ static_assert(std::is_convertible_v<nxx::deriv::Estimate<double>, double>);
 static_assert(!std::is_same_v<nxx::roots::Criteria<double>, nxx::quadrature::Criteria<double>>);
 static_assert(!std::is_same_v<nxx::roots::error, nxx::quadrature::error>);
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
     namespace rt = nxx::roots;
 
     // clang-format off
@@ -105,7 +106,7 @@ no integral: not_converged, best 31.5
     // x and s are sqrt(2) within abs_error + c (tests/roots_check.hpp's bound for x^2 - 2: c = 8e-17 for x * x
     // rounding over |f'| = 2.83, plus 1.2e-16 for the reference in a double). Newton from 0 fails at once (f'(0) = 0),
     // which is why the fallback ran.
-    double const sqrt2 = 1.4142135623730950488;
+    double const sqrt2 = std::numbers::sqrt2;
     auto const r = rt::search(fn, 1.5).and_then([&](rt::Bracket<double> const &b) {
         return rt::solve<rt::Brent>(fn, b);
     });
@@ -116,7 +117,7 @@ no integral: not_converged, best 31.5
     if (!d || !d->abs_error || !(std::abs(d->value + 0.25) <= *d->abs_error)) return 5;
     if (!c || c->abs_error || !(std::abs(c->value + 0.25) < 1e-10 * 0.25)) return 6;
     // The integral's estimate covers its error from pi; the divergent integral's best is a finite number.
-    if (!i || !(std::abs(i->value - 3.141592653589793) <= i->abs_error)) return 7;
+    if (!i || !(std::abs(i->value - std::numbers::pi) <= i->abs_error)) return 7;
     if (g || g.error().reason != qd::error::not_converged || !g.error().best) return 8;
     return 0;
 }

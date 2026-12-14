@@ -24,9 +24,9 @@ namespace rt = nxx::roots;
 #include <numbers>
 #include <string>
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
     double const eps = std::numeric_limits<double>::epsilon();
 
     // clang-format off
@@ -114,7 +114,7 @@ Newton, forward difference, from 1e-13: 1.000000e-12
             return pressure(v);
         },
         1e-4);
-    if (!(b == rt::Bracket{0x1.78f49491f2dc3p-12, 0x1.00808c8259e20p-11} && calls == 29)) return 3;
+    if (!(b == rt::Bracket{.lower = 0x1.78f49491f2dc3p-12, .upper = 0x1.00808c8259e20p-11} && calls == 29)) return 3;
     // v = 4.36658136461612262e-4 (mpmath, with the constants as the doubles above). The first term's three roundings
     // (about 2e-9 at 5.9e6), the second's (4e-10 at 1.9e6) and the subtraction's (2.3e-10) make about 2.6e-9; - 4e6 is
     // exact. Over |f'| = 6.3e9 that is 4.1e-19, plus half an ulp of v for the reference in a double, 2.7e-20: 5e-19.
@@ -151,21 +151,21 @@ Newton, forward difference, from 1e-13: 1.000000e-12
     };
     auto const steep_slope = nxx::deriv::derivative_of<nxx::deriv::Forward<2>>(steep);
     if (!(rt::solve<rt::Newton>(steep, steep_slope, 2e-12) == std::unexpected(rt::error::non_finite))) return 20;
-    auto const steep_bracket = rt::solve<rt::Newton>(steep, steep_slope, rt::Bracket{0.0, 1e-11});
+    auto const steep_bracket = rt::solve<rt::Newton>(steep, steep_slope, rt::Bracket{.lower = 0.0, .upper = 1e-11});
     if (!steep_bracket || !(std::abs(steep_bracket->value - 1e-12) <= steep_bracket->abs_error + 8e-28)) return 21;
 
     // Van der Waals' critical temperature T_c = 8a / (27 R b) = 303.8 K: below it the equation can have three roots
     // for v. At 280 K and 4 MPa it has one: the cubic p v^3 - (p b + R T) v^2 + a v - a b has a negative
     // discriminant. Its five terms, about 1e6 each, sum to -857: a cancellation of about 3 digits, far within the
     // precision of long double (at least a double's), and of the constants' rounding to it.
-    double const tc = 8.0 * 0.364 / (27.0 * 8.314 * 4.27e-5);
-    if (!(tc > 303.0 && tc < 305.0)) return 13;
-    long double const A = 4e6L;
-    long double const B = -(4e6L * 4.27e-5L + 8.314L * 280.0L);
-    long double const C = 0.364L;
-    long double const D = -0.364L * 4.27e-5L;
-    long double const discriminant =
+    constexpr double tc = 8.0 * 0.364 / (27.0 * 8.314 * 4.27e-5);
+    static_assert(tc > 303.0 && tc < 305.0);
+    constexpr long double A = 4e6L;
+    constexpr long double B = -(4e6L * 4.27e-5L + 8.314L * 280.0L);
+    constexpr long double C = 0.364L;
+    constexpr long double D = -0.364L * 4.27e-5L;
+    constexpr long double discriminant =
         18 * A * B * C * D - 4 * B * B * B * D + B * B * C * C - 4 * A * C * C * C - 27 * A * A * D * D;
-    if (!(discriminant < 0)) return 14;
+    static_assert(discriminant < 0);
     return 0;
 }

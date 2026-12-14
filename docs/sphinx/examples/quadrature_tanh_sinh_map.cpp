@@ -54,9 +54,9 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // t from -4 to 4 in steps of 1/16; the points of the step 1/2, which the figure marks, flagged.
     std::println("t,x,g,marked");
@@ -219,8 +219,10 @@ t,x,g,marked
     // t = 4, the ends of the figure.
     if (!(x_of(-3.0) > 1.5e-9 && x_of(-3.0) < 2.5e-9)) return 4;
     // Each further step of 1/2 towards -4 multiplies the distance to 0 by a factor that itself shrinks.
-    for (double t = -1.0; t > -3.75; t -= 0.5)
+    for (int k = 2; k <= 7; ++k) {
+        double const t = -0.5 * k; // -1 to -3.5
         if (!(x_of(t - 1.0) / x_of(t - 0.5) < x_of(t - 0.5) / x_of(t))) return 8;
+    }
     if (!(g_of(-4.0) < 1e-10 && g_of(4.0) < 1e-10)) return 5;
     // On the singular side it falls more slowly: g(-t) > g(t) for t from 1 to 4, where 1 / sqrt x ~ e^(-sinh t) takes
     // back half of the exponent of dx/dt ~ 2 cosh t e^(-2 sinh t).

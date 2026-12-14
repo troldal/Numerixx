@@ -111,7 +111,7 @@ the first 150 evaluations and is exact. Elsewhere an unsplit kink can cost more 
 on $|x^2 - 2|$ over $[0, 2]$ at a relative tolerance of $10^{-13}$, the method reports success with an `abs_error` of
 $6.1 \times 10^{-14}$ while its actual error is $7.1 \times 10^{-14}$. Split at the kink, the error is within a few
 units in the last place (0 here). The kink at
-$\sqrt 2$ is not a `double`, so split at the nearest one, `std::sqrt(2.0)`: the error this leaves is bounded by the
+$\sqrt 2$ is not a `double`, so split at the nearest one, `std::numbers::sqrt2`: the error this leaves is bounded by the
 jump in the slope of $f$ times the distance to the true kink, here below $10^{-15}$.
 
 A singularity inside the interval is the hardest case, and splitting matters most. On $1/\sqrt{|x - 1/3|}$ the

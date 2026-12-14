@@ -75,9 +75,9 @@ namespace {
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <first>
@@ -94,7 +94,9 @@ int main(int, char **argv)
     // <periods>
     for (double const degrees : {60.0, 90.0, 120.0}) {
         // k' = cos(theta0 / 2): cos 30, cos 45 and cos 60 degrees, written exactly
-        double const c = degrees == 60.0 ? std::sqrt(3.0) / 2.0 : degrees == 90.0 ? std::sqrt(0.5) : 0.5;
+        double c = 0.5;
+        if (degrees == 60.0) c = std::numbers::sqrt3 / 2.0;
+        else if (degrees == 90.0) c = std::sqrt(0.5);
         auto const k = smooth(c);
         if (k) std::println("{:5.0f} degrees: T / T0 = {:.6f}", degrees, 2.0 * k->value / std::numbers::pi);
     }
@@ -215,7 +217,7 @@ not_converged, best none
     auto const naive = qd::integrate<qd::TanhSinh>([k60](double t) {
         return 1.0 / std::sqrt((1.0 - t * t) * (1.0 - k60 * t * t));
     }, 0.0, 1.0);
-    double const ref60 = reference(std::sqrt(3.0) / 2.0);
+    double const ref60 = reference(std::numbers::sqrt3 / 2.0);
     if (!(naive && std::abs(naive->value - ref60) > 5e-9 && std::abs(naive->value - ref60) < 1.5e-8)) return 9;
     // The divergent case: 5,159 evaluations, TanhSinh's ten levels.
     if (!(top.error().reason == qd::error::not_converged && !top.error().best && evaluations == 5159)) return 10;

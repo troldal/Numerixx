@@ -18,9 +18,11 @@ namespace rt = nxx::roots;
 
 #include "printed.hpp"
 
+#include <numbers>
 #include <string>
 
 // clang-format off
+namespace {
 // <pole-test>
 // Whether a result is more likely a pole than a root: |fn| falls away from a pole and grows away from a root.
 // Compares |fn| at the result with |fn| a little to each side, 1024 times abs_error away.
@@ -32,11 +34,12 @@ bool looks_like_a_pole(F const &fn, rt::Root<double> const &r)
     return here > std::abs(fn(r.value - away)) && here > std::abs(fn(r.value + away));
 }
 // </pole-test>
+} // namespace
 // clang-format on
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <recover>
@@ -140,8 +143,8 @@ not_converged after 213 steps
     // Each result is first checked against its sign change, so that the test is not passed by a NaN or a stray point:
     // here sqrt(2), within abs_error + 8e-17 (t * t - 2 rounds by half an ulp of 2, over |d'| = 2.83) + 1.2e-16 (the
     // reference in a double).
-    auto const r1 = rt::solve<rt::Brent>(resonance, rt::Bracket{1.0, 2.0});
-    if (!r1 || !(std::abs(r1->value - 1.4142135623730950488) <= r1->abs_error + 8e-17 + 1.2e-16)) return 9;
+    auto const r1 = rt::solve<rt::Brent>(resonance, rt::Bracket{.lower = 1.0, .upper = 2.0});
+    if (!r1 || !(std::abs(r1->value - std::numbers::sqrt2) <= r1->abs_error + 8e-17 + 1.2e-16)) return 9;
     if (looks_like_a_pole(resonance, *r1)) return 5;
     // a pole whose |fn| is far below its size at the ends;
     auto const hidden = [](double t) {
@@ -149,7 +152,7 @@ not_converged after 213 steps
         return 1.0 / d + 1e20 * d * d * d;
     };
     // Its sign is d's, which is exact near fl(1/3) (Sterbenz): the pole is at that double.
-    auto const r2 = rt::solve<rt::Brent>(hidden, rt::Bracket{0.0, 1.0});
+    auto const r2 = rt::solve<rt::Brent>(hidden, rt::Bracket{.lower = 0.0, .upper = 1.0});
     if (!r2 || !(std::abs(r2->value - 1.0 / 3.0) <= r2->abs_error)) return 10;
     if (!looks_like_a_pole(hidden, *r2)) return 6;
     // a root at 1/3 whose |fn| at the ends is 2e-49, far below its size near the root.
@@ -158,7 +161,7 @@ not_converged after 213 steps
         return d * std::exp(-1000.0 * d * d);
     };
     // Its sign is d's again (the exponential is positive), so the root is at fl(1/3).
-    auto const r3 = rt::solve<rt::Brent>(narrow, rt::Bracket{0.0, 1.0});
+    auto const r3 = rt::solve<rt::Brent>(narrow, rt::Bracket{.lower = 0.0, .upper = 1.0});
     if (!r3 || !(std::abs(r3->value - 1.0 / 3.0) <= r3->abs_error)) return 11;
     if (looks_like_a_pole(narrow, *r3)) return 7;
     return 0;

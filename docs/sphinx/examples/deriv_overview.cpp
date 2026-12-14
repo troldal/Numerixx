@@ -10,6 +10,7 @@
 #include <numerixx/deriv.hpp>
 
 #include <cmath>
+#include <numbers>
 #include <print>
 
 namespace dv = nxx::deriv;
@@ -23,14 +24,14 @@ namespace dv = nxx::deriv;
 #include <string>
 #include <vector>
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <default>
     auto const fn = [](double x) { return std::sqrt(x); };
-    double const exact = std::sqrt(2.0) / 4.0; // f'(2) = 1 / (2 sqrt 2)
+    double const exact = std::numbers::sqrt2 / 4.0; // f'(2) = 1 / (2 sqrt 2)
     auto const d = dv::derivative(fn, 2.0);    // the central difference, with the default step
     if (d) std::println("default step: relative error {:.1e}", std::abs(d->value - exact) / exact);
     // </default>

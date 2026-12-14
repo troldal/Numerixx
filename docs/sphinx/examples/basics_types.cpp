@@ -20,6 +20,7 @@
 #include <numerixx/deriv.hpp>
 
 #include <limits>
+#include <numbers>
 
 namespace {
 
@@ -27,7 +28,7 @@ namespace {
 
     // An int is not a real type, and a bracket of ints does not compile: the constraint real<T> fails.
     template<typename T>
-    constexpr bool bracketable = requires(T const a) { rt::Bracket{a, a}; };
+    constexpr bool bracketable = requires(T const a) { rt::Bracket{.lower = a, .upper = a}; };
     static_assert(nxx::real<float> && nxx::real<long double> && !nxx::real<int>);
     static_assert(bracketable<double> && !bracketable<int>);
     // Nor does a derivative at an int point: derivative(fn, 2) deduces T = int.
@@ -43,16 +44,16 @@ namespace {
     };
     template<typename T>
     constexpr bool accepts_expression = requires(T const x) {
-        rt::solve<rt::Brent>(expression_fn, rt::Bracket{x, x});
+        rt::solve<rt::Brent>(expression_fn, rt::Bracket{.lower = x, .upper = x});
         nxx::deriv::derivative(expression_fn, x);
     };
     static_assert(accepts_expression<double> && !accepts_expression<boost::multiprecision::cpp_dec_float_50>);
 
     // long double's precision as the page states it: double's with MSVC and clang-cl, x87 extended (a 64-bit
     // significand) with GCC and Clang on x86-64, quadruple (113 bits) with Emscripten.
-#if defined(_MSC_VER)
+#ifdef _MSC_VER
     static_assert(std::numeric_limits<long double>::digits == 53);
-#elif defined(__EMSCRIPTEN__)
+#elifdef __EMSCRIPTEN__
     static_assert(std::numeric_limits<long double>::digits == 113);
 #elif defined(__x86_64__)
     static_assert(std::numeric_limits<long double>::digits == 64);
@@ -62,15 +63,15 @@ namespace {
     // <constexpr>
     constexpr auto square = [](double x) { return x * x - 2.0; };
     constexpr auto root = rt::solve<rt::Brent>(square, rt::Bracket{1.0, 2.0});
-    static_assert(root && root->value > 1.414 && root->value < 1.415);
+    static_assert(root && root->value > 1.414 && root->value < 1.415); // NOLINT(modernize-use-std-numbers)
     // </constexpr>
     // clang-format on
 
 } // namespace
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <multiprecision>
@@ -99,7 +100,7 @@ int main(int, char **argv)
 
     // The constant expression gives what a run gives (on builds without FMA contraction), and sqrt(2): x * x rounds by
     // half an ulp of 2 over |f'| = 2.83, 8e-17, plus half an ulp of sqrt(2) for the reference in a double, 1.2e-16.
-    if (!(root == rt::solve<rt::Brent>(square, rt::Bracket{1.0, 2.0}))) return 4;
-    if (!(std::abs(root->value - 1.4142135623730950488) <= root->abs_error + 8e-17 + 1.2e-16)) return 5;
+    if (!(root == rt::solve<rt::Brent>(square, rt::Bracket{.lower = 1.0, .upper = 2.0}))) return 4;
+    if (!(std::abs(root->value - std::numbers::sqrt2) <= root->abs_error + 8e-17 + 1.2e-16)) return 5;
     return 0;
 }

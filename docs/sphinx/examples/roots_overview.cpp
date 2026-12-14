@@ -18,11 +18,12 @@ namespace rt = nxx::roots;
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <string>
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
 
     // clang-format off
     // <brent>
@@ -64,11 +65,11 @@ factored: 0.99999999999999989, abs_error 3.3e-16
     // computed sign change lies within 2.2e-16 / |f'| = 2.2e-16 / 2.83 < 8e-17 of sqrt(2); plus half an ulp of sqrt(2)
     // for the reference held in a double, 1.2e-16. "A relative error of at most about 1e-15": abs_error <= 2 tol, that
     // is 4 eps |value| = 8.9e-16 relative.
-    if (!(std::abs(r->value - 1.4142135623730950488) <= r->abs_error + 8e-17 + 1.2e-16 && within_contract(*r)))
+    if (!(std::abs(r->value - std::numbers::sqrt2) <= r->abs_error + 8e-17 + 1.2e-16 && within_contract(*r)))
         return 3;
     // "To within one unit in the last place": an ulp of sqrt(2) in a double is eps = 2.2e-16. sqrt(2) is held as the
     // nearest double and the rest (mpmath), so that the difference is not rounded: value - hi is exact (Sterbenz).
-    double const sqrt2_hi = 1.4142135623730951;
+    double const sqrt2_hi = std::numbers::sqrt2;
     double const sqrt2_lo = -9.66729331345291e-17;
     if (!(std::abs((r->value - sqrt2_hi) - sqrt2_lo) < eps)) return 7;
 

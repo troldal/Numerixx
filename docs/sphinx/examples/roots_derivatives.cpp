@@ -28,7 +28,7 @@ namespace {
     struct Counted
     {
         F fn;
-        int *calls;
+        int *calls = nullptr;
         auto operator()(double x) const
         {
             ++*calls;
@@ -99,27 +99,28 @@ int main()
         calls = 0;
         return Counted<std::decay_t<decltype(fn)>>{fn, &calls};
     };
-    (void)rt::solve<rt::Newton>(counted(fdf), rt::Bracket{2.0, 3.0});
+    (void)rt::solve<rt::Newton>(counted(fdf), rt::Bracket{.lower = 2.0, .upper = 3.0});
     if (!(calls == 7)) return 4;
     (void)rt::solve<rt::Newton>(counted(fdf), 2.0);
     if (!(calls == 6)) return 5;
     (void)rt::solve<rt::Halley>(counted(fdf2), 2.0);
-    if (!(calls == 5)) return 6;
+    if (!(calls == 5)) return 6; // cppcheck-suppress knownConditionTrueFalse ; false positive: fn changes calls
     auto const counted_f = counted(f);
-    (void)rt::solve<rt::Newton>(counted_f, nxx::deriv::derivative_of(counted_f), rt::Bracket{2.0, 3.0});
+    (void)rt::solve<rt::Newton>(
+        counted_f, nxx::deriv::derivative_of(counted_f), rt::Bracket{ .lower = 2.0, .upper = 3.0 });
     if (!(calls == 21)) return 7;
     calls = 0;
     (void)rt::solve<rt::Newton>(counted_f, nxx::deriv::derivative_of(counted_f), 2.0);
-    if (!(calls == 18)) return 8;
+    if (!(calls == 18)) return 8; // cppcheck-suppress knownConditionTrueFalse ; false positive: fn changes calls
     // Halley with f' and f'' both numerical, Central<2>: 6 calls per point (the value, 2 for f', and 3 for f'', which
     // evaluates fn at the point again), 30 from 2.
     calls = 0;
     (void)rt::solve<rt::Halley>(counted_f, nxx::deriv::derivative_of(counted_f),
                                 nxx::deriv::derivative_of<nxx::deriv::Central<2>, 2>(counted_f), 2.0);
-    if (!(calls == 30)) return 10;
+    if (!(calls == 30)) return 10; // cppcheck-suppress knownConditionTrueFalse ; false positive: fn changes calls
     // Secant, value-only, from the same guess: 8 (Phase 2's prototype).
     calls = 0;
     (void)rt::solve<rt::Secant>(counted_f, 2.0);
-    if (!(calls == 8)) return 9;
+    if (!(calls == 8)) return 9; // cppcheck-suppress knownConditionTrueFalse ; false positive: fn changes calls
     return 0;
 }

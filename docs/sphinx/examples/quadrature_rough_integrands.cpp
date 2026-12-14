@@ -17,11 +17,12 @@
 #include "printed.hpp"
 
 #include <limits>
+#include <numbers>
 #include <string>
 
-int main(int, char **argv)
+int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-complexity)
 {
-    if (!docs::capture(argv[0])) return 100;
+    if (!docs::capture(argv)) return 100;
     namespace qd = nxx::quadrature;
 
     // clang-format off
@@ -158,17 +159,18 @@ value 0, abs_error 2.5e-321
     if (!(on_boundary && boundary_count == 150 && std::abs(on_boundary->value - 2.0) <= 4.0 * eps)) return 19;
     // "At a tight request an unsplit kink's estimate can fall short of its error": |x^2 - 2| on [0, 2] at rel_tol
     // 1e-13, 8 sqrt(2) / 3 - 4 / 3 (rounded within 4 ulps of 2.44), ok with abs_error 6.1e-14 below the actual error
-    // 7.1e-14; split at std::sqrt(2.0), whose distance to sqrt 2 (below 1.6e-16) times the jump in the slope (4 sqrt 2)
-    // bounds what the split leaves, under 1e-15: within the reference's 4 ulps, "the error is 0" as printed by %.1e.
+    // 7.1e-14; split at std::numbers::sqrt2, whose distance to sqrt 2 (below 1.6e-16) times the jump in the slope
+    // (4 sqrt 2) bounds what the split leaves, under 1e-15: within the reference's 4 ulps, "the error is 0" as printed
+    // by %.1e.
     auto const kink2 = [](double x) { return std::abs(x * x - 2.0); };
-    double const kink2_exact = 8.0 * std::sqrt(2.0) / 3.0 - 4.0 / 3.0;
+    double const kink2_exact = 8.0 * std::numbers::sqrt2 / 3.0 - 4.0 / 3.0;
     qd::Criteria<double> const tight{ .rel_tol = 1e-13 };
     auto const unsplit = qd::integrate(kink2, 0.0, 2.0, tight);
     if (!(unsplit && unsplit->abs_error < std::abs(unsplit->value - kink2_exact)
           && unsplit->abs_error >= 6.05e-14 && unsplit->abs_error < 6.15e-14
           && std::abs(unsplit->value - kink2_exact) >= 7.05e-14 && std::abs(unsplit->value - kink2_exact) < 7.15e-14))
         return 20;
-    double const root2 = std::sqrt(2.0);
+    double const root2 = std::numbers::sqrt2;
     auto const below2 = qd::integrate(kink2, 0.0, root2, tight);
     auto const above2 = qd::integrate(kink2, root2, 2.0, tight);
     if (!(below2 && above2 && std::abs(below2->value + above2->value - kink2_exact) <= 4.0 * eps * kink2_exact))
