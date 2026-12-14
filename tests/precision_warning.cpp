@@ -10,7 +10,7 @@ namespace {
     constexpr auto cube = [](auto x) { return x * x * x; };
 } // namespace
 
-#if defined(NUMERIXX_WARNING_SILENCED)
+#ifdef NUMERIXX_WARNING_SILENCED
 #if defined(_MSC_VER) && !defined(__clang__)
 #pragma warning(push)
 #pragma warning(disable : 4996)
@@ -19,13 +19,15 @@ namespace {
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #endif
 #endif
-#if !defined(NUMERIXX_WARNING_DEFAULT_ONLY)
+#ifndef NUMERIXX_WARNING_DEFAULT_ONLY
+// NOLINTNEXTLINE(misc-use-internal-linkage): never linked; internal linkage would make it an unused function
 bool second_float_step() { return nxx::deriv::derivative<nxx::deriv::Central<2>, 2>(cube, 1.0f, 0.25f).has_value(); }
 #endif
-#if !defined(NUMERIXX_WARNING_STEP_ONLY)
+#ifndef NUMERIXX_WARNING_STEP_ONLY
+// NOLINTNEXTLINE(misc-use-internal-linkage): never linked; internal linkage would make it an unused function
 bool second_float_default() { return nxx::deriv::derivative<nxx::deriv::ForwardRidders, 2>(cube, 1.0f).has_value(); }
 #endif
-#if defined(NUMERIXX_WARNING_SILENCED)
+#ifdef NUMERIXX_WARNING_SILENCED
 #if defined(_MSC_VER) && !defined(__clang__)
 #pragma warning(pop)
 #else
@@ -33,10 +35,12 @@ bool second_float_default() { return nxx::deriv::derivative<nxx::deriv::ForwardR
 #endif
 #endif
 
+// NOLINTNEXTLINE(misc-use-internal-linkage): never linked; internal linkage would make it an unused function
 bool first_float()
 {
     using namespace nxx::deriv;
     return derivative<Central<2>>(cube, 1.0f).has_value() && derivative<Ridders>(cube, 1.0f).has_value()
            && derivative<BackwardRidders, order::first>(cube, 1.0f, 0.25f).has_value();
 }
+// NOLINTNEXTLINE(misc-use-internal-linkage): never linked; internal linkage would make it an unused function
 bool fourth_double() { return nxx::deriv::derivative<nxx::deriv::Ridders, 4>(cube, 1.0).has_value(); }
