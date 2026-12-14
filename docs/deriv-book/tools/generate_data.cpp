@@ -39,14 +39,17 @@
 #include <cmath>
 #include <complex>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <numbers>
 #include <numeric>
 #include <optional>
+#include <print>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -80,7 +83,7 @@ namespace {
 
         void fail(std::string const &what)
         {
-            std::fprintf(stderr, "generator: FAILED: %s\n", what.c_str());
+            std::println(stderr, "generator: FAILED: {}", what);
             ++failures;
         }
     };
@@ -88,7 +91,7 @@ namespace {
     // A CSV file: the generator's header as a # comment (then optional further # lines), the column names, the rows.
     // Every file is opened in binary mode, so that the line ends are LF on every platform and a diff of data/ shows
     // changed numbers only.
-    std::ofstream csv(Output &o, std::string_view name, std::string_view columns, std::string_view comment = {})
+    std::ofstream csv(Output const &o, std::string_view name, std::string_view columns, std::string_view comment = {})
     {
         std::ofstream out(o.dir / (std::string(name) + ".csv"), std::ios::binary);
         out << "# " << header << '\n';
@@ -99,7 +102,7 @@ namespace {
     }
 
     // The body rows of a tabular: the generator's header and a description as % comments, then rows ending in \\.
-    std::ofstream table(Output &o, std::string_view name, std::string_view comment)
+    std::ofstream table(Output const &o, std::string_view name, std::string_view comment)
     {
         std::ofstream out(o.dir / ("table-" + std::string(name) + ".tex"), std::ios::binary);
         out << "% " << header << '\n' << "% " << comment << '\n';
@@ -110,8 +113,8 @@ namespace {
     void value(Output &o, std::string_view name, std::string const &text)
     {
         std::string const n(name);
-        if (std::find(o.names.begin(), o.names.end(), n) != o.names.end()) o.fail("macro \\val" + n + " defined twice");
-        if (n.empty() || !std::all_of(n.begin(), n.end(), [](unsigned char c) { return std::isalpha(c) != 0; }))
+        if (std::ranges::find(o.names, n) != o.names.end()) o.fail("macro \\val" + n + " defined twice");
+        if (n.empty() || !std::ranges::all_of(n, [](unsigned char c) { return std::isalpha(c) != 0; }))
             o.fail("macro name \\val" + n + " is not letters only");
         o.names.push_back(n);
         o.tex << "\\newcommand{\\val" << name << "}{" << text << "}\n";
@@ -122,24 +125,19 @@ namespace {
     {
         if (v == 0) return "0";
         if (!std::isfinite(v)) return "nan";
-        char buf[64];
-        std::snprintf(buf, sizeof buf, "%.*e", digits - 1, v);
-        std::string const s(buf);
+        std::string const s = std::format("{:.{}e}", v, digits - 1);
         auto const e = s.find('e');
         int const exponent = std::stoi(s.substr(e + 1));
         if (exponent >= -3 && exponent < 5) {
             int const decimals = std::max(0, digits - 1 - exponent);
-            std::snprintf(buf, sizeof buf, "%.*f", decimals, v);
-            return buf;
+            return std::format("{:.{}f}", v, decimals);
         }
         return s.substr(0, e) + "e" + std::to_string(exponent);
     }
 
     std::string fixed(double v, int decimals)
     {
-        char buf[64];
-        std::snprintf(buf, sizeof buf, "%.*f", decimals, v);
-        return buf;
+        return std::format("{:.{}f}", v, decimals);
     }
 
     std::string integer(long long v) { return std::to_string(v); }
@@ -150,9 +148,7 @@ namespace {
     std::string cell(std::optional<double> const &v)
     {
         if (!v) return "nan";
-        char buf[64];
-        std::snprintf(buf, sizeof buf, "%.17g", *v);
-        return buf;
+        return std::format("{:.17g}", *v);
     }
 
     // A table cell for siunitx.
@@ -238,7 +234,7 @@ namespace {
     struct Counted
     {
         F fn;
-        int *calls;
+        int *calls = nullptr;
 
         template<typename T>
         auto operator()(T const &x) const
@@ -259,7 +255,7 @@ namespace {
     struct Logged
     {
         F fn;
-        Log *log;
+        Log *log = nullptr;
 
         double operator()(double const &x) const
         {
@@ -309,7 +305,7 @@ namespace {
     }
 
     template<int... Is, typename F>
-    void for_each(std::integer_sequence<int, Is...>, F &&f)
+    void for_each(std::integer_sequence<int, Is...> /*orders*/, F &&f)
     { (f(std::integral_constant<int, Is>{}), ...); }
 
     using central_orders = std::integer_sequence<int, 2, 4, 6, 8, 10>;
@@ -318,7 +314,7 @@ namespace {
 
     double median(std::vector<double> v)
     {
-        std::sort(v.begin(), v.end());
+        std::ranges::sort(v);
         std::size_t const n = v.size();
         if (n == 0) return not_a_number;
         return n % 2 == 1 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
@@ -344,11 +340,11 @@ namespace {
         for (double const x : typical_points)
             if (std::optional<double> const e = rel_error_at(x)) v.push_back(*e);
         if (v.empty()) return {};
-        std::sort(v.begin(), v.end());
-        return { median(v), v.front(), v.back() };
+        std::ranges::sort(v);
+        return { .median = median(v), .min = v.front(), .max = v.back() };
     }
 
-    // ------------------------------------------------------------------------------------------------ the nitrogen example
+    // ----------------------------------------------------------------------------------------- the nitrogen example
 
     constexpr double T0 = book::nitrogen_T0;
 
@@ -367,21 +363,28 @@ namespace {
             double T;
             std::array<double, 7> exact;
         };
-        Case const cases[] = {
-            { &book::nitrogen, 1000.0,
-              { 21462.8196667, 32.69173, 0.00574413, -5.81276e-6, -4.44372e-9, 6.331212e-11, -3.7987272e-13 } },
-            { &book::nitrogen, 500.0,
-              { 5911.52283333, 29.58134825, 0.003874237, 3.7561978e-5, -3.96978864e-7, 4.05197568e-9,
-                -4.862370816e-11 } },
-            { &book::nitrogen_low, 500.0,
-              { 5910.75444792, 29.5814235, 0.0046811745, 3.0622424e-5, 9.9722364e-8, 8.9856e-13, -1.078272e-14 } },
-        };
+        auto const cases = std::to_array<Case>({
+            { .c = &book::nitrogen,
+                .T = 1000.0,
+                .exact = { 21462.8196667, 32.69173, 0.00574413, -5.81276e-6, -4.44372e-9, 6.331212e-11,
+                    -3.7987272e-13 } },
+            { .c = &book::nitrogen,
+                .T = 500.0,
+                .exact = { 5911.52283333, 29.58134825, 0.003874237, 3.7561978e-5, -3.96978864e-7, 4.05197568e-9,
+                    -4.862370816e-11 } },
+            { .c = &book::nitrogen_low,
+                .T = 500.0,
+                .exact = { 5910.75444792, 29.5814235, 0.0046811745, 3.0622424e-5, 9.9722364e-8, 8.9856e-13,
+                    -1.078272e-14 } },
+        });
         for (auto const &k : cases)
             for (int n = 0; n <= 6; ++n) {
                 double const v = book::shomate_derivative(*k.c, k.T, n);
-                if (std::abs(v - k.exact[static_cast<std::size_t>(n)]) > 1e-9 * std::abs(k.exact[static_cast<std::size_t>(n)]))
-                    o.fail("shomate_derivative(" + std::to_string(n) + ") at " + std::to_string(k.T) + " K: "
-                           + std::to_string(v) + " against the verified " + std::to_string(k.exact[static_cast<std::size_t>(n)]));
+                if (std::abs(v - k.exact[static_cast<std::size_t>(n)])
+                    > 1e-9 * std::abs(k.exact[static_cast<std::size_t>(n)]))
+                    o.fail("shomate_derivative(" + std::to_string(n) + ") at " + std::to_string(k.T)
+                           + " K: " + std::to_string(v) + " against the verified "
+                           + std::to_string(k.exact[static_cast<std::size_t>(n)]));
             }
         if (book::shomate_cp(book::nitrogen, T0) != Hn(1)) o.fail("shomate_cp differs from shomate_derivative(1)");
     }
@@ -389,7 +392,7 @@ namespace {
     // exp(x), the function of the method figures: every derivative equals the function, so errors compare across
     // orders.
     constexpr auto exp_fn = [](double x) { return std::exp(x); };
-    double const e_at_one = std::exp(1.0);
+    constexpr double e_at_one = std::numbers::e;
 
     // ------------------------------------------------------------------------------------------------ hand tables
 
@@ -399,16 +402,12 @@ namespace {
     // exp(x) at 1, simulated by rounding every value of f and the quotient to six significant digits.
     double round_to_digits(double v, int digits)
     {
-        char buf[64];
-        std::snprintf(buf, sizeof buf, "%.*g", digits, v);
-        return std::strtod(buf, nullptr);
+        return std::strtod(std::format("{:.{}g}", v, digits).c_str(), nullptr);
     }
 
     std::string general(double v, int digits, bool keep_zeros = false)
     {
-        char buf[64];
-        std::snprintf(buf, sizeof buf, keep_zeros ? "%#.*g" : "%.*g", digits, v);
-        return buf;
+        return keep_zeros ? std::format("{:#.{}g}", v, digits) : std::format("{:.{}g}", v, digits);
     }
 
     // A signed error to two significant digits in plain decimal notation, as a calculator shows it (+0.00022).
@@ -422,8 +421,9 @@ namespace {
     {
         {
             auto tab = table(o, "hand-cube",
-                "x^3 at x = 1 with h = 0.1 and 0.05: f(1+h), f(1-h), Forward<1> value and error, Central<2> value and error; "
-                "the library's values printed to 7 significant digits, which an exact hand calculation gives too");
+                "x^3 at x = 1 with h = 0.1 and 0.05: f(1+h), f(1-h), Forward<1> value and error, Central<2> value and "
+                "error; the library's values printed to 7 significant digits, which an exact hand calculation gives "
+                "too");
             auto const cube = [](double x) { return x * x * x; };
             for (double const h : { 0.1, 0.05 }) {
                 auto const fwd = derivative<Forward<1>>(cube, 1.0, h);
@@ -432,15 +432,16 @@ namespace {
                     o.fail("hand-cube: a rule failed");
                     continue;
                 }
-                tab << "$h = " << general(h, 7) << "$ & $" << general(cube(1 + h), 7) << "$ & $" << general(cube(1 - h), 7)
-                    << "$ & $" << general(fwd->value, 7) << "$, \\enspace $" << general(fwd->value - 3, 7) << "$ & $"
-                    << general(cen->value, 7) << "$, \\enspace $" << general(cen->value - 3, 7) << "$ \\\\\n";
+                tab << "$h = " << general(h, 7) << "$ & $" << general(cube(1 + h), 7) << "$ & $"
+                    << general(cube(1 - h), 7) << "$ & $" << general(fwd->value, 7) << "$, \\enspace $"
+                    << general(fwd->value - 3, 7) << "$ & $" << general(cen->value, 7) << "$, \\enspace $"
+                    << general(cen->value - 3, 7) << "$ \\\\\n";
             }
         }
         {
             auto tab = table(o, "hand-calculator",
-                "a six-digit calculator: the central difference of exp(x) at x = 1 for h = 0.1 to 0.0001, every value of f "
-                "and the quotient rounded to 6 significant digits; error against e");
+                "a six-digit calculator: the central difference of exp(x) at x = 1 for h = 0.1 to 0.0001, every value "
+                "of f and the quotient rounded to 6 significant digits; error against e");
             double first_error = 0;
             double second_error = 0;
             double last_diff = 0;
@@ -453,8 +454,8 @@ namespace {
                 if (row == 0) first_error = error;
                 if (row == 1) second_error = error;
                 last_diff = fp - fm;
-                tab << "$" << general(h, 7) << "$ & $" << general(fp, 6, true) << "$ & $" << general(fm, 6, true) << "$ & $"
-                    << general(estimate, 6, true) << "$ & " << signed_decimal(error) << " \\\\\n";
+                tab << "$" << general(h, 7) << "$ & $" << general(fp, 6, true) << "$ & $" << general(fm, 6, true)
+                    << "$ & $" << general(estimate, 6, true) << "$ & " << signed_decimal(error) << " \\\\\n";
                 ++row;
             }
             value(o, "HandCalcExact", sig(e_at_one, 6));
@@ -510,7 +511,7 @@ namespace {
         value(o, "CpCentralFourStep", sig(nxx::math::root_epsilon<5, double>() * T0));
         value(o, "CpCentralSixStep", sig(nxx::math::root_epsilon<7, double>() * T0));
         int calls = 0;
-        auto const r = derivative<Ridders>(Counted{ H, &calls }, T0);
+        auto const r = derivative<Ridders>(Counted{ .fn = H, .calls = &calls }, T0);
         ridders_values(o, "CpRidders", r, cp, calls);
         value(o, "CpRiddersInitialStep", sig(T0 / 32));
 
@@ -524,7 +525,7 @@ namespace {
         // with S = 4 (section 5.2).
         value(o, "CpSecondModelRelError", sig(4 * dbl_eps * H0 / (h2 * h2 * std::abs(cp2))));
         calls = 0;
-        auto const r2 = derivative<Ridders, 2>(Counted{ H, &calls }, T0);
+        auto const r2 = derivative<Ridders, 2>(Counted{ .fn = H, .calls = &calls }, T0);
         ridders_values(o, "CpRiddersSecond", r2, cp2, calls);
 
         // The factors behind "relative accuracy" (section 3.2, 5.2): |H| / (s |H'|) and |H| / (s^2 |H''|) at T0.
@@ -559,7 +560,7 @@ namespace {
         // Ridders exactly at the edge (R1-evidence-18): every level of every tableau samples below the range, so the
         // method restarts until its budget is spent.
         int calls = 0;
-        auto const r = derivative<Ridders>(Counted{ wrapped, &calls }, T_edge);
+        auto const r = derivative<Ridders>(Counted{ .fn = wrapped, .calls = &calls }, T_edge);
         value(o, "EdgeRiddersStatus", r ? "finite" : "non-finite");
         value(o, "EdgeRiddersEvals", integer(calls));
         if (r) value(o, "EdgeRiddersRelError", sig(*rel_error(r, cp)));
@@ -577,19 +578,20 @@ namespace {
         value(o, "EdgeCpSecondExact", sig(cp2, 4));
         value(o, "EdgeForwardRiddersInitialStep", sig(nxx::deriv::default_step<ForwardRidders>(T_edge)));
         int calls = 0;
-        auto const r1 = derivative<ForwardRidders>(Counted{ edge_H, &calls }, T_edge);
+        auto const r1 = derivative<ForwardRidders>(Counted{ .fn = edge_H, .calls = &calls }, T_edge);
         ridders_values(o, "EdgeForwardRidders", r1, cp, calls);
         calls = 0;
-        auto const r2 = derivative<ForwardRidders, 2>(Counted{ edge_H, &calls }, T_edge);
+        auto const r2 = derivative<ForwardRidders, 2>(Counted{ .fn = edge_H, .calls = &calls }, T_edge);
         ridders_values(o, "EdgeForwardRiddersSecond", r2, cp2, calls);
     }
 
     // ------------------------------------------------------------------------------------------------ DS2, DS3, DS5
 
-    void ds2_step_error_exp(Output &o)
+    void ds2_step_error_exp(Output const &o)
     {
-        auto out = csv(o, "step-error-exp", "h,forward1,forward2,forward4,central2,central4,central6,central8,central10",
-            "exp(x) at x = 1, N = 1, relative errors");
+        auto out =
+            csv(o, "step-error-exp", "h,forward1,forward2,forward4,central2,central4,central6,central8,central10",
+                "exp(x) at x = 1, N = 1, relative errors");
         for (double const h : steps(0, -13)) {
             out << cell(h) << ',' << cell(rel_error(derivative<Forward<1>>(exp_fn, 1.0, h), e_at_one)) << ','
                 << cell(rel_error(derivative<Forward<2>>(exp_fn, 1.0, h), e_at_one)) << ','
@@ -626,9 +628,10 @@ namespace {
         value(o, "FloatDefaultStep", sig(static_cast<double>(nxx::math::root_epsilon<3, float>())));
     }
 
-    void ds5_step_error_orders(Output &o)
+    void ds5_step_error_orders(Output const &o)
     {
-        auto out = csv(o, "step-error-orders", "h,n1,n2,n3,n4", "Central<2>, exp(x) at x = 1, N = 1 to 4, relative errors");
+        auto out =
+            csv(o, "step-error-orders", "h,n1,n2,n3,n4", "Central<2>, exp(x) at x = 1, N = 1 to 4, relative errors");
         for (double const h : steps(0, -13)) {
             out << cell(h) << ',' << cell(rel_error(derivative<Central<2>, 1>(exp_fn, 1.0, h), e_at_one)) << ','
                 << cell(rel_error(derivative<Central<2>, 2>(exp_fn, 1.0, h), e_at_one)) << ','
@@ -648,7 +651,8 @@ namespace {
         auto const f = [x0, w](double t) { return std::tanh((t - x0) / w); };
         double const th = std::tanh((x - x0) / w);
         double const exact = (1 - th * th) / w;
-        auto out = csv(o, "step-scale", "h,error", "Central<2> on tanh((x - 1000) / 0.5) at x = 1000.2, N = 1, relative error");
+        auto out = csv(
+            o, "step-scale", "h,error", "Central<2> on tanh((x - 1000) / 0.5) at x = 1000.2, N = 1, relative error");
         Minimum best;
         for (double const h : steps(1, -12)) {
             auto const e = rel_error(derivative<Central<2>>(f, x, h), exact);
@@ -668,11 +672,11 @@ namespace {
         double const f3 = std::abs(-2 * s2 * (s2 - 2 * th * th)) / (w * w * w);
         value(o, "ScaleModelBestStep", sig(std::cbrt(dbl_eps * std::abs(th) / (2.0 / 6 * f3))));
         int calls = 0;
-        auto const r = derivative<Ridders>(Counted{ f, &calls }, x, w / 4);
+        auto const r = derivative<Ridders>(Counted{ .fn = f, .calls = &calls }, x, w / 4);
         ridders_values(o, "ScaleRiddersUser", r, exact, calls);
         value(o, "ScaleRiddersUserStep", sig(w / 4));
         calls = 0;
-        auto const rd = derivative<Ridders>(Counted{ f, &calls }, x);
+        auto const rd = derivative<Ridders>(Counted{ .fn = f, .calls = &calls }, x);
         ridders_values(o, "ScaleRiddersDefault", rd, exact, calls);
     }
 
@@ -683,7 +687,8 @@ namespace {
         auto const f = [](double t) { return t * std::log(t); };
         double const exact = std::log(y) + 1;
         auto out = csv(o, "step-scale-small", "h,error", "Central<2> on y ln y at y = 1e-6, N = 1, relative error");
-        for (double const h : steps(-5, -20)) out << cell(h) << ',' << cell(rel_error(derivative<Central<2>>(f, y, h), exact)) << '\n';
+        for (double const h : steps(-5, -20))
+            out << cell(h) << ',' << cell(rel_error(derivative<Central<2>>(f, y, h), exact)) << '\n';
         double const cbrt_eps = nxx::math::root_epsilon<3, double>();
         auto const d = derivative<Central<2>>(f, y);
         value(o, "SmallDefaultStep", sig(cbrt_eps));
@@ -691,7 +696,7 @@ namespace {
         value(o, "SmallFitStep", sig(cbrt_eps * y));
         value(o, "SmallFitRelError", sig(*rel_error(derivative<Central<2>>(f, y, cbrt_eps * y), exact)));
         int calls = 0;
-        auto const r = derivative<Ridders>(Counted{ f, &calls }, y, y / 4);
+        auto const r = derivative<Ridders>(Counted{ .fn = f, .calls = &calls }, y, y / 4);
         ridders_values(o, "SmallRiddersUser", r, exact, calls);
     }
 
@@ -725,7 +730,8 @@ namespace {
     std::optional<double> exp_default_float(double x)
     {
         auto const expf_fn = [](float t) { return std::exp(t); };
-        return rel_error_t(float_default<M, N>(expf_fn, static_cast<float>(x)), std::exp(static_cast<float>(x)));
+        auto const xf = static_cast<float>(x);
+        return rel_error_t(float_default<M, N>(expf_fn, xf), std::exp(xf));
     }
 
     // Ridders over the typical points: the median relative error, relative estimate and evaluation count.
@@ -733,7 +739,7 @@ namespace {
     {
         std::optional<double> error;
         std::optional<double> estimate;
-        long long evaluations;
+        long long evaluations = 0;
     };
 
     // M is Ridders or one of its one-sided forms.
@@ -745,14 +751,16 @@ namespace {
         std::vector<double> calls;
         for (double const x : typical_points) {
             int n = 0;
-            auto const r = derivative<M, N>(Counted{ exp_fn, &n }, x);
+            auto const r = derivative<M, N>(Counted{ exp_fn, &n }, x); // NOLINT(modernize-use-designated-initializers): Clang cannot deduce F from designators in a template
             if (!r) continue;
             errors.push_back(std::abs(r->value - std::exp(x)) / std::exp(x));
             estimates.push_back(*r->abs_error / std::exp(x));
             calls.push_back(n);
         }
-        std::sort(calls.begin(), calls.end());
-        return { median(errors), median(estimates), calls.empty() ? 0 : static_cast<long long>(calls[calls.size() / 2]) };
+        std::ranges::sort(calls);
+        return { .error = median(errors),
+            .estimate = median(estimates),
+            .evaluations = calls.empty() ? 0 : static_cast<long long>(calls[calls.size() / 2]) };
     }
 
     template<typename M, int N>
@@ -764,27 +772,30 @@ namespace {
         std::vector<double> calls;
         for (double const x : typical_points) {
             int n = 0;
-            float const xf = static_cast<float>(x);
+            auto const xf = static_cast<float>(x);
             auto const r = float_default<M, N>(Counted{ expf_fn, &n }, xf);
             if (!r) continue;
-            double const exact = static_cast<double>(std::exp(xf));
+            auto const exact = static_cast<double>(std::exp(xf));
             errors.push_back(std::abs(static_cast<double>(r->value) - exact) / exact);
             estimates.push_back(static_cast<double>(*r->abs_error) / exact);
             calls.push_back(n);
         }
-        std::sort(calls.begin(), calls.end());
-        return { median(errors), median(estimates), calls.empty() ? 0 : static_cast<long long>(calls[calls.size() / 2]) };
+        std::ranges::sort(calls);
+        return { .error = median(errors),
+            .estimate = median(estimates),
+            .evaluations = calls.empty() ? 0 : static_cast<long long>(calls[calls.size() / 2]) };
     }
 
     void ds6_order_accuracy(Output &o)
     {
         auto out = csv(o, "order-accuracy",
-            "N,c2_double,c4_double,rid_double,rid_est_double,rid_evals_double,c2_float,c4_float,rid_float,rid_est_float,rid_evals_float,"
-            "frid_double,frid_est_double,frid_evals_double,frid_float,frid_est_float,frid_evals_float",
-            "exp(x), default steps, N = 1 to 4: the median over 11 points in [0.5, 1] of the relative error (stencils), and "
-            "of the relative error, relative estimate and evaluations of Ridders (rid) and ForwardRidders (frid); float "
-            "f'' to f'''' under the silencing pragma");
-        char const *const words[] = { "", "First", "Second", "Third", "Fourth" };
+            "N,c2_double,c4_double,rid_double,rid_est_double,rid_evals_double,c2_float,c4_float,rid_float,"
+            "rid_est_float,rid_evals_float,frid_double,frid_est_double,frid_evals_double,frid_float,frid_est_float,"
+            "frid_evals_float",
+            "exp(x), default steps, N = 1 to 4: the median over 11 points in [0.5, 1] of the relative error "
+            "(stencils), and of the relative error, relative estimate and evaluations of Ridders (rid) and "
+            "ForwardRidders (frid); float f'' to f'''' under the silencing pragma");
+        constexpr std::array<char const *, 5> words{ "", "First", "Second", "Third", "Fourth" };
         for_each(derivative_orders{}, [&](auto n) {
             constexpr int N = decltype(n)::value;
             auto const c2 = spread(exp_default_double<Central<2>, N>).median;
@@ -796,9 +807,10 @@ namespace {
             RiddersTypical const fr = ridders_typical_double<ForwardRidders, N>();
             RiddersTypical const frf = ridders_typical_float<ForwardRidders, N>();
             out << N << ',' << cell(c2) << ',' << cell(c4) << ',' << cell(r.error) << ',' << cell(r.estimate) << ','
-                << r.evaluations << ',' << cell(c2f) << ',' << cell(c4f) << ',' << cell(rf.error) << ',' << cell(rf.estimate)
-                << ',' << rf.evaluations << ',' << cell(fr.error) << ',' << cell(fr.estimate) << ',' << fr.evaluations << ','
-                << cell(frf.error) << ',' << cell(frf.estimate) << ',' << frf.evaluations << '\n';
+                << r.evaluations << ',' << cell(c2f) << ',' << cell(c4f) << ',' << cell(rf.error) << ','
+                << cell(rf.estimate) << ',' << rf.evaluations << ',' << cell(fr.error) << ',' << cell(fr.estimate)
+                << ',' << fr.evaluations << ',' << cell(frf.error) << ',' << cell(frf.estimate) << ','
+                << frf.evaluations << '\n';
             if constexpr (N == 3) value(o, "FloatThirdRiddersRelError", sig(*rf.error));
             if constexpr (N == 4) {
                 value(o, "FloatFourthCentralRelError", sig(*c2f));
@@ -822,19 +834,22 @@ namespace {
         auto const expf_fn = [](float t) { return std::exp(t); };
         auto const r1 = float_default<Ridders, 4>(expf_fn, 1.0f);
         if (r1) {
-            value(o, "FloatFourthRiddersAtOneRelError", sig(std::abs(static_cast<double>(r1->value) - e_at_one) / e_at_one));
+            value(o, "FloatFourthRiddersAtOneRelError",
+                sig(std::abs(static_cast<double>(r1->value) - e_at_one) / e_at_one));
             value(o, "FloatFourthRiddersAtOneEstimate", sig(static_cast<double>(*r1->abs_error)));
             value(o, "FloatFourthRiddersAtOneRelEstimate", sig(static_cast<double>(*r1->abs_error) / e_at_one));
         }
         auto const c1 = float_default<Central<2>, 4>(expf_fn, 1.0f);
-        if (c1) value(o, "FloatFourthCentralAtOneRelError", sig(std::abs(static_cast<double>(c1->value) - e_at_one) / e_at_one));
+        if (c1)
+            value(o, "FloatFourthCentralAtOneRelError",
+                sig(std::abs(static_cast<double>(c1->value) - e_at_one) / e_at_one));
     }
 
     void ds7_default_step_accuracy(Output &o)
     {
         auto out = csv(o, "default-step-accuracy", "P,central,central_min,central_max,forward,forward_min,forward_max",
-            "exp(x), N = 1, relative error at the default step: median, smallest and largest over 11 points in [0.5, 1]; "
-            "nan where the family has no such P");
+            "exp(x), N = 1, relative error at the default step: median, smallest and largest over 11 points in "
+            "[0.5, 1]; nan where the family has no such P");
         std::array<Spread, 11> central{};
         std::array<Spread, 11> forward{};
         for_each(central_orders{}, [&](auto p) {
@@ -846,8 +861,8 @@ namespace {
             forward[P] = spread(exp_default_double<Forward<P>, 1>);
         });
         for (std::size_t P = 1; P <= 10; ++P)
-            out << P << ',' << cell(central[P].median) << ',' << cell(central[P].min) << ',' << cell(central[P].max) << ','
-                << cell(forward[P].median) << ',' << cell(forward[P].min) << ',' << cell(forward[P].max) << '\n';
+            out << P << ',' << cell(central[P].median) << ',' << cell(central[P].min) << ',' << cell(central[P].max)
+                << ',' << cell(forward[P].median) << ',' << cell(forward[P].min) << ',' << cell(forward[P].max) << '\n';
         value(o, "ExpCentralTwoRelError", sig(*central[2].median));
         value(o, "ExpCentralFourRelError", sig(*central[4].median));
         value(o, "ExpCentralSixRelError", sig(*central[6].median));
@@ -875,7 +890,7 @@ namespace {
 
     // ------------------------------------------------------------------------------------------------ DS8
 
-    void ds8_ridders_tableau(Output &o)
+    void ds8_ridders_tableau(Output &o) // NOLINT(readability-function-cognitive-complexity): one study, read top to bottom
     {
         constexpr std::size_t levels = 16;
         double const cp = Hn(1);
@@ -906,12 +921,12 @@ namespace {
 
         // Ridders' own run: the stop from the evaluation count, the returned entry matched bit for bit.
         int calls = 0;
-        auto const r = derivative<Ridders>(Counted{ H, &calls }, T0);
+        auto const r = derivative<Ridders>(Counted{ H, &calls }, T0); // NOLINT(modernize-use-designated-initializers): designators hide from cppcheck that fn changes calls
         if (!r || calls % 2 != 0) {
             o.fail("DS8: Ridders on the nitrogen example failed or restarted");
             return;
         }
-        std::size_t const used = static_cast<std::size_t>(calls / 2);
+        auto const used = static_cast<std::size_t>(calls / 2);
         std::optional<std::pair<std::size_t, std::size_t>> best;
         for (std::size_t i = 0; i < std::min(used, levels) && !best; ++i)
             for (std::size_t j = 0; j <= i; ++j)
@@ -943,8 +958,9 @@ namespace {
             for (std::size_t j = 0; j <= i; ++j) {
                 std::optional<double> estimate;
                 if (j > 0) estimate = std::max(std::abs(A[i][j] - A[i - 1][j - 1]), floors[i]) / cp;
-                out << i << ',' << j << ',' << cell(hs[i]) << ',' << cell(A[i][j]) << ',' << cell(std::abs(A[i][j] - cp) / cp)
-                    << ',' << cell(estimate) << ',' << cell(floors[i] / cp) << '\n';
+                out << i << ',' << j << ',' << cell(hs[i]) << ',' << cell(A[i][j]) << ','
+                    << cell(std::abs(A[i][j] - cp) / cp) << ',' << cell(estimate) << ',' << cell(floors[i] / cp)
+                    << '\n';
             }
 
         // The .tex bodies: the levels Ridders used, as a triangular table; the returned entry in the accent colour.
@@ -964,8 +980,10 @@ namespace {
         }
         {
             auto tab = table(o, "ridders-tableau-errors",
-                "columns: level i, step h_i in K, relative error |A_{i,j} - cp| / cp for j = 0 ... i (" + std::to_string(used)
-                    + " columns), then the relative floor r_i / cp; the entry Ridders returned is in the accent colour.");
+                "columns: level i, step h_i in K, relative error |A_{i,j} - cp| / cp for j = 0 ... i ("
+                    + std::to_string(used)
+                    + " columns), then the relative floor r_i / cp; the entry Ridders returned is in the accent "
+                      "colour.");
             for (std::size_t i = 0; i < used; ++i) {
                 tab << i << " & " << sig(hs[i], 4);
                 for (std::size_t j = 0; j < used; ++j)
@@ -985,13 +1003,19 @@ namespace {
         return r;
     }
 
-    long long factorial(int n) { return n <= 1 ? 1 : n * factorial(n - 1); }
+    long long factorial(int n)
+    {
+        long long f = 1;
+        for (int i = 2; i <= n; ++i) f *= i;
+        return f;
+    }
 
     // Powers are formed by multiplication (ipow), never by libm's pow, so that the references are reproducible.
     double sin_n(int n, double x) { return std::sin(x + n * std::numbers::pi / 2); }
     double log_n(int n, double x) { return (n % 2 == 1 ? 1 : -1) * static_cast<double>(factorial(n - 1)) / ipow(x, n); }
     double sqrt_n(int n, double x) { return falling(0.5, n) * std::sqrt(x) / ipow(x, n); }
-    double inverse_n(int n, double x) { return (n % 2 == 0 ? 1 : -1) * static_cast<double>(factorial(n)) / ipow(x, n + 1); }
+    double inverse_n(int n, double x)
+    { return (n % 2 == 0 ? 1 : -1) * static_cast<double>(factorial(n)) / ipow(x, n + 1); }
     // 1/(1 + 25 x^2) = Re 1/(1 + 5ix), whose n-th derivative is (-1)^n n! (5i)^n (1 + 5ix)^-(n+1); (5i)^n is exact.
     double runge_n(int n, double x)
     {
@@ -1034,22 +1058,24 @@ namespace {
         double (*exact)(int, double);
     };
 
-    constexpr StudyFunction study[] = {
-        { "exp", [](double x) { return std::exp(x); }, [](int, double x) { return std::exp(x); } },
-        { "sin", [](double x) { return std::sin(x); }, sin_n },
-        { "log", [](double x) { return std::log(x); }, log_n },
-        { "sqrt", [](double x) { return std::sqrt(x); }, sqrt_n },
-        { "inverse", [](double x) { return 1 / x; }, inverse_n },
-        { "runge", [](double x) { return 1 / (1 + 25 * x * x); }, runge_n },
-        { "quintic", [](double x) { return x * x * x * x * x; }, quintic_n },
-        { "gauss", [](double x) { return std::exp(-x * x); }, gauss_n },
-        { "tanh", [](double x) { return std::tanh(x); }, tanh_n },
-    };
+    constexpr auto study = std::to_array<StudyFunction>({
+        { .name = "exp",
+            .fn = [](double x) { return std::exp(x); },
+            .exact = [](int, double x) { return std::exp(x); } },
+        { .name = "sin", .fn = [](double x) { return std::sin(x); }, .exact = sin_n },
+        { .name = "log", .fn = [](double x) { return std::log(x); }, .exact = log_n },
+        { .name = "sqrt", .fn = [](double x) { return std::sqrt(x); }, .exact = sqrt_n },
+        { .name = "inverse", .fn = [](double x) { return 1 / x; }, .exact = inverse_n },
+        { .name = "runge", .fn = [](double x) { return 1 / (1 + 25 * x * x); }, .exact = runge_n },
+        { .name = "quintic", .fn = [](double x) { return x * x * x * x * x; }, .exact = quintic_n },
+        { .name = "gauss", .fn = [](double x) { return std::exp(-x * x); }, .exact = gauss_n },
+        { .name = "tanh", .fn = [](double x) { return std::tanh(x); }, .exact = tanh_n },
+    });
     constexpr int points_per_function = 300;
     constexpr int plot_every = 3; // the scatter F14 draws every third case (TeX's memory, see ds9_coverage_order)
 
     // The functions' names as the text writes them, in the order of `study` (for the macros that name functions).
-    constexpr char const *const study_latex[] = {
+    constexpr std::array<char const *, 9> study_latex{
         "$\\mathrm{e}^x$", "$\\sin x$", "$\\log x$", "$\\sqrt{x}$", "$1/x$", "the Runge function", "$x^5$",
         "$\\mathrm{e}^{-x^2}$", "$\\tanh x$",
     };
@@ -1087,7 +1113,9 @@ namespace {
     {
         std::mt19937 gen(seed + static_cast<std::uint32_t>(f));
         std::vector<double> xs;
-        for (int k = 0; k < points_per_function; ++k) xs.push_back(0.2 + 2.8 * (static_cast<double>(gen()) / 4294967296.0));
+        xs.reserve(points_per_function);
+        for (int k = 0; k < points_per_function; ++k)
+            xs.push_back(0.2 + 2.8 * (static_cast<double>(gen()) / 4294967296.0));
         return xs;
     }
 
@@ -1095,7 +1123,7 @@ namespace {
     std::vector<double> sorted_evaluations(Statistics const &st)
     {
         std::vector<double> ev = st.evaluations;
-        std::sort(ev.begin(), ev.end());
+        std::ranges::sort(ev);
         return ev;
     }
 
@@ -1124,7 +1152,7 @@ namespace {
         std::vector<std::size_t> order;
         for (std::size_t f = 0; f < std::size(study); ++f)
             if (count[f] > 0 && f != skip) order.push_back(f);
-        std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return count[a] > count[b]; });
+        std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) { return count[a] > count[b]; });
         std::string text;
         for (std::size_t i = 0; i < order.size(); ++i) {
             if (i > 0) text += i + 1 == order.size() ? " and " : ", ";
@@ -1134,20 +1162,21 @@ namespace {
     }
 
     template<int N>
-    Statistics ds9_coverage_order(Output &o)
+    Statistics ds9_coverage_order(Output &o) // NOLINT(readability-function-cognitive-complexity): one study, read top to bottom
     {
         Statistics st;
         auto out = csv(o, "ridders-coverage-N" + std::to_string(N),
             "fn,name,x,exact,actual,estimate,rel_actual,rel_estimate,evaluations,restarted",
             "Ridders, N = " + std::to_string(N) + ", default initial step; seed " + std::to_string(seed)
-                + " (std::mt19937 seeded with seed + fn, x = 0.2 + 2.8 * u32 / 2^32, " + std::to_string(points_per_function)
-                + " points per function, the same points for every N); actual = |value - exact|, "
-                  "estimate = abs_error; rel_* divided by |exact|; restarted = 1 if a tableau was restarted");
-        // The points the scatter plot F14 draws: every plot_every-th case, with the two columns it needs. pgfplots keeps
-        // a record of about 480 words of TeX's memory per plotted point, and 5400 points took 2.6 of the 5 million
-        // words, so the book did not build; 1800 points are visually the same cloud. Every case enters the statistics
-        // and the full files. An actual error of exactly 0 is clipped here to eps |exact|, so that it can sit on a
-        // log axis.
+                + " (std::mt19937 seeded with seed + fn, x = 0.2 + 2.8 * u32 / 2^32, "
+                + std::to_string(points_per_function)
+                + " points per function, the same points for every N); actual = |value - exact|, estimate = abs_error; "
+                  "rel_* divided by |exact|; restarted = 1 if a tableau was restarted");
+        // The points the scatter plot F14 draws: every plot_every-th case, with the two columns it needs. pgfplots
+        // keeps a record of about 480 words of TeX's memory per plotted point, and 5400 points took 2.6 of the 5
+        // million words, so the book did not build; 1800 points are visually the same cloud. Every case enters the
+        // statistics and the full files. An actual error of exactly 0 is clipped here to eps |exact|, so that it can
+        // sit on a log axis.
         auto plot = csv(o, "ridders-coverage-plot-N" + std::to_string(N), "actual,estimate",
             "the scatter of F14 for N = " + std::to_string(N) + ": every " + std::to_string(plot_every)
                 + "rd case of ridders-coverage-N" + std::to_string(N) + ".csv (a TeX memory limit, not a selection), "
@@ -1156,7 +1185,7 @@ namespace {
             for (double const x : study_points(f)) {
                 double const exact = study[f].exact(N, x);
                 Log log;
-                auto const r = derivative<Ridders, N>(Logged{ study[f].fn, &log }, x);
+                auto const r = derivative<Ridders, N>(Logged{ .fn = study[f].fn, .log = &log }, x);
                 ++st.cases;
                 if (!r || !r->abs_error) {
                     ++st.failed;
@@ -1170,15 +1199,23 @@ namespace {
                 st.covered += actual <= estimate ? 1 : 0;
                 st.exact += actual == 0 ? 1 : 0;
                 st.restarts += was_restarted ? 1 : 0;
-                double const ratio = estimate > 0 ? actual / estimate : (actual == 0 ? 0 : std::numeric_limits<double>::infinity());
+                double ratio = 0; // actual / estimate, infinite for an error under an estimate of 0
+                if (estimate > 0) ratio = actual / estimate;
+                else if (actual != 0) ratio = std::numeric_limits<double>::infinity();
                 st.ratios.push_back(ratio);
                 st.worst_ratio = std::max(st.worst_ratio, ratio);
                 st.evaluations.push_back(static_cast<double>(log.xs.size()));
                 st.rel_errors.push_back(actual / std::abs(exact));
-                st.records.push_back({ f, x, static_cast<double>(log.xs.size()), actual <= estimate, actual == 0, was_restarted });
+                st.records.push_back({ .fn = f,
+                    .x = x,
+                    .evaluations = static_cast<double>(log.xs.size()),
+                    .covered = actual <= estimate,
+                    .zero = actual == 0,
+                    .restarted = was_restarted });
                 out << f << ',' << study[f].name << ',' << cell(x) << ',' << cell(exact) << ',' << cell(actual) << ','
-                    << cell(estimate) << ',' << cell(actual / std::abs(exact)) << ',' << cell(estimate / std::abs(exact)) << ','
-                    << log.xs.size() << ',' << (was_restarted ? 1 : 0) << '\n';
+                    << cell(estimate) << ',' << cell(actual / std::abs(exact)) << ','
+                    << cell(estimate / std::abs(exact)) << ',' << log.xs.size() << ',' << (was_restarted ? 1 : 0)
+                    << '\n';
                 if ((st.cases - 1) % plot_every == 0) {
                     plot << cell(actual == 0 ? dbl_eps * std::abs(exact) : actual) << ',' << cell(estimate) << '\n';
                     ++st.plotted;
@@ -1193,12 +1230,11 @@ namespace {
     void uncovered_values(Output &o, Statistics const &st, std::string const &method, std::string const &suffix)
     {
         std::vector<Case> uncovered;
-        for (Case const &c : st.records)
-            if (!c.covered) uncovered.push_back(c);
+        std::ranges::copy_if(st.records, std::back_inserter(uncovered), [](Case const &c) { return !c.covered; });
         if (uncovered.empty()) return;
         std::array<int, std::size(study)> count{};
         for (Case const &c : uncovered) ++count[c.fn];
-        std::size_t const main_fn = static_cast<std::size_t>(std::max_element(count.begin(), count.end()) - count.begin());
+        std::size_t const main_fn = static_cast<std::size_t>(std::ranges::max_element(count) - count.begin());
         double x_min = std::numeric_limits<double>::infinity();
         double x_max = 0;
         for (Case const &c : uncovered)
@@ -1216,7 +1252,7 @@ namespace {
     std::array<Statistics, 5> ds9_ridders_coverage(Output &o)
     {
         std::array<Statistics, 5> all{};
-        char const *const names[] = { "", "First", "Second", "Third", "Fourth" };
+        constexpr std::array<char const *, 5> names{ "", "First", "Second", "Third", "Fourth" };
         for_each(derivative_orders{}, [&](auto n) {
             constexpr int N = decltype(n)::value;
             Statistics const st = ds9_coverage_order<N>(o);
@@ -1227,7 +1263,7 @@ namespace {
             value(o, "RiddersMedianRatio" + suffix, sig(median(st.ratios)));
             value(o, "RiddersWorstRatio" + suffix, ratio_text(st.worst_ratio));
             std::vector<double> ev = st.evaluations;
-            std::sort(ev.begin(), ev.end());
+            std::ranges::sort(ev);
             double const median_evals = ev[ev.size() / 2];
             value(o, "RiddersEvalsMin" + suffix, integer(static_cast<long long>(ev.front())));
             value(o, "RiddersEvalsMedian" + suffix, integer(static_cast<long long>(median_evals)));
@@ -1239,8 +1275,8 @@ namespace {
             // The tail of the evaluation histogram: the cases above the median count, with the restarts among them
             // and the functions they come from (R1-numerics-02, R1-evidence-02).
             std::vector<Case> tail;
-            for (Case const &c : st.records)
-                if (c.evaluations > median_evals) tail.push_back(c);
+            std::ranges::copy_if(st.records, std::back_inserter(tail),
+                [&](Case const &c) { return c.evaluations > median_evals; });
             double tail_min = ev.back();
             int tail_restarts = 0;
             for (Case const &c : tail) {
@@ -1255,8 +1291,7 @@ namespace {
             // The cases with an actual error of exactly 0: how many on x^5, over how many functions
             // (R1-numerics-03, R1-evidence-04). They are bit-exact results, not observed exact stops.
             std::vector<Case> zero;
-            for (Case const &c : st.records)
-                if (c.zero) zero.push_back(c);
+            std::ranges::copy_if(st.records, std::back_inserter(zero), [](Case const &c) { return c.zero; });
             int on_quintic = 0;
             std::array<bool, std::size(study)> seen{};
             for (Case const &c : zero) {
@@ -1264,7 +1299,8 @@ namespace {
                 seen[c.fn] = true;
             }
             value(o, "RiddersZeroOnQuintic" + suffix, integer(on_quintic));
-            value(o, "RiddersZeroFunctions" + suffix, integer(static_cast<long long>(std::count(seen.begin(), seen.end(), true))));
+            value(o, "RiddersZeroFunctions" + suffix,
+                integer(static_cast<long long>(std::count(seen.begin(), seen.end(), true))));
 
             uncovered_values(o, st, "Ridders", suffix);
             // The median relative error, for the comparison with the one-sided form (Phase 5).
@@ -1274,10 +1310,13 @@ namespace {
         // all four orders, rerun with a quarter and a sixty-fourth of the default initial step (max(|x|, 1) over
         // the library's divisor for the order), and how many of them are then covered. Sidebar 6.2 quotes the
         // three counts.
-        int margin_cases = 0, quarter_covered = 0, sixty_fourth_covered = 0;
+        int margin_cases = 0;
+        int quarter_covered = 0;
+        int sixty_fourth_covered = 0;
         for_each(derivative_orders{}, [&](auto n) {
             constexpr int N = decltype(n)::value;
-            double const divisor = static_cast<double>(nxx::deriv::detail::ridders_divisors[static_cast<std::size_t>(N - 1)]);
+            auto const divisor =
+                static_cast<double>(nxx::deriv::detail::ridders_divisors[static_cast<std::size_t>(N - 1)]);
             for (Case const &c : all[N].records) {
                 if (c.covered) continue;
                 ++margin_cases;
@@ -1314,7 +1353,7 @@ namespace {
             for (double const x : study_points(f)) {
                 double const exact = study[f].exact(N, x);
                 int calls = 0;
-                auto const r = derivative<ForwardRidders, N>(Counted{ study[f].fn, &calls }, x);
+                auto const r = derivative<ForwardRidders, N>(Counted{ .fn = study[f].fn, .calls = &calls }, x);
                 ++st.cases;
                 if (!r || !r->abs_error) {
                     ++st.failed;
@@ -1324,12 +1363,19 @@ namespace {
                 double const estimate = *r->abs_error;
                 st.covered += actual <= estimate ? 1 : 0;
                 st.exact += actual == 0 ? 1 : 0;
-                double const ratio = estimate > 0 ? actual / estimate : (actual == 0 ? 0 : std::numeric_limits<double>::infinity());
+                double ratio = 0; // actual / estimate, infinite for an error under an estimate of 0
+                if (estimate > 0) ratio = actual / estimate;
+                else if (actual != 0) ratio = std::numeric_limits<double>::infinity();
                 st.ratios.push_back(ratio);
                 st.worst_ratio = std::max(st.worst_ratio, ratio);
                 st.evaluations.push_back(static_cast<double>(calls));
                 st.rel_errors.push_back(actual / std::abs(exact));
-                st.records.push_back({ f, x, static_cast<double>(calls), actual <= estimate, actual == 0, false });
+                st.records.push_back({ .fn = f,
+                    .x = x,
+                    .evaluations = static_cast<double>(calls),
+                    .covered = actual <= estimate,
+                    .zero = actual == 0,
+                    .restarted = false });
             }
         }
         return st;
@@ -1338,7 +1384,7 @@ namespace {
     std::array<Statistics, 5> ds9_forward_ridders(Output &o, std::array<Statistics, 5> const &central)
     {
         std::array<Statistics, 5> all{};
-        char const *const names[] = { "", "First", "Second", "Third", "Fourth" };
+        constexpr std::array<char const *, 5> names{ "", "First", "Second", "Third", "Fourth" };
         for_each(derivative_orders{}, [&](auto n) {
             constexpr int N = decltype(n)::value;
             Statistics const st = ds9_forward_order<N>();
@@ -1393,7 +1439,7 @@ namespace {
         std::optional<double> limit_rel_estimate; // the relative estimate at the last x that returns a value
         auto const row = [&](double k, double x) {
             int calls = 0;
-            auto const r = derivative<Ridders>(Counted{ log_fn, &calls }, x);
+            auto const r = derivative<Ridders>(Counted{ .fn = log_fn, .calls = &calls }, x);
             double const exact = 1 / x;
             auto const e = rel_error(r, exact);
             bool const covered = r && e && std::abs(r->value - exact) <= *r->abs_error;
@@ -1439,7 +1485,7 @@ namespace {
     // runs out of levels when x is far below its initial step max(|x|, 1) / 32. The exact derivatives are
     // (-1)^(N+1) (N-1)! / x^N. Per row and method: the relative error, the relative estimate, the evaluations, and
     // for ForwardRidders whether the result is flagged by its own estimate, 4 abs_error >= |value|.
-    void ds23_forward_reach(Output &o)
+    void ds23_forward_reach(Output &o) // NOLINT(readability-function-cognitive-complexity): one study, read top to bottom
     {
         constexpr int k_first = 2;
         constexpr int k_last = 45;
@@ -1449,9 +1495,9 @@ namespace {
             "fr3_error,fr3_estimate,fr3_evals,fr3_flagged,fr4_error,fr4_estimate,fr4_evals,fr4_flagged,"
             "rid1_error,rid1_estimate,rid1_evals,fr1_estimate_value,fr2_estimate_value,fr3_estimate_value,"
             "fr4_estimate_value",
-            "log x at x = 2^-k: ForwardRidders N = 1 to 4 (fr<N>) and Ridders N = 1 (rid1), default initial steps; error and "
-            "estimate relative to the exact derivative, nan where no value was returned; evals = evaluations of fn; "
-            "flagged = 1 if 4 abs_error >= |value| (the library's untrusted test without its floor clause); "
+            "log x at x = 2^-k: ForwardRidders N = 1 to 4 (fr<N>) and Ridders N = 1 (rid1), default initial steps; "
+            "error and estimate relative to the exact derivative, nan where no value was returned; evals = evaluations "
+            "of fn; flagged = 1 if 4 abs_error >= |value| (the library's untrusted test without its floor clause); "
             "estimate_value = abs_error / |value|, the quantity the flag compares with 1/4 (F19 plots it)");
 
         // One run: the cells of the row and what the macros need.
@@ -1467,7 +1513,7 @@ namespace {
         };
         auto const run = [&]<typename M, int N>(double x) {
             Run u;
-            auto const r = derivative<M, N>(Counted{ log_fn, &u.calls }, x);
+            auto const r = derivative<M, N>(Counted{ log_fn, &u.calls }, x); // NOLINT(modernize-use-designated-initializers): Clang cannot deduce F from designators in a template
             if (!r || !r->abs_error) return u;
             double const exact = log_n(N, x);
             u.ok = true;
@@ -1503,10 +1549,10 @@ namespace {
         // the error and estimate at k = 30, the header's stated reach 2^-30 max(|x|, 1); for f' also the last k
         // with ten correct digits (covered and a relative error below 1e-10, DS10's definition; for N >= 2 the
         // interior accuracy is below ten digits, so there is no such reading).
-        char const *const names[] = { "", "First", "Second", "Third", "Fourth" };
+        constexpr std::array<char const *, 5> names{ "", "First", "Second", "Third", "Fourth" };
         int flagged_through_min = k_last; // the smallest end of the flagged runs over the orders (6.7, 10.4)
         for (int N = 1; N <= 4; ++N) {
-            std::string const suffix = names[N];
+            std::string const suffix = names[static_cast<std::size_t>(N)];
             std::vector<Run> const &v = rows[static_cast<std::size_t>(N)];
             auto const k_of = [](std::size_t i) { return k_first + static_cast<int>(i); };
             int const cap = 1 + N * nxx::deriv::detail::ridders_levels;
@@ -1541,14 +1587,13 @@ namespace {
             if (!silent.empty()) {
                 // The worst of them (largest error), for the text that must not call the region beyond the reach
                 // flagged without exception.
-                std::size_t worst = silent.front();
-                for (std::size_t const i : silent)
-                    if (*v[i].error > *v[worst].error) worst = i;
+                std::size_t const worst =
+                    *std::ranges::max_element(silent, {}, [&](std::size_t i) { return *v[i].error; });
                 value(o, "ForwardRiddersReachSilentExponent" + suffix, integer(k_of(worst)));
                 value(o, "ForwardRiddersReachSilentRelError" + suffix, sig(*v[worst].error));
                 value(o, "ForwardRiddersReachSilentRelEstimate" + suffix, sig(*v[worst].estimate));
             }
-            std::size_t const thirty = static_cast<std::size_t>(30 - k_first);
+            auto const thirty = static_cast<std::size_t>(30 - k_first);
             if (!v[thirty].ok) {
                 o.fail("DS23: no value at k = 30 for N = " + std::to_string(N));
                 continue;
@@ -1575,11 +1620,13 @@ namespace {
         double const omega = 64 * std::numbers::pi;
         auto const f = [omega](double x) { return std::sin(omega * x); };
         int calls = 0;
-        auto const r = derivative<Ridders>(Counted{ f, &calls }, 0.0);
+        auto const r = derivative<Ridders>(Counted{ .fn = f, .calls = &calls }, 0.0);
         ridders_values(o, "Aliasing", r, omega, calls);
         // The result in words (R3-numerics-10): the reference omega is 64 times the double nearest pi, which is the
         // double nearest 64 pi, so a relative error of 0 means exactly that double.
-        if (r) value(o, "AliasingResult", r->value == omega ? "the double nearest to $64\\pi$" : sig(*rel_error(r, omega)) + " off");
+        if (r)
+            value(o, "AliasingResult",
+                r->value == omega ? "the double nearest to $64\\pi$" : sig(*rel_error(r, omega)) + " off");
     }
 
     // Item C of Phase 5 (6.4, 10.4): Ridders at poles close to x, where fn is finite on both sides, 1/(t - a) at 0
@@ -1593,7 +1640,8 @@ namespace {
             double a;
             char const *name;
         };
-        Pole const poles[] = { { 1e-3, "PoleAhead" }, { -1e-4, "PoleBehind" } };
+        auto const poles =
+            std::to_array<Pole>({ { .a = 1e-3, .name = "PoleAhead" }, { .a = -1e-4, .name = "PoleBehind" } });
         int cases = 0;
         int covered = 0;
         double error_min = std::numeric_limits<double>::infinity();
@@ -1606,7 +1654,7 @@ namespace {
                 constexpr int N = decltype(n)::value;
                 double const exact = -static_cast<double>(factorial(N)) / ipow(p.a, N + 1);
                 int calls = 0;
-                auto const r = derivative<Ridders, N>(Counted{ f, &calls }, 0.0);
+                auto const r = derivative<Ridders, N>(Counted{ .fn = f, .calls = &calls }, 0.0);
                 ++cases;
                 if (!r || !r->abs_error) {
                     o.fail(std::string("item C: Ridders failed at ") + p.name + " for N = " + std::to_string(N));
@@ -1637,7 +1685,7 @@ namespace {
     void r3_edge_orders(Output &o)
     {
         auto const log_fn = [](double x) { return std::log(x); };
-        char const *const names[] = { "", "First", "Second", "Third", "Fourth" };
+        constexpr std::array<char const *, 5> names{ "", "First", "Second", "Third", "Fourth" };
         for_each(std::integer_sequence<int, 2, 3, 4>{}, [&](auto n) {
             constexpr int N = decltype(n)::value;
             std::optional<int> last; // in half steps
@@ -1662,12 +1710,15 @@ namespace {
     // |value|) and how many are non_finite. (b) ForwardRidders, N = 1 to 4, a pole ahead of x and the same pole behind
     // it: a = (1 + u) 2^-e with e uniform in 4 ... 30 and u uniform in [0, 1), from std::mt19937 (seed + 100), 4000
     // draws per N; per N the uncovered results, those neither covered nor flagged, and the worst error over estimate.
-    void r3_poles(Output &o)
+    void r3_poles(Output &o) // NOLINT(readability-function-cognitive-complexity): one study, read top to bottom
     {
-        char const *const names[] = { "", "First", "Second", "Third", "Fourth" };
+        constexpr std::array<char const *, 5> names{ "", "First", "Second", "Third", "Fourth" };
         auto const exact_at_zero = [](int n, double a) { return -static_cast<double>(factorial(n)) / ipow(a, n + 1); };
         {
-            int cases = 0, covered = 0, flagged = 0, non_finite = 0;
+            int cases = 0;
+            int covered = 0;
+            int flagged = 0;
+            int non_finite = 0;
             for_each(derivative_orders{}, [&](auto n) {
                 constexpr int N = decltype(n)::value;
                 std::optional<int> covered_k;
@@ -1707,10 +1758,11 @@ namespace {
             constexpr int draws = 4000;
             int behind_uncovered = 0;
             int behind_silent = 0;
-            for_each(derivative_orders{}, [&](auto n) {
+            for_each(derivative_orders{}, [&](auto n) { // NOLINT(readability-function-cognitive-complexity): one study, read top to bottom
                 constexpr int N = decltype(n)::value;
-                std::mt19937 gen(seed + 100);
-                int uncovered = 0, silent = 0;
+                std::mt19937 gen(seed + 100); // NOLINT(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp): the data must be reproducible
+                int uncovered = 0;
+                int silent = 0;
                 double worst = 0;
                 double silent_min = std::numeric_limits<double>::infinity();
                 double silent_max = 0;
@@ -1771,13 +1823,17 @@ namespace {
             double (*f)(double);
             double (*d)(double);
         };
-        Fn const fns[] = {
-            { "$\\log x$", [](double x) { return std::log(x); }, [](double x) { return 1 / x; } },
-            { "$\\sqrt{x}$", [](double x) { return std::sqrt(x); }, [](double x) { return 0.5 / std::sqrt(x); } },
-            { "$\\sqrt[3]{x}$", [](double x) { return std::cbrt(x); },
-              [](double x) { return 1 / (3 * std::cbrt(x) * std::cbrt(x)); } },
-        };
-        int cases = 0, silent = 0;
+        auto const fns = std::to_array<Fn>({
+            { .latex = "$\\log x$", .f = [](double x) { return std::log(x); }, .d = [](double x) { return 1 / x; } },
+            { .latex = "$\\sqrt{x}$",
+                .f = [](double x) { return std::sqrt(x); },
+                .d = [](double x) { return 0.5 / std::sqrt(x); } },
+            { .latex = "$\\sqrt[3]{x}$",
+                .f = [](double x) { return std::cbrt(x); },
+                .d = [](double x) { return 1 / (3 * std::cbrt(x) * std::cbrt(x)); } },
+        });
+        int cases = 0;
+        int silent = 0;
         double worst = 0;
         std::string text;
         for (Fn const &fn : fns) {
@@ -1794,7 +1850,8 @@ namespace {
                     worst = std::max(worst, actual / *r->abs_error);
                 }
             silent += count;
-            if (count > 0) text += (text.empty() ? "" : ", ") + std::string(fn.latex) + " (" + std::to_string(count) + ")";
+            if (count > 0)
+                text += (text.empty() ? "" : ", ") + std::string(fn.latex) + " (" + std::to_string(count) + ")";
         }
         value(o, "ForwardRiddersBandCases", integer(cases));
         value(o, "ForwardRiddersBandSilent", integer(silent));
@@ -1809,8 +1866,8 @@ namespace {
         // T from H(T) = H(T*), T* = T0, from 200 K below, with the slope from derivative(H, T).
         double const H_star = H(T0);
         auto out = csv(o, "newton", "iteration,T,residual,error",
-            "Newton for T with H(T) = H(1000 K) from T = 800 K, slope by Central<2> with the default step; residual in J/mol, "
-            "error |T - 1000| in K");
+            "Newton for T with H(T) = H(1000 K) from T = 800 K, slope by Central<2> with the default step; residual in "
+            "J/mol, error |T - 1000| in K");
         double T = T0 - 200;
         int iterations = 0;
         double residual = H(T) - H_star;
@@ -1841,7 +1898,9 @@ namespace {
     // above pi/2, where f' is near 0, with the digits counted against f' and against the scale |f| / max(|x|, 1).
     void e18_check(Output &o)
     {
-        auto const digits = [](double a, double b) { return a == b ? 16.0 : -std::log10(std::abs(a - b) / std::abs(b)); };
+        auto const digits = [](double a, double b) {
+            return a == b ? 16.0 : -std::log10(std::abs(a - b) / std::abs(b));
+        };
         double const exact = Hn(1);
         double const h = nxx::math::root_epsilon<3, double>() * T0;
         auto const d = derivative(H, T0, h);
@@ -1872,14 +1931,14 @@ namespace {
             o.fail("E18: the sine derivatives failed");
             return;
         }
-        double const spread = std::max(std::abs(s2->value - s->value), std::abs(s0->value - s->value));
+        double const deviation = std::max(std::abs(s2->value - s->value), std::abs(s0->value - s->value));
         double const scale = std::abs(sine(x)) / x;
         value(o, "CheckSineDerivative", sig(s->value, 4));
         value(o, "CheckSineAbsError", sig(std::abs(s->value - std::cos(x))));
         value(o, "CheckSineRelError", sig(std::abs(s->value - std::cos(x)) / std::abs(std::cos(x))));
-        value(o, "CheckSineSpread", sig(spread));
-        value(o, "CheckSineDigitsDerivative", whole(-std::log10(spread / std::abs(s->value))));
-        value(o, "CheckSineDigitsScale", whole(-std::log10(spread / scale)));
+        value(o, "CheckSineSpread", sig(deviation));
+        value(o, "CheckSineDigitsDerivative", whole(-std::log10(deviation / std::abs(s->value))));
+        value(o, "CheckSineDigitsScale", whole(-std::log10(deviation / scale)));
     }
 
     // ------------------------------------------------------------------------------------------------ DS12
@@ -1906,7 +1965,7 @@ namespace {
     }
 
     template<typename S, int N>
-    void weight_row(Output &o, std::ofstream &tab, std::string const &family)
+    void weight_row(Output &o, std::ofstream &tab, std::string const &family) // NOLINT(readability-function-cognitive-complexity): one study, read top to bottom
     {
         constexpr auto t = nxx::deriv::detail::make_table<N>(S{});
         constexpr int P = t.order;
@@ -1917,11 +1976,12 @@ namespace {
         long long const m_top = moment(t, N + P);
         ok = ok && m_top != 0;
         if (!ok) {
-            o.fail("DS12: " + family + "<" + std::to_string(P) + "> for N = " + std::to_string(N) + " fails the moment conditions");
+            o.fail("DS12: " + family + "<" + std::to_string(P) + "> for N = " + std::to_string(N)
+                   + " fails the moment conditions");
             return;
         }
-        long long weights = 0;
-        for (int const c : t.numerators) weights += c < 0 ? -c : c;
+        long long const weights = std::accumulate(t.numerators.begin(), t.numerators.end(), 0LL,
+            [](long long s, int c) { return s + (c < 0 ? -c : c); });
         double const S_ampl = static_cast<double>(weights) / t.denominator;
         long long num = m_top < 0 ? -m_top : m_top;
         long long den = factorial(N + P) * t.denominator;
@@ -1934,17 +1994,18 @@ namespace {
             nodes += (k ? ", " : "") + std::to_string(t.nodes[k]);
             numerators += (k ? ", " : "") + std::to_string(t.numerators[k]);
         }
-        std::string const fraction = den == 1 ? std::to_string(num) : "\\tfrac{" + std::to_string(num) + "}{" + std::to_string(den) + "}";
+        std::string const fraction =
+            den == 1 ? std::to_string(num) : "\\tfrac{" + std::to_string(num) + "}{" + std::to_string(den) + "}";
         std::string const term = std::string(m_top > 0 ? "+" : "-") + (den == 1 && num == 1 ? "" : fraction) + "\\,h^{"
                                  + std::to_string(P) + "}\\," + derivative_symbol(N + P);
-        tab << P << " & $" << nodes << "$ & $" << numerators << "$ & " << t.denominator << " & " << sig(S_ampl, 3) << " & $"
-            << fraction << "$ & $" << term << "$ \\\\\n";
+        tab << P << " & $" << nodes << "$ & $" << numerators << "$ & " << t.denominator << " & " << sig(S_ampl, 3)
+            << " & $" << fraction << "$ & $" << term << "$ \\\\\n";
         // The constants S and C of the rules the text names (Central<2> ... <10> and Forward<1> ... <6> for f').
         if constexpr (N == 1) {
             // words names the orders 1 to 10, which central_orders and one_sided_orders stay within.
             static_assert(P >= 1 && P <= 10, "add the order's name to words");
-            char const *const words[] = { "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten" };
-            // NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): P is at most 10, asserted above for every instantiation
+            constexpr std::array<char const *, 11> words{ "", "One", "Two", "Three", "Four", "Five", "Six", "Seven",
+                "Eight", "Nine", "Ten" };
             value(o, "Ampl" + family + words[P], sig(S_ampl, 3));
             value(o, "Errc" + family + words[P], sig(static_cast<double>(num) / static_cast<double>(den), 3));
         }
@@ -1959,11 +2020,12 @@ namespace {
     std::pair<double, double> rule_constants()
     {
         constexpr auto t = nxx::deriv::detail::make_table<N>(S{});
-        long long weights = 0;
-        for (int const c : t.numerators) weights += c < 0 ? -c : c;
+        long long const weights = std::accumulate(t.numerators.begin(), t.numerators.end(), 0LL,
+            [](long long s, int c) { return s + (c < 0 ? -c : c); });
         long long const m_top = moment(t, N + t.order);
         double const ampl = static_cast<double>(weights) / t.denominator;
-        double const errc = static_cast<double>(m_top < 0 ? -m_top : m_top) / (static_cast<double>(factorial(N + t.order)) * t.denominator);
+        double const errc = static_cast<double>(m_top < 0 ? -m_top : m_top)
+                            / (static_cast<double>(factorial(N + t.order)) * t.denominator);
         return { ampl, errc };
     }
 
@@ -1974,15 +2036,18 @@ namespace {
             {
                 auto tab = table(o, "weights-central-N" + std::to_string(N),
                     "Central<P> for the derivative of order " + std::to_string(N)
-                        + "; columns: P, nodes n_k, numerators c_k, denominator d, S = sum |c_k| / d, C = |M_(N+P)| / ((N+P)! d), "
-                          "leading error term; checked against the moment conditions by the generator");
-                for_each(central_orders{}, [&](auto p) { weight_row<Central<decltype(p)::value>, N>(o, tab, "Central"); });
+                        + "; columns: P, nodes n_k, numerators c_k, denominator d, S = sum |c_k| / d, "
+                          "C = |M_(N+P)| / ((N+P)! d), leading error term; checked against the moment conditions by "
+                          "the generator");
+                for_each(
+                    central_orders{}, [&](auto p) { weight_row<Central<decltype(p)::value>, N>(o, tab, "Central"); });
             }
             {
                 auto tab = table(o, "weights-forward-N" + std::to_string(N),
                     "Forward<P> for the derivative of order " + std::to_string(N)
-                        + "; columns as for the central rules; Backward<P> is the mirror image: nodes negated and reversed, "
-                          "numerators reversed and multiplied by (-1)^N, the same denominator (checked by the generator)");
+                        + "; columns as for the central rules; Backward<P> is the mirror image: nodes negated "
+                          "and reversed, numerators reversed and multiplied by (-1)^N, the same denominator (checked "
+                          "by the generator)");
                 for_each(one_sided_orders{}, [&](auto p) {
                     constexpr int P = decltype(p)::value;
                     weight_row<Forward<P>, N>(o, tab, "Forward");
@@ -1992,8 +2057,11 @@ namespace {
                     constexpr int sign = N % 2 == 1 ? -1 : 1;
                     bool mirrored = b.denominator == f.denominator;
                     for (std::size_t k = 0; k < size; ++k)
-                        mirrored = mirrored && b.nodes[k] == -f.nodes[size - 1 - k] && b.numerators[k] == sign * f.numerators[size - 1 - k];
-                    if (!mirrored) o.fail("DS12: Backward<" + std::to_string(P) + "> is not the mirror of Forward for N = " + std::to_string(N));
+                        mirrored = mirrored && b.nodes[k] == -f.nodes[size - 1 - k]
+                                   && b.numerators[k] == sign * f.numerators[size - 1 - k];
+                    if (!mirrored)
+                        o.fail("DS12: Backward<" + std::to_string(P)
+                               + "> is not the mirror of Forward for N = " + std::to_string(N));
                 });
             }
         });
@@ -2012,14 +2080,16 @@ namespace {
             double const step = nxx::math::root_epsilon<exponent, double>();
             double const model = std::pow(dbl_eps, static_cast<double>(P) / exponent);
             constexpr std::size_t evaluations = nxx::deriv::detail::make_table<N>(Family{}).nodes.size();
-            tab << "\\code{" << name << "<" << P << ">} & " << P << " & " << N << " & $1/" << exponent << "$ & " << num(step)
-                << " & " << num(model) << " & " << evaluations << " \\\\\n";
+            tab << "\\code{" << name << "<" << P << ">} & " << P << " & " << N << " & $1/" << exponent << "$ & "
+                << num(step) << " & " << num(model) << " & " << evaluations << " \\\\\n";
         };
         for_each(derivative_orders{}, [&](auto n) {
-            for_each(central_orders{}, [&](auto p) { row.template operator()<Central<decltype(p)::value>>("Central", p, n); });
+            for_each(central_orders{},
+                [&](auto p) { row.template operator()<Central<decltype(p)::value>>("Central", p, n); });
         });
         for_each(derivative_orders{}, [&](auto n) {
-            for_each(one_sided_orders{}, [&](auto p) { row.template operator()<Forward<decltype(p)::value>>("Forward", p, n); });
+            for_each(one_sided_orders{},
+                [&](auto p) { row.template operator()<Forward<decltype(p)::value>>("Forward", p, n); });
         });
         // The steps and model errors the text quotes directly.
         value(o, "RootEpsThreeDouble", sig(nxx::math::root_epsilon<3, double>()));
@@ -2084,9 +2154,9 @@ namespace {
         cap_gain(std::ldexp(1.0, -167), 4, "FourthMultiprecision");
         // The model's digits for Central<2> in double, -log10(eps^(P/(P+N))) rounded to the nearest whole digit:
         // "about N digits" (style decision 24; R1-numerics-17h asked for one decimal, the release for whole digits).
-        char const *const words[] = { "", "First", "Second", "Third", "Fourth" };
+        constexpr std::array<char const *, 5> words{ "", "First", "Second", "Third", "Fourth" };
         for (int N = 1; N <= 4; ++N)
-            value(o, std::string("ModelDigitsCentralTwo") + words[N] + "Double",
+            value(o, std::string("ModelDigitsCentralTwo") + words[static_cast<std::size_t>(N)] + "Double",
                 integer(std::lround(-std::log10(dbl_eps) * 2.0 / (2 + N))));
     }
 
@@ -2097,18 +2167,19 @@ namespace {
         // the header's documented values (literals inside detail::ridders).
         int calls = 0;
         auto const never = [](double) { return not_a_number; };
-        auto const r = derivative<Ridders>(Counted{ never, &calls }, 1.0);
-        if (r || calls != 2 * nxx::deriv::detail::ridders_levels) o.fail("DS14: the level cap does not match the evaluation count");
+        auto const r = derivative<Ridders>(Counted{ never, &calls }, 1.0); // NOLINT(modernize-use-designated-initializers): designators hide from cppcheck that fn changes calls
+        if (r || calls != 2 * nxx::deriv::detail::ridders_levels)
+            o.fail("DS14: the level cap does not match the evaluation count");
         auto const &div = nxx::deriv::detail::ridders_divisors;
         if (div[1] != div[2] || div[2] != div[3]) o.fail("DS14: the divisors of f'' to f'''' differ");
         constexpr int cap = nxx::deriv::detail::ridders_levels;
         value(o, "RiddersLevelCap", integer(cap));
         value(o, "RiddersDivisorFirst", integer(div[0]));
         value(o, "RiddersDivisorHigher", integer(div[1]));
-        value(o, "RiddersMaxEvalsFirst", integer(2 * cap));
-        value(o, "RiddersMaxEvalsSecond", integer(2 * cap + 1));
-        value(o, "RiddersMaxEvalsThird", integer(4 * cap));
-        value(o, "RiddersMaxEvalsFourth", integer(4 * cap + 1));
+        value(o, "RiddersMaxEvalsFirst", integer(2LL * cap));
+        value(o, "RiddersMaxEvalsSecond", integer(2LL * cap + 1));
+        value(o, "RiddersMaxEvalsThird", integer(4LL * cap));
+        value(o, "RiddersMaxEvalsFourth", integer(4LL * cap + 1));
 
         // The one-sided forms (Phase 5): the divisor read from the library; per level the Forward<1> rule of order N,
         // whose table has the nodes 0 ... N, node 0 being f(x), evaluated once per call; so at most 1 + N cap. That
@@ -2121,19 +2192,19 @@ namespace {
         std::array<int, 5> only_at_x{};
         auto const log_fn = [](double x) { return std::log(x); };
         auto const only_at_one = [](double x) { return x == 1.0 ? 1.0 : not_a_number; };
-        char const *const names[] = { "", "First", "Second", "Third", "Fourth" };
+        constexpr std::array<char const *, 5> names{ "", "First", "Second", "Third", "Fourth" };
         for_each(derivative_orders{}, [&](auto n) {
             constexpr int N = decltype(n)::value;
             constexpr auto t = nxx::deriv::detail::make_table<N>(Forward<1>{});
             per_level[N] = static_cast<int>(t.nodes.size()) - 1;
             at_most[N] = 1 + per_level[N] * cap;
             int beyond = 0;
-            auto const beyond_r = derivative<ForwardRidders, N>(Counted{ log_fn, &beyond }, 1e-12);
+            auto const beyond_r = derivative<ForwardRidders, N>(Counted{ .fn = log_fn, .calls = &beyond }, 1e-12);
             if (!beyond_r || beyond != at_most[N])
                 o.fail("DS14: ForwardRidders on log at 1e-12 used " + std::to_string(beyond) + " evaluations, not "
                        + std::to_string(at_most[N]) + ", for N = " + std::to_string(N));
             int calls_x = 0;
-            if (derivative<ForwardRidders, N>(Counted{ only_at_one, &calls_x }, 1.0))
+            if (derivative<ForwardRidders, N>(Counted{ .fn = only_at_one, .calls = &calls_x }, 1.0))
                 o.fail("DS14: ForwardRidders returned a value for fn finite at x only");
             only_at_x[N] = calls_x;
             value(o, std::string("ForwardRiddersMaxEvals") + names[N], integer(at_most[N]));
@@ -2141,25 +2212,27 @@ namespace {
         });
         value(o, "ForwardRiddersDivisor", integer(one_sided));
         auto const four = [](std::array<int, 5> const &a) {
-            return std::to_string(a[1]) + ", " + std::to_string(a[2]) + ", " + std::to_string(a[3]) + ", " + std::to_string(a[4]);
+            return std::to_string(a[1]) + ", " + std::to_string(a[2]) + ", " + std::to_string(a[3]) + ", "
+                   + std::to_string(a[4]);
         };
 
         // Three columns (Phase 5): the constant, its value for Ridders, and for ForwardRidders and BackwardRidders.
         // The column divisor and the floor of an entry are the two choices the base makes (the header's ridders()
         // documentation); the restart rule is the same for all three methods since Phase 5.
         auto tab = table(o, "ridders-constants",
-            "columns: constant; value for Ridders; value for ForwardRidders and BackwardRidders (f', f'', f''', f'''' where "
-            "it depends on N)");
+            "columns: constant; value for Ridders; value for ForwardRidders and BackwardRidders (f', f'', f''', f'''' "
+            "where it depends on N)");
         std::string const central_max = four({ 0, 2 * cap, 2 * cap + 1, 4 * cap, 4 * cap + 1 });
         tab << "Ratio of the steps of consecutive levels & 2 & 2 \\\\\n";
-        tab << "Initial step, divisor of $\\max(\\lvert x \\rvert, 1)$ & " << div[0] << " (\\(f'\\)), " << div[1]
-            << " (\\(f''\\) to \\(f''''\\)) & " << one_sided << " \\\\\n";
+        tab << R"(Initial step, divisor of $\max(\lvert x \rvert, 1)$ & )" << div[0] << " (\\(f'\\)), " << div[1]
+            << R"( (\(f''\) to \(f''''\)) & )" << one_sided << " \\\\\n";
         tab << "Column divisor of the tableau, column $j$ & $4^j - 1$ & $2^j - 1$ \\\\\n";
         tab << "Rounding floor of an entry & that of its level & carried through the tableau \\\\\n";
         tab << "Levels without improvement before the stop & 2 & 2 \\\\\n";
         tab << "Untrusted result: estimate at least $\\lvert A \\rvert / 4$ and more than 64 times the floor & 4, 64 & "
                "4, 64 \\\\\n";
-        tab << "Restart after a failed level or an untrusted result & at half the smallest step tried & the same \\\\\n";
+        tab << "Restart after a failed level or an untrusted result & at half the smallest step tried & "
+               "the same \\\\\n";
         tab << "Level cap (restarts included) & " << cap << " & " << cap << " \\\\\n";
         tab << "Evaluations per level & 2, 2, 4, 4 & " << four(per_level) << " \\\\\n";
         tab << "Evaluations of $f(x)$, once & 0, 1, 0, 1 & 1, 1, 1, 1 \\\\\n";
@@ -2196,7 +2269,7 @@ namespace {
     template<typename M>
     MatrixRow matrix_row(std::string const &name)
     {
-        MatrixRow row{ name, {}, {}, {} };
+        MatrixRow row{ .name = name, .flt = {}, .dbl = {}, .mp = {} };
         for_each(derivative_orders{}, [&](auto n) {
             constexpr int N = decltype(n)::value;
             row.dbl[N] = spread(exp_default_double<M, N>);
@@ -2222,8 +2295,8 @@ namespace {
             "exp(x), default steps, relative error over 11 points in [0.5, 1]: median, smallest, largest; type float, "
             "double or cpp_bin_float_50 (nan if Boost was absent); float N = 2 to 4 under the silencing pragma");
         auto tab = table(o, "accuracy-matrix",
-            "columns: method, then the median relative error over 11 points in [0.5, 1] for N = 1 to 4 in float, in double "
-            "and in cpp_bin_float_50; the float derivatives above the first (marked *) were computed with the "
+            "columns: method, then the median relative error over 11 points in [0.5, 1] for N = 1 to 4 in float, in "
+            "double and in cpp_bin_float_50; the float derivatives above the first (marked *) were computed with the "
             "low-precision warning silenced, which covers them for every method since Phase 5");
         auto const write = [&](MatrixRow const &row, std::array<Spread, 5> const &s, char const *type) {
             for (std::size_t N = 1; N <= 4; ++N) {
@@ -2258,7 +2331,7 @@ namespace {
         // central rules lie below the model for f' to f''' and above it for f''''; the one-sided rules above it by
         // up to their amplification.
         auto const model = [](int P, int N) { return std::pow(dbl_eps, static_cast<double>(P) / (P + N)); };
-        int const orders[] = { 2, 4, 6, 2, 4 }; // P of rows 0 to 4
+        constexpr std::array orders{ 2, 4, 6, 2, 4 }; // P of rows 0 to 4
         double central_below = 0;
         double central_fourth_above = 0;
         double forward_two_above = 0;
@@ -2277,11 +2350,11 @@ namespace {
         return rows;
     }
 
-    void ds16_cost(Output &o, std::array<Statistics, 5> const &st, std::array<Statistics, 5> const &forward)
+    void ds16_cost(Output const &o, std::array<Statistics, 5> const &st, std::array<Statistics, 5> const &forward)
     {
         auto tab = table(o, "cost",
-            "columns: method, evaluations of fn for N = 1 to 4; for Ridders and ForwardRidders the median with the minimum "
-            "and maximum of the random study (DS9), then their caps");
+            "columns: method, evaluations of fn for N = 1 to 4; for Ridders and ForwardRidders the median with the "
+            "minimum and maximum of the random study (DS9), then their caps");
         auto const stencil = [&]<typename S>(std::string const &name) {
             tab << "\\code{" << name << "}";
             for_each(derivative_orders{}, [&](auto n) {
@@ -2298,19 +2371,20 @@ namespace {
         tab << "\\code{Ridders}, measured (median, range)";
         for (std::size_t N = 1; N <= 4; ++N) {
             std::vector<double> ev = st[N].evaluations;
-            std::sort(ev.begin(), ev.end());
-            tab << " & " << static_cast<long long>(ev[ev.size() / 2]) << " (" << static_cast<long long>(ev.front()) << "--"
-                << static_cast<long long>(ev.back()) << ")";
+            std::ranges::sort(ev);
+            tab << " & " << static_cast<long long>(ev[ev.size() / 2]) << " (" << static_cast<long long>(ev.front())
+                << "--" << static_cast<long long>(ev.back()) << ")";
         }
         tab << " \\\\\n";
         constexpr int cap = nxx::deriv::detail::ridders_levels;
-        tab << "\\code{Ridders}, at most & " << 2 * cap << " & " << 2 * cap + 1 << " & " << 4 * cap << " & " << 4 * cap + 1 << " \\\\\n";
+        tab << "\\code{Ridders}, at most & " << 2 * cap << " & " << 2 * cap + 1 << " & " << 4 * cap << " & "
+            << 4 * cap + 1 << " \\\\\n";
         // Phase 5: the one-sided form (BackwardRidders costs the same); its caps 1 + N cap, checked in DS14.
         tab << "\\code{ForwardRidders}, measured (median, range)";
         for (std::size_t N = 1; N <= 4; ++N) {
             std::vector<double> const ev = sorted_evaluations(forward[N]);
-            tab << " & " << static_cast<long long>(ev[ev.size() / 2]) << " (" << static_cast<long long>(ev.front()) << "--"
-                << static_cast<long long>(ev.back()) << ")";
+            tab << " & " << static_cast<long long>(ev[ev.size() / 2]) << " (" << static_cast<long long>(ev.front())
+                << "--" << static_cast<long long>(ev.back()) << ")";
         }
         tab << " \\\\\n";
         tab << "\\code{ForwardRidders}, at most";
@@ -2359,10 +2433,10 @@ namespace {
         auto const rate_Ea = [A, R, T](double ea) { return A * std::exp(-ea / (R * T)); };
         auto const rate_A = [Ea, R, T](double a) { return a * std::exp(-Ea / (R * T)); };
         int calls = 0;
-        auto const dT = derivative<Ridders>(Counted{ rate_T, &calls }, T);
+        auto const dT = derivative<Ridders>(Counted{ .fn = rate_T, .calls = &calls }, T);
         ridders_values(o, "SensitivityRate", dT, k0 * Ea / (R * T * T), calls);
         calls = 0;
-        auto const dEa = derivative<Ridders>(Counted{ rate_Ea, &calls }, Ea);
+        auto const dEa = derivative<Ridders>(Counted{ .fn = rate_Ea, .calls = &calls }, Ea);
         ridders_values(o, "SensitivityEa", dEa, -k0 / (R * T), calls);
         value(o, "SensitivityK", sig(k0, 4));
         if (dEa) {
@@ -2373,9 +2447,9 @@ namespace {
         }
         // The Jacobian loop over (A, Ea): one Ridders call per column, evaluations summed.
         calls = 0;
-        auto const dA = derivative<Ridders>(Counted{ rate_A, &calls }, A);
+        auto const dA = derivative<Ridders>(Counted{ .fn = rate_A, .calls = &calls }, A);
         int const calls_A = calls;
-        auto const dEa2 = derivative<Ridders>(Counted{ rate_Ea, &calls }, Ea);
+        auto const dEa2 = derivative<Ridders>(Counted{ .fn = rate_Ea, .calls = &calls }, Ea);
         value(o, "JacobianEvals", integer(calls));
         value(o, "JacobianEvalsA", integer(calls_A));
         value(o, "JacobianEvalsEa", integer(calls - calls_A));
@@ -2390,7 +2464,7 @@ namespace {
         value(o, "MpCentralSixRelError", sig(*rel_error_t(c6, e_mp)));
         value(o, "MpCentralSixStep", sig(static_cast<double>(nxx::math::root_epsilon<7, mp50>())));
         calls = 0;
-        auto const r = derivative<Ridders>(Counted{ exp_mp, &calls }, mp50(1));
+        auto const r = derivative<Ridders>(Counted{ .fn = exp_mp, .calls = &calls }, mp50(1));
         if (r && r->abs_error) {
             mp50 const actual = mp50(nxx::math::abs(mp50(r->value - e_mp)));
             value(o, "MpRiddersRelError", sig(static_cast<double>(mp50(actual / e_mp))));
@@ -2410,8 +2484,8 @@ namespace {
     void ds19_noise(Output &o)
     {
         auto out = csv(o, "step-error-noise", "h,clean,noise_ten,noise_eight",
-            "Central<2> on exp(x) at x = 1 with the value times (1 + eta u), u uniform in [-1, 1] from std::mt19937 seeded "
-            "with the bits of x (code/noise.hpp); eta = 0 (clean), 1e-10 and 1e-8; relative errors");
+            "Central<2> on exp(x) at x = 1 with the value times (1 + eta u), u uniform in [-1, 1] from std::mt19937 "
+            "seeded with the bits of x (code/noise.hpp); eta = 0 (clean), 1e-10 and 1e-8; relative errors");
         auto const noisy = [](double eta) { return [eta](double x) { return book::noisy(std::exp(x), x, eta); }; };
         auto const ten = noisy(1e-10);
         auto const eight = noisy(1e-8);
@@ -2442,7 +2516,7 @@ namespace {
         value(o, "NoiseTenFitStep", sig(std::cbrt(1e-10)));
         value(o, "NoiseTenFitRelError", sig(*rel_error(derivative<Central<2>>(ten, 1.0, std::cbrt(1e-10)), e_at_one)));
         int calls = 0;
-        auto const r = derivative<Ridders>(Counted{ eight, &calls }, 1.0);
+        auto const r = derivative<Ridders>(Counted{ .fn = eight, .calls = &calls }, 1.0);
         ridders_values(o, "NoiseRidders", r, e_at_one, calls);
         if (r) value(o, "NoiseRiddersEstimateRatio", sig(std::abs(r->value - e_at_one) / *r->abs_error));
 
@@ -2450,7 +2524,7 @@ namespace {
         // study's points of exp) for eta = 1e-10 and 1e-8, against the clean function. The header says the estimate
         // assumes fn accurate to about eps and is optimistic for a noisier fn; this measures by how much.
         auto const study_coverage = [&](auto fn, std::string const &prefix) {
-            std::mt19937 gen(seed);
+            std::mt19937 gen(seed); // NOLINT(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp): the data must be reproducible
             int covered = 0;
             int cases = 0;
             std::vector<double> ratios;
@@ -2465,10 +2539,12 @@ namespace {
                 ratios.push_back(actual / *rr->abs_error);
                 errors.push_back(actual / std::exp(x));
             }
-            if (cases != points_per_function) o.fail("DS19: Ridders failed at " + std::to_string(points_per_function - cases) + " of the points for " + prefix);
+            if (cases != points_per_function)
+                o.fail("DS19: Ridders failed at " + std::to_string(points_per_function - cases) + " of the points for "
+                       + prefix);
             value(o, prefix + "Coverage", percent(static_cast<double>(covered) / cases));
             value(o, prefix + "MedianRatio", sig(median(ratios)));
-            value(o, prefix + "WorstRatio", sig(*std::max_element(ratios.begin(), ratios.end())));
+            value(o, prefix + "WorstRatio", sig(*std::ranges::max_element(ratios)));
             value(o, prefix + "MedianRelError", sig(median(errors)));
         };
         study_coverage(exp_fn, "NoiseCleanRidders");
@@ -2487,7 +2563,8 @@ namespace {
         auto const f = [](double T) { return book::nitrogen_H_joined(T); };
         auto const exact = [](double T) { return book::nitrogen_derivative_joined(T, 1); };
         value(o, "KinkJunction", sig(xk, 3));
-        value(o, "KinkJumpEnthalpy", sig(book::shomate_H(book::nitrogen, xk) - book::shomate_H(book::nitrogen_low, xk)));
+        value(
+            o, "KinkJumpEnthalpy", sig(book::shomate_H(book::nitrogen, xk) - book::shomate_H(book::nitrogen_low, xk)));
         value(o, "KinkJumpCp", sig(book::shomate_cp(book::nitrogen, xk) - book::shomate_cp(book::nitrogen_low, xk)));
         value(o, "KinkJumpCpSlope", sig(Hn(2, xk) - book::shomate_derivative(book::nitrogen_low, xk, 2)));
         value(o, "KinkJumpCpSlopeRel", sig((Hn(2, xk) - book::shomate_derivative(book::nitrogen_low, xk, 2))
@@ -2497,14 +2574,14 @@ namespace {
         value(o, "KinkCentralFourStep", sig(nxx::math::root_epsilon<5, double>() * xk));
         value(o, "KinkRiddersInitialStep", sig(xk / 32));
         auto out = csv(o, "kink", "delta,central2,central4,ridders,ridders_estimate,ridders_evals",
-            "nitrogen H across the 500 K junction, x = 500 K + delta (delta in K), N = 1, default steps; relative errors "
-            "against the closed form of the range x lies in; ridders_estimate relative");
+            "nitrogen H across the 500 K junction, x = 500 K + delta (delta in K), N = 1, default steps; relative "
+            "errors against the closed form of the range x lies in; ridders_estimate relative");
         for (int k = -28; k <= 0; ++k) {
             double const delta = xk * step_at(k);
             double const x = xk + delta;
             double const ex = exact(x);
             int calls = 0;
-            auto const r = derivative<Ridders>(Counted{ f, &calls }, x);
+            auto const r = derivative<Ridders>(Counted{ .fn = f, .calls = &calls }, x);
             out << cell(delta) << ',' << cell(rel_error(derivative<Central<2>>(f, x), ex)) << ','
                 << cell(rel_error(derivative<Central<4>>(f, x), ex)) << ',' << cell(rel_error(r, ex)) << ','
                 << cell(r ? std::optional<double>(*r->abs_error / std::abs(ex)) : std::nullopt) << ',' << calls << '\n';
@@ -2517,7 +2594,7 @@ namespace {
             value(o, std::string(name) + "CentralRelError", sig(*rel_error(derivative<Central<2>>(f, x), ex)));
             value(o, std::string(name) + "CentralFourRelError", sig(*rel_error(derivative<Central<4>>(f, x), ex)));
             int calls = 0;
-            auto const r = derivative<Ridders>(Counted{ f, &calls }, x);
+            auto const r = derivative<Ridders>(Counted{ .fn = f, .calls = &calls }, x);
             ridders_values(o, std::string(name) + "Ridders", r, ex, calls);
         }
         // The plan's names for the inside point.
@@ -2562,7 +2639,7 @@ namespace {
         value(o, "SolverFitRelError", sig(*rel_error(derivative<Central<2>>(f, Re, h_fit), exact)));
         value(o, "SolverModelFitRelError", sig(std::pow(eta, 2.0 / 3)));
         int calls = 0;
-        auto const r = derivative<Ridders>(Counted{ f, &calls }, Re);
+        auto const r = derivative<Ridders>(Counted{ .fn = f, .calls = &calls }, Re);
         ridders_values(o, "SolverDeriv", r, exact, calls);
         if (r) value(o, "SolverDerivEstimateRatio", sig(std::abs(r->value - exact) / *r->abs_error));
         // The same with the fixed-point solver, for the editor's comparison (not planned for the text).
@@ -2571,12 +2648,12 @@ namespace {
         value(o, "SolverFixedPointDefaultRelError", sig(*rel_error(derivative<Central<2>>(fp, Re), exact)));
         value(o, "SolverFixedPointFitRelError", sig(*rel_error(derivative<Central<2>>(fp, Re, h_fit), exact)));
         calls = 0;
-        auto const rfp = derivative<Ridders>(Counted{ fp, &calls }, Re);
+        auto const rfp = derivative<Ridders>(Counted{ .fn = fp, .calls = &calls }, Re);
         ridders_values(o, "SolverFixedPointRidders", rfp, exact, calls);
         // The curve of the error against the step for the bisection solver (a margin figure if an author wants it).
         auto out = csv(o, "step-error-solver", "h,bisection,fixed_point",
-            "Central<2> on the Colebrook friction factor at Re = 1e5 from bisection and from fixed-point iteration, both to "
-            "eta = 1e-10; relative errors against the implicit-function derivative; h in units of Re");
+            "Central<2> on the Colebrook friction factor at Re = 1e5 from bisection and from fixed-point iteration, "
+            "both to eta = 1e-10; relative errors against the implicit-function derivative; h in units of Re");
         for (double const h : steps(4, -4))
             out << cell(h) << ',' << cell(rel_error(derivative<Central<2>>(f, Re, h), exact)) << ','
                 << cell(rel_error(derivative<Central<2>>(fp, Re, h), exact)) << '\n';
@@ -2648,17 +2725,17 @@ namespace {
             ++calls;
             return std::array<double, 2>{ nn * Hn(0, t) - Q, nn * R * t / V - P };
         };
-        double const exact[2][2] = { { n * Hn(1, T), Hn(0, T) }, { n * R / V, R * T / V } };
-        double const h[2] = { nxx::math::root_epsilon<3, double>() * std::max(std::abs(T), 1.0),
-                              nxx::math::root_epsilon<3, double>() * std::max(std::abs(n), 1.0) };
+        std::array<std::array<double, 2>, 2> const exact{ { { n * Hn(1, T), Hn(0, T) }, { n * R / V, R * T / V } } };
+        std::array<double, 2> const h{ nxx::math::root_epsilon<3, double>() * std::max(std::abs(T), 1.0),
+            nxx::math::root_epsilon<3, double>() * std::max(std::abs(n), 1.0) };
         // (b) by hand: column j from r(x + h_j e_j) and r(x - h_j e_j).
         double hand_max = 0;
         calls = 0;
-        for (int j = 0; j < 2; ++j) {
+        for (std::size_t j = 0; j < 2; ++j) {
             auto const plus = residuals(T + (j == 0 ? h[0] : 0), n + (j == 1 ? h[1] : 0));
             auto const minus = residuals(T - (j == 0 ? h[0] : 0), n - (j == 1 ? h[1] : 0));
-            for (int i = 0; i < 2; ++i) {
-                double const J = (plus[static_cast<std::size_t>(i)] - minus[static_cast<std::size_t>(i)]) / (2 * h[j]);
+            for (std::size_t i = 0; i < 2; ++i) {
+                double const J = (plus[i] - minus[i]) / (2 * h[j]);
                 hand_max = std::max(hand_max, std::abs(J - exact[i][j]) / std::abs(exact[i][j]));
             }
         }
@@ -2667,9 +2744,9 @@ namespace {
         // (a) with the library: one call per entry, each on a lambda that evaluates the whole model.
         double call_max = 0;
         calls = 0;
-        for (int i = 0; i < 2; ++i) {
-            auto const dT = derivative([&](double t) { return residuals(t, n)[static_cast<std::size_t>(i)]; }, T);
-            auto const dn = derivative([&](double nn) { return residuals(T, nn)[static_cast<std::size_t>(i)]; }, n);
+        for (std::size_t i = 0; i < 2; ++i) {
+            auto const dT = derivative([&](double t) { return residuals(t, n)[i]; }, T);
+            auto const dn = derivative([&](double nn) { return residuals(T, nn)[i]; }, n);
             if (!dT || !dn) {
                 o.fail("E22: a Jacobian entry failed");
                 return;
@@ -2687,11 +2764,12 @@ namespace {
 
 int main(int argc, char **argv)
 {
-    if (argc != 2) {
-        std::fprintf(stderr, "usage: numerixx_book_generator <data directory>\n");
+    std::span<char *> const args(argv, static_cast<std::size_t>(argc));
+    if (args.size() != 2) {
+        std::println(stderr, "usage: numerixx_book_generator <data directory>");
         return 2;
     }
-    Output o{ argv[1], {}, 0, {} };
+    Output o{ .dir = args[1], .tex = {}, .failures = 0, .names = {} };
     std::filesystem::create_directories(o.dir);
     o.tex.open(o.dir / "values.tex", std::ios::binary);
     o.tex << "% " << header << '\n';
@@ -2734,7 +2812,7 @@ int main(int argc, char **argv)
     e22_jacobian(o);
 
     if (o.failures > 0) {
-        std::fprintf(stderr, "generator: %d self-check(s) failed\n", o.failures);
+        std::println(stderr, "generator: {} self-check(s) failed", o.failures);
         return 1;
     }
     return 0;

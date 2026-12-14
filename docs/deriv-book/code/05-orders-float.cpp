@@ -1,14 +1,15 @@
 // E8 (Chapter 5, quoted in Chapter 8): a fourth derivative in float. The call selects a deprecated overload of
 // derivative(), whose warning (every derivative above the first in float) says that the result keeps few correct
-// digits; this file builds with warnings as errors, so the warning must be silenced at the call (the pragma), or
-// for the whole build with NUMERIXX_NO_PRECISION_WARNING. The function is exp(x) at x = 1 (every derivative of exp is exp), the same call
-// the data generator makes for the single-point macros \valFloatFourth...AtOne of DS6, which the book no longer
-// quotes (8.6 points to the medians of 5.4).
-// The example only asserts that a value comes back. Quoted with \snippet{05-orders-float}{float-fourth}.
+// digits; this file builds with warnings as errors, so the warning must be silenced at the call (the pragma), or for
+// the whole build with NUMERIXX_NO_PRECISION_WARNING. The function is exp(x) at x = 1 (every derivative of exp is exp),
+// the same call the data generator makes for the single-point macros \valFloatFourth...AtOne of DS6, which the book no
+// longer quotes (8.6 points to the medians of 5.4). The example only asserts that a value comes back. Quoted with
+// \snippet{05-orders-float}{float-fourth}.
 
 #include <numerixx/deriv.hpp>
 
 #include <cmath>
+#include <numbers>
 #include <print>
 
 int main()
@@ -37,7 +38,7 @@ auto const r = derivative<Ridders, 4>(f, 1.0f);
 #endif
 // </float-fourth>
     // clang-format on
-    double const exact = std::exp(1.0); // every fourth derivative of exp is exp
+    double const exact = std::numbers::e; // every fourth derivative of exp is exp
     if (!d || !r) return 1;
     auto const rel = [exact](float value) { return std::abs(static_cast<double>(value) - exact) / exact; };
     std::println("exp'''' (1) exact    {:.7f}", exact);

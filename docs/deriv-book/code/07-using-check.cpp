@@ -23,6 +23,7 @@ namespace {
 } // namespace
 
 // clang-format off
+namespace {
 // <check-digits>
 // The whole decimal digits on which a and b agree.
 double digits(double a, double b)
@@ -32,11 +33,11 @@ double digits(double a, double b)
     return std::floor(-std::log10(rel));
 }
 // </check-digits>
+} // namespace
 // clang-format on
 
 int main()
 {
-    bool ok = true;
     double const T0 = book::nitrogen_T0;
     double const exact = book::shomate_cp(book::nitrogen, T0);
 
@@ -60,7 +61,7 @@ if (d->value <= 0) std::println("cp <= 0: wrong");
     std::println("  agreement with the closed form: {:.0f} digits", digits(*d, exact));
     // The text claims at least 8 agreeing digits, among the three values and with the closed form: the model gives
     // about 4e-11 relative at h (eps^(2/3)), up to about 1e-10 at h/2, where rounding doubles (DS1).
-    ok = ok && agree >= 8 && digits(*d, exact) >= 8 && digits(*d2, exact) >= 8 && digits(*d0, exact) >= 8;
+    bool ok = agree >= 8 && digits(*d, exact) >= 8 && digits(*d2, exact) >= 8 && digits(*d0, exact) >= 8;
     ok = ok && d->value > 0;
 
     // clang-format off

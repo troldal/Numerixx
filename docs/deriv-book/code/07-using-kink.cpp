@@ -24,7 +24,6 @@ namespace {
 
 int main()
 {
-    bool ok = true;
     // clang-format off
 // <kink>
 // H of nitrogen as published: the fit for 100 to 500 K
@@ -53,7 +52,7 @@ if (c2 && c4 && r) {
     // Inside the spans: the generator measures 4.3 (Central<2>, the jump over 2h), 0.041 (Central<4>) and a Ridders
     // estimate of 6.2e-3 of the value, eleven orders above its usual size (DS20). The text claims more than 1e-3 for
     // each, and Ridders' estimate covering its own error.
-    ok = ok && relative(*c2, exact) > 1e-3 && relative(*c4, exact) > 1e-3;
+    bool ok = relative(*c2, exact) > 1e-3 && relative(*c4, exact) > 1e-3;
     ok = ok && *r->abs_error > 1e-3 * std::abs(r->value) && std::abs(r->value - exact) <= *r->abs_error;
 
     // clang-format off

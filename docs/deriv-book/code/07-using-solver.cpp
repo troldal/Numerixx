@@ -27,10 +27,10 @@ namespace {
 
 int main()
 {
-    bool ok = true;
     // clang-format off
 // <implicit-derivative>
-double const Re = 1e5, eta = 1e-10;
+double const Re = 1e5;
+double const eta = 1e-10;
 auto const f = [eta](double re) {
     return book::friction(re, eta);
 };
@@ -57,7 +57,7 @@ auto const r = derivative<Ridders>(f, Re);
     // at most 1e-4. The default step's error is larger (measured 5.5e-5): the rounding branch, eta |f| / h, at a
     // step 75 times too small. Ridders' estimate is reported, not checked (it covers here, ratio 0.066, but it
     // assumes f accurate to eps, section 3.6).
-    ok = ok && relative(*dh, exact) <= 1e-4 && relative(*d, exact) > relative(*dh, exact);
+    bool const ok = relative(*dh, exact) <= 1e-4 && relative(*d, exact) > relative(*dh, exact);
     if (!ok) std::println("FAILED: a claim of the text does not hold");
     return ok ? 0 : 1;
 }

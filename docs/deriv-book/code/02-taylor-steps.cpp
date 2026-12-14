@@ -1,5 +1,5 @@
-// E2 (Chapter 2, section 2.3): the accuracy order measured on the nitrogen example. Halving the step halves the error of the
-// forward difference (order 1) and quarters that of the central difference (order 2), as long as truncation
+// E2 (Chapter 2, section 2.3): the accuracy order measured on the nitrogen example. Halving the step halves the error
+// of the forward difference (order 1) and quarters that of the central difference (order 2), as long as truncation
 // dominates: at steps of 1 and 2 K the rounding error is about five orders of magnitude below the truncation error.
 
 #include "shomate.hpp"

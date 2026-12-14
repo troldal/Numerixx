@@ -1,6 +1,6 @@
-// E12 (Chapter 7, section 7.4; figure F16, data set DS11): Newton's method for the temperature at which the nitrogen example's
-// enthalpy takes a given value, an energy balance, with the slope dH/dT = cp from derivative(). The same iteration as
-// the generator's DS11: H_target = H(1000 K), start at 800 K, stop when the step is below 1e-9 K.
+// E12 (Chapter 7, section 7.4; figure F16, data set DS11): Newton's method for the temperature at which the nitrogen
+// example's enthalpy takes a given value, an energy balance, with the slope dH/dT = cp from derivative(). The same
+// iteration as the generator's DS11: H_target = H(1000 K), start at 800 K, stop when the step is below 1e-9 K.
 
 #include <numerixx/deriv.hpp>
 
@@ -10,11 +10,15 @@
 #include <expected>
 #include <print>
 
-// H(T) - H(298.15 K) of nitrogen in J/mol, T in K.
-double H(double T)
-{ return book::shomate_H(book::nitrogen, T); }
+namespace {
+
+    // H(T) - H(298.15 K) of nitrogen in J/mol, T in K.
+    double H(double T) { return book::shomate_H(book::nitrogen, T); }
+
+} // namespace
 
 // clang-format off
+namespace {
 // <newton>
 // Why solve_T returns no temperature.
 enum class solve_error { no_slope, no_convergence };
@@ -38,12 +42,13 @@ solve_T(double H_target, double T)
         double const dT = (H(T) - H_target) / cp->value;
         T -= dT;
         if (std::abs(dT) < 1e-9) { // K
-            return Newton{ T, steps };
+            return Newton{ .T = T, .steps = steps };
         }
     }
     return std::unexpected(solve_error::no_convergence);
 }
 // </newton>
+} // namespace
 // clang-format on
 
 int main()

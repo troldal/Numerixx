@@ -16,13 +16,14 @@ using nxx::deriv::derivative;
 using nxx::deriv::Ridders;
 
 // clang-format off
+namespace {
 // <usertype-type>
 // A real type of your own, here a wrapper of double: the
 // arithmetic, a total order and construction from int.
 struct Real
 {
     double v;
-    constexpr Real(int i) : v(i) {}
+    constexpr Real(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): from int, on purpose
     constexpr explicit Real(double d) : v(d) {}
     friend constexpr Real operator+(Real a, Real b)
     { return Real(a.v + b.v); }
@@ -37,6 +38,7 @@ struct Real
     friend constexpr auto operator<=>(Real, Real) = default;
 };
 // </usertype-type>
+} // namespace
 
 // <usertype-limits>
 // numeric_limits with exactly the members derivative()

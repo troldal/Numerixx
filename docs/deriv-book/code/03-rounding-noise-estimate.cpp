@@ -12,6 +12,7 @@
 #include <numerixx/math.hpp>
 
 #include <cmath>
+#include <numbers>
 #include <print>
 
 int main()
@@ -52,13 +53,13 @@ double const h_eta = std::cbrt(eta) * Re; // the step
     double const rel_f = e.sigma / std::abs(f(Re));
     double const rel_g = n.sigma / std::abs(g(x));
     std::println("noisy exp: {:.1e} relative (k = {}), against eta / sqrt(3) = {:.1e}", rel_g, n.k,
-        eta_g / std::sqrt(3.0));
+        eta_g / std::numbers::sqrt3);
 
     // The friction factor's estimate within a factor 10 of the solver's tolerance (DS22 measures 4.3e-11 against a
     // root mean square deviation from the exact root of 4.9e-11); the noisy exp's within a factor 3 of
     // eta / sqrt(3); a difference order of at least 2, so that the smooth part of f has dropped out; and the
     // derivative at the step from the measured noise within 1e-4 (the model gives about eta^(2/3), 1.2e-7).
-    bool const ok = rel_f >= 1e-11 && rel_f <= 1e-9 && rel_g >= eta_g / std::sqrt(3.0) / 3
-                    && rel_g <= 3 * eta_g / std::sqrt(3.0) && e.k >= 2 && n.k >= 2 && rel_d <= 1e-4;
+    bool const ok = rel_f >= 1e-11 && rel_f <= 1e-9 && rel_g >= eta_g / std::numbers::sqrt3 / 3
+                    && rel_g <= 3 * eta_g / std::numbers::sqrt3 && e.k >= 2 && n.k >= 2 && rel_d <= 1e-4;
     return ok ? 0 : 1;
 }

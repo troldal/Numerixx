@@ -16,6 +16,7 @@ using nxx::deriv::derivative;
 using nxx::deriv::Ridders;
 
 // clang-format off
+namespace {
 // <rate>
 // An Arrhenius rate constant in 1/s: A in 1/s, Ea in J/mol,
 // T in K.
@@ -24,6 +25,7 @@ constexpr double R = 8.31446261815324; // J/(mol K)
 double rate(double A, double Ea, double T)
 { return A * std::exp(-Ea / (R * T)); }
 // </rate>
+} // namespace
 // clang-format on
 
 namespace {
@@ -39,10 +41,11 @@ namespace {
 
 int main()
 {
-    bool ok = true;
     // clang-format off
 // <sensitivity>
-double const A = 1e10, Ea = 80e3, T = 600.0;
+double const A = 1e10;
+double const Ea = 80e3;
+double const T = 600.0;
 // k as a function of one argument, the others held fixed
 auto const k_T = [&](double t) { return rate(A, Ea, t); };
 auto const k_Ea = [&](double e) { return rate(A, e, T); };
@@ -65,7 +68,7 @@ if (dk_dT && dk_dEa) {
     std::println("dk/dEa = {:.6e} +- {:.1e}", dk_dEa->value, *dk_dEa->abs_error);
     std::println("relative errors: {:.1e} (T), {:.1e} (Ea)", relative(*dk_dT, exact_T), relative(*dk_dEa, exact_Ea));
     // Ridders: the generator measures 1.1e-13 and 1.2e-13 (DS18); the text claims coverage and 1e-8.
-    ok = ok && covered(dk_dT, exact_T) && covered(dk_dEa, exact_Ea);
+    bool ok = covered(dk_dT, exact_T) && covered(dk_dEa, exact_Ea);
     ok = ok && relative(*dk_dT, exact_T) <= 1e-8 && relative(*dk_dEa, exact_Ea) <= 1e-8;
 
     // clang-format off

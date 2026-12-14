@@ -31,7 +31,6 @@ namespace {
 
 int main()
 {
-    bool ok = true;
     double const T0 = book::nitrogen_T0;
 
     // clang-format off
@@ -54,8 +53,8 @@ if (g) {
 }
 // </expected-basics>
     // clang-format on
-    ok = ok && !d && d.error() == error::non_finite;
-    ok = ok && g && g->value == double(*g) && !g->abs_error.has_value();
+    bool ok = !d && d.error() == error::non_finite;
+    ok = ok && g && g->value == static_cast<double>(*g) && !g->abs_error.has_value();
     ok = ok && relative(g->value, 0.5) <= 1e-9; // the model gives about eps^(2/3) = 4e-11
 
     // clang-format off

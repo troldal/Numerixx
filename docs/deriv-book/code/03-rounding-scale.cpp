@@ -18,7 +18,8 @@ int main()
     // clang-format off
 // <narrow-feature>
 // a step from 0 to 1 over a width of about w, at x0 = 1000
-double const x0 = 1000.0, w = 0.5;
+double const x0 = 1000.0;
+double const w = 0.5;
 auto const f = [=](double x) {
     return std::tanh((x - x0) / w);
 };

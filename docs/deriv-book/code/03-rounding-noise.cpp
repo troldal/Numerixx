@@ -10,6 +10,7 @@
 #include <numerixx/deriv.hpp>
 
 #include <cmath>
+#include <numbers>
 #include <print>
 
 int main()
@@ -33,7 +34,7 @@ auto const r = derivative<Ridders>(f, x);
     // clang-format on
 
     if (!d || !d_eta || !r) return 1;
-    double const exact = std::exp(x);
+    double const exact = std::numbers::e; // exp(x) at x = 1
     double const rel_d = std::abs(d->value - exact) / exact;
     double const rel_eta = std::abs(d_eta->value - exact) / exact;
     double const r_actual = std::abs(r->value - exact);
@@ -45,7 +46,8 @@ auto const r = derivative<Ridders>(f, x);
     // clang-format off
 // <noisy-coverage>
 // does Ridders' estimate cover the actual error?
-int covered = 0, cases = 0;
+int covered = 0;
+int cases = 0;
 for (int k = 0; k <= 20; ++k) {
     double const xk = 0.5 + 0.1 * k;
     auto const rk = derivative<Ridders>(f, xk);
