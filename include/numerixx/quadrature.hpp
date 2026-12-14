@@ -186,7 +186,7 @@ namespace nxx::quadrature {
          * tolerance alone.
          * @since 2.0
          */
-        T abs_tol = T(0);
+        T abs_tol = T(0); // NOLINT(modernize-avoid-c-style-cast): T(...) is the form for user types (CLAUDE.md)
 
         /**
          * @brief The relative tolerance: sqrt(eps) by default, 1.5e-8 in double; a value above 1 is taken as 1.
@@ -234,7 +234,7 @@ namespace nxx::quadrature {
          *
          * @since 2.0
          */
-        T attainable = T(0);
+        T attainable = T(0); // NOLINT(modernize-avoid-c-style-cast): T(...) is the form for user types (CLAUDE.md)
 
         /**
          * @brief Whether the method has done the least work for its estimate to be trusted, so that an early estimate
@@ -323,6 +323,7 @@ namespace nxx::quadrature {
          */
         template<real T>
         constexpr bool large(T const &x)
+        // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
         { return nxx::math::abs(x) > T(T((std::numeric_limits<T>::max)()) / T(2)); }
 
         /**
@@ -340,6 +341,7 @@ namespace nxx::quadrature {
         constexpr bool small_product(T const &a, T const &b)
         {
             T const m = nxx::math::abs(a);
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const half_max = T(T((std::numeric_limits<T>::max)()) / T(2));
             if (m <= T(1)) return T(m * nxx::math::abs(b)) <= half_max;
             return nxx::math::abs(b) <= T(half_max / m);
@@ -430,7 +432,7 @@ namespace nxx::quadrature {
              * @brief The compensated sum.
              * @return sum + correction.
              */
-            constexpr T value() const
+            [[nodiscard]] constexpr T value() const
             { return T(sum + correction); }
         };
 
@@ -500,8 +502,11 @@ namespace nxx::quadrature {
              * @param x A point.
              * @return x, or the nearer end.
              */
-            constexpr T point(T const &x) const
-            { return x < lo ? lo : (hi < x ? hi : x); }
+            [[nodiscard]] constexpr T point(T const &x) const
+            {
+                if (x < lo) return lo;
+                return hi < x ? hi : x;
+            }
 
             /**
              * @brief The term hw w y, formed before it is summed, in the order that keeps every intermediate normal
@@ -519,7 +524,7 @@ namespace nxx::quadrature {
              * @param y fn's value.
              * @return The term.
              */
-            constexpr T term(T const &w, T const &y) const
+            [[nodiscard]] constexpr T term(T const &w, T const &y) const
             {
                 if (!finite) {
                     if (nxx::math::abs(y) <= T(1)) return T(T(hw * y) * w);
@@ -543,22 +548,22 @@ namespace nxx::quadrature {
              * @param y fn's value.
              * @return The term, or std::nullopt.
              */
-            constexpr std::optional<T> checked_term(T const &w, T const &y) const
+            [[nodiscard]] constexpr std::optional<T> checked_term(T const &w, T const &y) const
             {
                 if consteval {
                     if (!nxx::math::isfinite(y)) return std::nullopt;
                     // The same four orders as term(), each product checked before it is formed.
-                    bool fits = false;
+                    bool in_range = false;
                     T const half = T(w / T(2));
                     if (!finite && nxx::math::abs(y) <= T(1))
-                        fits = detail::small_product(hw, y) && detail::small_product(T(hw * y), w);
+                        in_range = detail::small_product(hw, y) && detail::small_product(T(hw * y), w);
                     else if (!finite)
-                        fits = detail::small_product(w, y) && detail::small_product(hw, T(w * y));
+                        in_range = detail::small_product(w, y) && detail::small_product(hw, T(w * y));
                     else if (wide)
-                        fits = detail::small_product(width, half) && detail::small_product(T(width * half), y);
+                        in_range = detail::small_product(width, half) && detail::small_product(T(width * half), y);
                     else
-                        fits = detail::small_product(half, y) && detail::small_product(width, T(half * y));
-                    if (!fits) return std::nullopt;
+                        in_range = detail::small_product(half, y) && detail::small_product(width, T(half * y));
+                    if (!in_range) return std::nullopt;
                 }
                 return term(w, y);
             }
@@ -625,6 +630,7 @@ namespace nxx::quadrature {
             // |a| + |b| exceeds max: the same rounding, scaled by 2.
             bool const opposite = (a < T(0)) != (b < T(0));
             T const half_sum = T(T(nxx::math::abs(a) / T(2)) + T(nxx::math::abs(b) / T(2)));
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             bool const finite = !opposite || !(half_sum > T(T((std::numeric_limits<T>::max)()) / T(2)));
             T const width = finite ? T(b - a) : T(0);
             return Interval<T>{ detail::midpoint(a, b),
@@ -794,6 +800,7 @@ namespace nxx::quadrature {
          * @return The zero.
          */
         template<real T, typename P>
+        // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
         constexpr T bracketed_zero(P const &polynomial, T const &lower, T const &upper, bool negative_below)
         {
             T const eps = T(std::numeric_limits<T>::epsilon());
@@ -1004,7 +1011,7 @@ namespace nxx::quadrature {
             std::array<T, smax + 1> A = detail::zeros<T, smax + 1>();
             A[0] = T(1);
             for (int i = 1; i <= smax; ++i) {
-                std::size_t const u = static_cast<std::size_t>(i);
+                auto const u = static_cast<std::size_t>(i);
                 A[u] = T(T(A[u - 1] * T(2 * i - 1)) / T(2 * i));
             }
             auto const at = [&A](int i) -> T const & { return A[static_cast<std::size_t>(i)]; };
@@ -1045,7 +1052,7 @@ namespace nxx::quadrature {
             T sum = T(a[0] + T(a[1] * p1));
             T derivative = a[1];
             for (int k = 1; k < 8; ++k) {
-                std::size_t const next = static_cast<std::size_t>(k + 1);
+                auto const next = static_cast<std::size_t>(k) + 1;
                 T const p2 = detail::next_legendre(k, x, p1, p0);
                 T const d2 = detail::next_derivative(k, x, p1, d1, d0);
                 p0 = p1;
@@ -1331,7 +1338,7 @@ namespace nxx::quadrature {
             s.l1 = T(T(s.l1 / T(2)) + abs_sum);
             if (!nxx::math::isfinite(s.l1)) return std::unexpected(overflow);
             if (!detail::extrapolate(s)) return std::unexpected(overflow);
-            std::size_t const diagonal = static_cast<std::size_t>(s.k);
+            auto const diagonal = static_cast<std::size_t>(s.k);
             if consteval {
                 if (detail::large(s.row[diagonal])) return std::unexpected(overflow);
             }
@@ -1504,8 +1511,8 @@ namespace nxx::quadrature {
             std::optional<T> const kv = detail::compensated(kronrod);
             std::optional<T> const gv = detail::compensated(gauss);
             if (!kv || !gv || !detail::fits(*kv, *gv)) return std::unexpected(fault::overflow);
-            T const k = *kv;
-            T const g = *gv;
+            T const &k = *kv;
+            T const &g = *gv;
             T const difference = nxx::math::abs(T(k - g));
             // Beyond the spec's check of L1: a finite L1 whose value or difference overflows (the 7-point weights
             // are larger than the 15-point ones at the Gauss nodes) ends the run non_finite.
@@ -1665,7 +1672,7 @@ namespace nxx::quadrature {
             KronrodTotals<T> running;
 
             /** @brief Whether constant evaluation refused a sum outside max / 2: the run then ends non_finite. */
-            bool refused;
+            bool refused = false;
 
             /**
              * @brief The active panels, a heap of indices into panels by difference (the estimate's order), so that
@@ -1674,10 +1681,10 @@ namespace nxx::quadrature {
             std::vector<std::size_t> heap;
 
             /** @brief The order of the next panel sampled, the heap's tie-breaker. */
-            std::size_t order;
+            std::size_t order = 0;
 
             /** @brief Bisections and descent splits so far, against the cap. */
-            int work;
+            int work = 0;
 
             /**
              * @brief The panels of the current bisection or mesh panel, before they are committed: held apart, so that
@@ -1692,24 +1699,23 @@ namespace nxx::quadrature {
              * @brief Whether a piece no descent avoided was undone: then the run cannot end as a success, since the
              * estimate no longer covers that piece (Step::trusted).
              */
-            bool tainted;
+            bool tainted = false;
 
             /** @brief The least excess so far, from the completed mesh on: stagnation's reference. */
             T least;
 
             /** @brief Bisections since the excess last reached a new minimum; at stagnation the run is exhausted. */
-            int since;
+            int since = 0;
 
             /** @brief The step: {K, max(E, F)}, 2F attainable, exhausted by an empty heap, the cap or stagnation. */
-            Step<T> step;
+            Step<T> step{};
 
             /**
              * @brief An empty state with the rule and the cap of T; kronrod_start() samples the mesh into it.
              * @param r The G7-K15 pair.
              */
             constexpr explicit KronrodState(Kronrod<T> const &r)
-                : rule(r), cap(64 * detail::significand_bits<T>()), panels(), removed(), running(), refused(false),
-                  heap(), order(0), work(0), pieces(), stack(), tainted(false), least(T(0)), since(0), step{}
+                : rule(r), cap(64 * detail::significand_bits<T>()), running(), least(T(0))
             {}
 
             /**
@@ -1755,7 +1761,7 @@ namespace nxx::quadrature {
              * @param q Another's.
              * @return Whether p ranks below q.
              */
-            constexpr bool precedes(std::size_t p, std::size_t q) const
+            [[nodiscard]] constexpr bool precedes(std::size_t p, std::size_t q) const
             {
                 Panel<T> const &u = panels[p];
                 Panel<T> const &v = panels[q];
@@ -2145,6 +2151,7 @@ namespace nxx::quadrature {
             T const eps = T(std::numeric_limits<T>::epsilon());
             // At least min(): in a type whose exponents end before eps^2 (min() 2^-100, eps 2^-99) eps^2 / 16 is 0,
             // which no term goes below.
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const stop = detail::larger(T(T(eps * eps) / T(16)), T((std::numeric_limits<T>::min)()));
             T const three = T(3);
             Pair<T> power = detail::pair_quotient(Pair<T>{ T(1), T(0) }, three);
@@ -2268,6 +2275,7 @@ namespace nxx::quadrature {
             // reach further below 0 than above, reach outruns the largest power of 2 (a type with max_exponent 100
             // would form 2^128). exp() never takes such a factor: its arguments, up to about 22, need
             // k < 2^5.
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const largest = T((limits::max)());
             for (std::size_t i = 2; i < bits; ++i) {
                 up[i] = up[i - 1] > T(0) && up[i - 1] <= T(largest / up[i - 1]) ? T(up[i - 1] * up[i - 1]) : T(0);
@@ -2280,6 +2288,7 @@ namespace nxx::quadrature {
             // exponents reach further below 0 than above too (2^(2^i) did there); a product that underflows lies below
             // min() and is rejected, as it should be. x_min = -m ln 2, moved 4 eps inward, so that the rounded
             // reduction cannot give a result below min().
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const smallest = T((limits::min)());
             T scale = T(1); // 2^-m
             T exponent = T(0);
@@ -2384,6 +2393,7 @@ namespace nxx::quadrature {
             if (t < T(T(1) / T(2))) {
                 // At least min(), as ln_two()'s stop.
                 T const eighth = detail::larger(T(T(std::numeric_limits<T>::epsilon()) / T(8)),
+                    // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
                     T((std::numeric_limits<T>::min)()));
                 T const tt = T(t * t);
                 T odd = t;
@@ -2437,6 +2447,7 @@ namespace nxx::quadrature {
             unsigned long long const n = static_cast<unsigned long long>(1LL - std::numeric_limits<T>::min_exponent)
                                          * static_cast<unsigned long long>(detail::significand_bits<T>()
                                                                            / std::numeric_limits<T>::digits);
+            // NOLINTNEXTLINE(readability-redundant-casting): bit_width returns the argument's type before LWG 3656
             return 7 * static_cast<int>(std::bit_width(n));
         }
 
@@ -2650,7 +2661,7 @@ namespace nxx::quadrature {
              * @param i The node, 0 <= i < size.
              * @return Its complement.
              */
-            constexpr T const &complement(int i) const
+            [[nodiscard]] constexpr T const &complement(int i) const
             {
                 assert(0 <= i && i < size);
                 return comp[static_cast<std::size_t>(i / piece_size)][static_cast<std::size_t>(i % piece_size)];
@@ -2661,7 +2672,7 @@ namespace nxx::quadrature {
              * @param i The node, 0 <= i < size.
              * @return Its weight.
              */
-            constexpr T const &weight(int i) const
+            [[nodiscard]] constexpr T const &weight(int i) const
             {
                 assert(0 <= i && i < size);
                 return w[static_cast<std::size_t>(i / piece_size)][static_cast<std::size_t>(i % piece_size)];
@@ -2679,7 +2690,7 @@ namespace nxx::quadrature {
             {
                 // Plain loops, not std::ranges::all_of over iota: this is the hot path of constant evaluation, where
                 // the algorithm took 14 % more steps per evaluation and 1/x to the cap 98 % of Clang's default limit.
-                std::size_t const from = static_cast<std::size_t>(first);
+                auto const from = static_cast<std::size_t>(first);
                 for (std::size_t p = from / piece_size; p < most; ++p) {
                     std::size_t const start = p * piece_size;
                     for (std::size_t index = from > start ? from - start : 0; index < comp[p].size(); ++index)
@@ -2751,7 +2762,9 @@ namespace nxx::quadrature {
                     detail::column<T, capacity>(), detail::column<T, capacity>(), 0, 0 };
                 T const c = T(T(3) / T(2));
                 T const half = T(T(1) / T(2));
+                // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
                 T const smallest = T((std::numeric_limits<T>::min)());
+                // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
                 T const half_max = T(T((std::numeric_limits<T>::max)()) / T(2));
                 T h = T(1);
                 for (int i = 0; i < L; ++i) h = T(h / T(2));
@@ -2866,7 +2879,7 @@ namespace nxx::quadrature {
             template<std::size_t N>
             constexpr bool add(std::size_t p, ExpSinhNodes<T, N> const &nodes)
             {
-                std::size_t const held = static_cast<std::size_t>(outward) == p * piece_size ? nodes.outward : 0;
+                auto const held = static_cast<std::size_t>(outward) == p * piece_size ? nodes.outward : 0;
                 pieces[p] = Piece{ std::span<T const>(nodes.q.data(), nodes.inward),
                     std::span<T const>(nodes.f.data(), nodes.inward), std::span<T const>(nodes.e.data(), held),
                     std::span<T const>(nodes.x.data(), held) };
@@ -2880,7 +2893,7 @@ namespace nxx::quadrature {
              * @param i The node, at least 0.
              * @return Its piece.
              */
-            constexpr Piece const &piece_of(int i) const
+            [[nodiscard]] constexpr Piece const &piece_of(int i) const
             { return pieces[static_cast<std::size_t>(i / piece_size)]; }
 
             /**
@@ -2899,7 +2912,7 @@ namespace nxx::quadrature {
              * @param i The node, 0 <= i < inward.
              * @return Its q.
              */
-            constexpr T const &q(int i) const
+            [[nodiscard]] constexpr T const &q(int i) const
             {
                 assert(0 <= i && i < inward);
                 return piece_of(i).q[index_of(i)];
@@ -2910,7 +2923,7 @@ namespace nxx::quadrature {
              * @param i The node, 0 <= i < inward.
              * @return Its f.
              */
-            constexpr T const &f(int i) const
+            [[nodiscard]] constexpr T const &f(int i) const
             {
                 assert(0 <= i && i < inward);
                 return piece_of(i).f[index_of(i)];
@@ -2921,7 +2934,7 @@ namespace nxx::quadrature {
              * @param i The node, 0 <= i < outward.
              * @return Its E.
              */
-            constexpr T const &e(int i) const
+            [[nodiscard]] constexpr T const &e(int i) const
             {
                 assert(0 <= i && i < outward);
                 return piece_of(i).e[index_of(i)];
@@ -2932,7 +2945,7 @@ namespace nxx::quadrature {
              * @param i The node, 0 <= i < outward.
              * @return Its x.
              */
-            constexpr T const &x(int i) const
+            [[nodiscard]] constexpr T const &x(int i) const
             {
                 assert(0 <= i && i < outward);
                 return piece_of(i).x[index_of(i)];
@@ -2955,7 +2968,7 @@ namespace nxx::quadrature {
             {
                 // Plain loops, as TanhSinhLevel::each's: the hot path of constant evaluation (design.md). A piece
                 // after the side's last holds none of its nodes.
-                std::size_t const from = static_cast<std::size_t>(first);
+                auto const from = static_cast<std::size_t>(first);
                 for (std::size_t p = from / piece_size; p < most; ++p) {
                     Piece const &piece = pieces[p];
                     std::size_t const size = infinite ? piece.e.size() : piece.q.size();
@@ -3219,7 +3232,7 @@ namespace nxx::quadrature {
             {
                 if (cause != cut_by::table && cause != cut_by::rounding) return;
                 nodes.each(detail::first_beyond(level, outer.position), false,
-                    [this](int, typename ExpSinhLevel<T>::Piece const &piece, std::size_t i) {
+                    [this](int, ExpSinhLevel<T>::Piece const &piece, std::size_t i) {
                         weights = T(weights + T(piece.f[i] * piece.q[i]));
                         return true;
                     });
@@ -3270,6 +3283,7 @@ namespace nxx::quadrature {
             T const room = T(T(1) - r);
             T const scaled = T(h * outer);
             // h Te / (1 - r) <= max / 2 decided before it is formed (1 - r goes down to an ulp).
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             if (scaled > T(room * T(T((std::numeric_limits<T>::max)()) / T(2)))) return EndTerm<T>{ T(0), true };
             return EndTerm<T>{ T(scaled * T(T(1) / room)), false };
         }
@@ -3294,7 +3308,8 @@ namespace nxx::quadrature {
         template<real T>
         constexpr EndTerm<T> power_end(Side<T> const &side, T const &end)
         {
-            EndTerm<T> const unbounded{ T(0), true };
+            EndTerm<T> unbounded{ T(0), true };
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const half_max = T(T((std::numeric_limits<T>::max)()) / T(2));
             if (!side.distinct) return unbounded;
             // The distances are formed as end - p, exact there; every product is checked before it is formed.
@@ -3308,6 +3323,7 @@ namespace nxx::quadrature {
             // A product below min() has lost its relative precision: both 0 made 1/x's excess 0 on a scale near
             // denorm_min, a false success. There q and the excess come from ratios, rho |y_e| / |y_p| and
             // d_e (|y_e| factor); every other case keeps the products.
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const smallest = T((std::numeric_limits<T>::min)());
             bool const lost = (r_e < smallest && y_e > T(0)) || (r_p < smallest && y_p > T(0));
             // No power law through a zero inner point: fn 0 at both points bounds nothing beyond (0), else unbounded.
@@ -3381,7 +3397,7 @@ namespace nxx::quadrature {
                 return T(w * y);
             }
             else {
-                T const t = T(w * y);
+                T t = T(w * y);
                 if (!nxx::math::isfinite(t)) return std::nullopt;
                 return t;
             }
@@ -3489,7 +3505,7 @@ namespace nxx::quadrature {
                 return s.interval.checked_term(w, y);
             }
             else {
-                T const t = s.interval.term(w, y);
+                T t = s.interval.term(w, y);
                 if (!nxx::math::isfinite(t)) return std::nullopt;
                 return t;
             }
@@ -3546,6 +3562,7 @@ namespace nxx::quadrature {
          * @return Nothing, or non_finite.
          */
         template<real T>
+        // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
         constexpr std::expected<void, Failure<T>> tanh_sinh_report(TanhSinhState<T> &s)
         {
             Failure<T> const invalid{ error::non_finite, std::nullopt };
@@ -3632,13 +3649,16 @@ namespace nxx::quadrature {
          * @return The state after level 0, or non_finite.
          */
         template<real T, typename F>
+        // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
         constexpr std::expected<TanhSinhState<T>, Failure<T>> tanh_sinh_start(F &fn, T const &a, T const &b)
         {
             using result = std::expected<TanhSinhState<T>, Failure<T>>;
             Failure<T> const invalid{ error::non_finite, std::nullopt };
             Interval<T> const interval = detail::interval_of(a, b);
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const half_max = T(T((std::numeric_limits<T>::max)()) / T(2));
             T const safe_value =
+                // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
                 T(T(T((std::numeric_limits<T>::max)()) / T(8)) / detail::larger(nxx::math::abs(interval.hw), T(1)));
             Kept<T> const unsampled{ 0, interval.c, T(0), T(0) };
             Side<T> const fresh{ -1, cut_by::table, unsampled, std::nullopt, std::nullopt, T(0) };
@@ -3658,6 +3678,7 @@ namespace nxx::quadrature {
                 s.step = Step<T>{ .ready = false, .exhausted = true };
                 return s;
             }
+            // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
             return detail::with_tanh_sinh_level<T>(0, [&](TanhSinhLevel<T> const &nodes) -> result {
                 T const eps = T(std::numeric_limits<T>::epsilon());
                 T const centre_value = detail::evaluate(fn, interval.c);
@@ -3677,13 +3698,13 @@ namespace nxx::quadrature {
                     T term;
                 };
                 // Level 0's samples of a side in a fixed array (at most level_capacity(0) nodes): no allocation.
-                constexpr std::size_t most = static_cast<std::size_t>(detail::level_capacity<T>(0));
+                constexpr auto most = static_cast<std::size_t>(detail::level_capacity<T>(0));
                 struct Swept
                 {
                     std::array<std::optional<Sample>, most> samples{};
                     std::size_t count = 0;
 
-                    constexpr std::span<std::optional<Sample> const> held() const
+                    [[nodiscard]] constexpr std::span<std::optional<Sample> const> held() const
                     { return std::span(samples).first(count); }
                 };
                 // A side outward from t = 1; false where fn is not finite outside a tail, or a term overflows or is
@@ -3749,7 +3770,7 @@ namespace nxx::quadrature {
                     auto const large = std::ranges::find_if(outward, [&](std::optional<Sample> const &x) {
                         return !(nxx::math::abs(x->term) < small);
                     });
-                    std::size_t const dropped = static_cast<std::size_t>(std::ranges::distance(outward.begin(), large));
+                    auto const dropped = static_cast<std::size_t>(std::ranges::distance(outward.begin(), large));
                     if (dropped == 0) return;
                     swept.count -= dropped;
                     side.cut = swept.samples[swept.count]->position;
@@ -3798,6 +3819,7 @@ namespace nxx::quadrature {
          * @return Nothing, or non_finite.
          */
         template<real T, typename F>
+        // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
         constexpr std::expected<void, Failure<T>> tanh_sinh_advance(F &fn, TanhSinhState<T> &s)
         {
             Failure<T> const invalid{ error::non_finite, std::nullopt };
@@ -3809,6 +3831,7 @@ namespace nxx::quadrature {
             // independent of the order of evaluation.
             T const threshold = T(T(eps * s.l1) / T(T(2) * s.h));
             using result = std::expected<void, Failure<T>>;
+            // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
             return detail::with_tanh_sinh_level<T>(s.k, [&](TanhSinhLevel<T> const &nodes) -> result {
                 Sum<T> new_values;
                 Sum<T> new_magnitudes;
@@ -3958,6 +3981,7 @@ namespace nxx::quadrature {
         constexpr std::optional<T> inverse_epsilon()
         {
             T const eps = T(std::numeric_limits<T>::epsilon());
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             if (!(T(eps * T((std::numeric_limits<T>::max)())) > T(1))) return std::nullopt;
             return T(T(1) / eps);
         }
@@ -3983,14 +4007,21 @@ namespace nxx::quadrature {
          * @return The state after level 0, or non_finite.
          */
         template<real T, typename F>
+        // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
         constexpr std::expected<TanhSinhState<T>, Failure<T>> exp_sinh_start(F &fn, T const &a, T const &b)
         {
             using result = std::expected<TanhSinhState<T>, Failure<T>>;
             Failure<T> const invalid{ error::non_finite, std::nullopt };
             bool const upward = !nxx::math::isfinite(b);
-            mapping const map = upward && !nxx::math::isfinite(a) ? mapping::line
-                                                                   : (upward ? mapping::upper : mapping::lower);
-            T const origin = map == mapping::line ? T(0) : (upward ? a : b);
+            mapping const map = [&] {
+                if (!upward) return mapping::lower;
+                return nxx::math::isfinite(a) ? mapping::upper : mapping::line;
+            }();
+            T const origin = [&]() -> T {
+                if (map == mapping::line) return T(0);
+                return upward ? a : b;
+            }();
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const half_max = T(T((std::numeric_limits<T>::max)()) / T(2));
             Kept<T> const unsampled{ 0, origin, T(0), T(0) };
             Side<T> const fresh{ -1, cut_by::table, unsampled, std::nullopt, std::nullopt, T(0) };
@@ -4008,21 +4039,23 @@ namespace nxx::quadrature {
                 .step = Step<T>{} };
             // The centre a + 1 (b - 1) is formed only where it cannot overflow, at most max - 1 from 0 (in double
             // max - 1 is max itself, so this excludes nothing there); beyond, in a type whose max is small against
-            // 1 / eps, a + 1 would be infinite, and nothing is sampled either.
+            // 1 / eps, a + 1 would be infinite, and nothing is sampled either. Nor is it where no point lies strictly
+            // inside (from |a| about 2 / eps).
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const room = T(T((std::numeric_limits<T>::max)()) - T(1));
-            bool const fits =
-                map == mapping::upper ? !(room < origin) : (map == mapping::lower ? !(origin < T(-room)) : true);
-            T const centre = !fits ? origin
-                                   : (map == mapping::upper ? T(origin + T(1))
-                                                            : (map == mapping::lower ? T(origin - T(1)) : T(0)));
-            // No point strictly inside (from |a| about 2 / eps): nothing can be sampled.
-            bool const inside = fits && nxx::math::isfinite(centre)
-                                && (map == mapping::upper ? origin < centre
-                                                          : (map == mapping::lower ? centre < origin : true));
+            std::optional<T> const inside = [&]() -> std::optional<T> {
+                if (map == mapping::line) return T(0);
+                bool const up = map == mapping::upper;
+                if (up ? room < origin : origin < T(-room)) return std::nullopt;
+                T c = up ? T(origin + T(1)) : T(origin - T(1));
+                if (!nxx::math::isfinite(c) || !(up ? origin < c : c < origin)) return std::nullopt;
+                return c;
+            }();
             if (!inside) {
                 s.step = Step<T>{ .ready = false, .exhausted = true };
                 return s;
             }
+            T const &centre = *inside;
             if consteval {
                 // origin +- E stays within max where |origin| <= max / 2, since E <= max / 3 (f E <= max / 2 and
                 // f >= 3/2); beyond it a + 1 rounds onto a in any type with max above 4 / eps, so this refuses
@@ -4031,9 +4064,11 @@ namespace nxx::quadrature {
             }
             // The right side is swept first, except on (-inf, b], where the side toward -inf is the left.
             bool const left_first = map == mapping::lower;
+            // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
             return detail::with_exp_sinh_level<T>(0, [&](ExpSinhLevel<T> const &nodes) -> result {
                 T const eps = T(std::numeric_limits<T>::epsilon());
                 std::optional<T> const inverse_eps = detail::inverse_epsilon<T>();
+                // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
                 T const smallest = T((std::numeric_limits<T>::min)());
                 T const centre_value = detail::evaluate(fn, centre);
                 if (!nxx::math::isfinite(centre_value)) return std::unexpected(invalid);
@@ -4054,14 +4089,14 @@ namespace nxx::quadrature {
                 };
                 // Level 0's samples of a side in a fixed array, as tanh_sinh_start's, and the position of a value not
                 // finite toward infinity whose decision waits for the threshold.
-                constexpr std::size_t most = static_cast<std::size_t>(detail::level_capacity<T>(0));
+                constexpr auto most = static_cast<std::size_t>(detail::level_capacity<T>(0));
                 struct Swept
                 {
                     std::array<std::optional<Sample>, most> samples{};
                     std::size_t count = 0;
-                    std::optional<int> pending{};
+                    std::optional<int> pending;
 
-                    constexpr std::span<std::optional<Sample> const> held() const
+                    [[nodiscard]] constexpr std::span<std::optional<Sample> const> held() const
                     { return std::span(samples).first(count); }
                 };
                 // A side outward from t = 1; false where fn is not finite outside a tail and not pending, or a term
@@ -4070,7 +4105,7 @@ namespace nxx::quadrature {
                     bool const infinite = detail::toward_infinity(map, right);
                     bool failed = false;
                     nodes.each(1, infinite,
-                        [&](int i, typename ExpSinhLevel<T>::Piece const &piece, std::size_t index) {
+                        [&](int i, ExpSinhLevel<T>::Piece const &piece, std::size_t index) {
                             int const j = detail::position(0, i);
                             ExpSinhNode<T> const node = detail::exp_sinh_node(s, right, infinite, piece, index);
                             // Toward infinity a point fails only by overflowing, which ends the side as the table's
@@ -4160,7 +4195,7 @@ namespace nxx::quadrature {
                     auto const large = std::ranges::find_if(outward, [&](std::optional<Sample> const &x) {
                         return !(nxx::math::abs(x->term) < small);
                     });
-                    std::size_t const dropped = static_cast<std::size_t>(std::ranges::distance(outward.begin(), large));
+                    auto const dropped = static_cast<std::size_t>(std::ranges::distance(outward.begin(), large));
                     if (dropped == 0) return;
                     swept.count -= dropped;
                     side.cut = swept.samples[swept.count]->position;
@@ -4215,25 +4250,29 @@ namespace nxx::quadrature {
          * @return Nothing, or non_finite.
          */
         template<real T, typename F>
+        // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
         constexpr std::expected<void, Failure<T>> exp_sinh_advance(F &fn, TanhSinhState<T> &s)
         {
             Failure<T> const invalid{ error::non_finite, std::nullopt };
             T const eps = T(std::numeric_limits<T>::epsilon());
             std::optional<T> const inverse_eps = detail::inverse_epsilon<T>();
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const smallest = T((std::numeric_limits<T>::min)());
             s.k += 1;
             s.h = T(s.h / T(2));
             T const threshold = T(T(eps * s.l1) / T(T(2) * s.h));
             using result = std::expected<void, Failure<T>>;
+            // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
             return detail::with_exp_sinh_level<T>(s.k, [&](ExpSinhLevel<T> const &nodes) -> result {
                 Sum<T> new_values;
                 Sum<T> new_magnitudes;
+                // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; split it later (backlog)
                 auto const sweep = [&](Side<T> &side, bool right) {
                     bool const infinite = detail::toward_infinity(s.map, right);
                     bool failed = false;
                     bool refused = false;
                     nodes.each(0, infinite,
-                        [&](int i, typename ExpSinhLevel<T>::Piece const &piece, std::size_t index) {
+                        [&](int i, ExpSinhLevel<T>::Piece const &piece, std::size_t index) {
                             int const j = detail::position(s.k, i);
                             if (side.cut >= 0 && j >= side.cut) return false;
                             ExpSinhNode<T> const node = detail::exp_sinh_node(s, right, infinite, piece, index);
@@ -4378,7 +4417,7 @@ namespace nxx::quadrature {
         constexpr decltype(auto) as_object(F &fn)
         {
             if constexpr (std::is_function_v<F>) return &fn;
-            else return (fn);
+            else return fn; // decltype(fn) is F &: a reference to the caller's fn
         }
 
         /**
@@ -4400,7 +4439,8 @@ namespace nxx::quadrature {
          */
         template<real T>
         constexpr bool is_nan(T const &x)
-        { return !(x == x); } // NOLINT(misc-redundant-expression)
+        // cppcheck-suppress duplicateExpression ; x == x is the NaN test, which must stay constexpr
+        { return !(x == x); } // NOLINT(misc-redundant-expression): the NaN test
 
     } // namespace detail
 
@@ -4489,7 +4529,7 @@ namespace nxx::quadrature {
      * @since 2.0
      */
     template<typename M, typename T, typename F = T (*)(T const &)>
-    using state_t = typename detail::start_result<M, T, F>::value_type;
+    using state_t = detail::start_result<M, T, F>::value_type;
 
     /**
      * @brief A method with an error estimate that integrate() can run one step at a time.
@@ -4588,8 +4628,8 @@ namespace nxx::quadrature {
              * @brief The method, held for the call to integrate() that observes it, so that a method that cannot be
              * copied can be observed.
              */
-            // A reference, bound when the aggregate is built, so it cannot have a default initialiser.
-            // cppcheck-suppress uninitMemberVarNoCtor
+            // cppcheck-suppress uninitMemberVarNoCtor ; a reference, bound when the aggregate is built
+            // NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members): the method may not be copyable
             M const &method;
 
             /** @brief The observer, called as a non-const callable: a mutable lambda can count its calls. */
@@ -4679,7 +4719,7 @@ namespace nxx::quadrature {
          */
         template<typename M, typename O>
         constexpr Observed<M, O> observed(M const &m, Observer<O> &&o)
-        { return Observed<M, O>{ m, std::move(o.callable) }; }
+        { return Observed<M, O>{ m, std::move(o).callable }; }
 
         /**
          * @brief Whether an Integral is one a caller may be given (a finite value, a finite, non-negative estimate), so
@@ -4913,6 +4953,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
+        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<detail::RombergState<T>, Failure<T>> start(F &fn, T const &a, T const &b) const
         { return detail::romberg_start(fn, a, b); }
 
@@ -4930,6 +4971,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
+        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, Failure<T>> advance(F &fn, detail::RombergState<T> &s) const
         { return detail::romberg_advance(fn, s); }
 
@@ -4941,6 +4983,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T>
+        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, Failure<T>> settle([[maybe_unused]] detail::RombergState<T> &s) const
         { return {}; }
     };
@@ -5035,6 +5078,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
+        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, Failure<T>> advance(F &fn, detail::KronrodState<T> &s) const
         { return detail::kronrod_advance(fn, s); }
 
@@ -5051,6 +5095,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T>
+        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, Failure<T>> settle(detail::KronrodState<T> &s) const
         { return detail::kronrod_settle(s); }
     };
@@ -5151,6 +5196,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
+        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<detail::TanhSinhState<T>, Failure<T>> start(F &fn, T const &a, T const &b) const
         {
             // Both ends finite: tanh-sinh; otherwise exp-sinh or sinh-sinh, which exp_sinh_start chooses by the ends.
@@ -5174,6 +5220,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
+        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, Failure<T>> advance(F &fn, detail::TanhSinhState<T> &s) const
         {
             if (s.map == detail::mapping::interval) return detail::tanh_sinh_advance(fn, s);
@@ -5188,6 +5235,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T>
+        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, Failure<T>> settle([[maybe_unused]] detail::TanhSinhState<T> &s) const
         { return {}; }
     };
@@ -5554,6 +5602,7 @@ namespace std {
      * @since 2.0
      */
     template<nxx::real T>
+    // NOLINTNEXTLINE(bugprone-std-namespace-modification,cert-dcl58-cpp): specialising std::formatter is allowed
     struct formatter<nxx::quadrature::Failure<T>> : formatter<string_view>
     {
         /**
