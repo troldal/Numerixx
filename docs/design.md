@@ -89,6 +89,13 @@ The user's decisions, 2026-11-09.
   and every library change already means revising the book (`docs/deriv-book/PLAN.md` 12.8, deriv's Phase 5).
 - The book keeps its evidence rules (generated values, compiled examples, figures from generated data, verified
   references) and its process: `docs/deriv-book/CLAUDE.md`.
+- The headers' Doxygen comments follow the `cpp-docs` skill, with these project choices (2026-12-14). Layer 1 is
+  the module's overview page in the manual plus the header's `@file` comment: no `@defgroup` page and no member
+  grouping, because the reference pages use Breathe's `doxygennamespace` and grouped members leave unresolved
+  references. `detail` is excluded by `EXCLUDE_SYMBOLS`, never `@cond`. What every module shares (real types,
+  results and errors, exceptions, compile time, thread safety, units) is stated once in "Working with Numerixx"
+  (`docs/sphinx/basics.md`), and a `@file` comment states only where its header differs. `@since` is 2.0 for
+  everything in this release.
 
 ## Tests
 
