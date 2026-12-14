@@ -5,6 +5,7 @@
 #include <cmath>
 #include <expected>
 #include <limits>
+#include <numbers>
 #include <print>
 #include <string_view>
 
@@ -46,8 +47,8 @@ namespace {
         auto const exp = [](double x) { return std::exp(x); };
         auto const d = derivative(exp, 1.0);
         show("estimate", d);
-        std::println("   {:<28} {:.17g}", "exact", std::exp(1.0));
-        if (d) std::println("   {:<28} {:.1e}", "relative error", std::abs(*d - std::exp(1.0)) / std::exp(1.0));
+        std::println("   {:<28} {:.17g}", "exact", std::numbers::e);
+        if (d) std::println("   {:<28} {:.1e}", "relative error", std::abs(*d - std::numbers::e) / std::numbers::e);
     }
 
     void step_size()
@@ -125,7 +126,7 @@ namespace {
     {
         auto const exp = [](double x) { return std::exp(x); };
         if (auto const d = derivative<S>(exp, 1.0))
-            std::println("   {:<12} relative error {:.1e}", name, std::abs(*d - std::exp(1.0)) / std::exp(1.0));
+            std::println("   {:<12} relative error {:.1e}", name, std::abs(*d - std::numbers::e) / std::numbers::e);
     }
 
     void stencils()
@@ -154,7 +155,7 @@ namespace {
         auto const exp = [](double x) { return std::exp(x); };
         auto const d = derivative<Ridders>(exp, 1.0);
         show("d/dx exp(x) at x = 1", d);
-        if (d) std::println("   {:<28} {:.1e}", "actual error", std::abs(d->value - std::exp(1.0)));
+        if (d) std::println("   {:<28} {:.1e}", "actual error", std::abs(d->value - std::numbers::e));
 
         // Near the edge of fn's domain the default initial step is too large; Ridders restarts below it.
         auto const log = [](double x) { return std::log(x); };
@@ -196,8 +197,8 @@ namespace {
             if (d)
                 std::println("   {:<28} relative error {:.1e}{}",
                     name,
-                    std::abs(d->value - std::exp(1.0)) / std::exp(1.0),
-                    d->abs_error ? std::format(", estimate {:.1e}", *d->abs_error / std::exp(1.0)) : "");
+                    std::abs(d->value - std::numbers::e) / std::numbers::e,
+                    d->abs_error ? std::format(", estimate {:.1e}", *d->abs_error / std::numbers::e) : "");
         };
         std::println("   {}", label);
         report("Central<2>", derivative<Central<2>, N>(exp, 1.0));

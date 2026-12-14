@@ -6,6 +6,7 @@
 #include <expected>
 #include <format>
 #include <limits>
+#include <numbers>
 #include <print>
 #include <string_view>
 
@@ -22,7 +23,7 @@ namespace {
     struct Counted
     {
         F fn;
-        int *count;
+        int *count = nullptr;
 
         double operator()(double x) const
         {
@@ -52,7 +53,7 @@ int main()
     //    estimate is |K15 - G7| summed over the panels: it estimates the 7-point rule's error, so it overstates the
     //    returned 15-point value's.
     std::println("A smooth integral, the default method (GaussKronrod<15>):");
-    show("e^x on [0, 1]", [](double x) { return std::exp(x); }, 0.0, 1.0, std::exp(1.0) - 1.0);
+    show("e^x on [0, 1]", [](double x) { return std::exp(x); }, 0.0, 1.0, std::numbers::e - 1.0);
     show("1 / (1 + x^2) on [0, 1], 1e-14", [](double x) { return 1.0 / (1.0 + x * x); }, 0.0, 1.0,
          0.78539816339744831, { .rel_tol = 1e-14 });
 
@@ -71,7 +72,7 @@ int main()
     //    bisections stop lowering the estimate (stagnation). Failure::best holds where it got.
     std::println("\nA failure, with the best estimate reached:");
     show("e^x (1 + 1e-10 sin 1e7 x), 1e-12", [](double x) { return std::exp(x) * (1.0 + 1e-10 * std::sin(1e7 * x)); },
-         0.0, 1.0, std::exp(1.0) - 1.0, { .rel_tol = 1e-12 });
+         0.0, 1.0, std::numbers::e - 1.0, { .rel_tol = 1e-12 });
 
     // 4. Infinite intervals: TanhSinh alone takes an infinite end, by exp-sinh on a half line and sinh-sinh on the
     //    line; every other method returns non_finite. The maps centre at 0 or at the finite end at scale 1: a peak
@@ -82,7 +83,8 @@ int main()
     show<qd::TanhSinh>("e^-x^2 on (-inf, inf)", [](double x) { return std::exp(-x * x); }, -inf, inf,
                        1.7724538509055160);
     show<qd::TanhSinh>("x^-1.5 on [1, inf)", [](double x) { return 1.0 / (x * std::sqrt(x)); }, 1.0, inf, 2.0);
-    std::println("   the default on [0, inf): {}", qd::integrate([](double x) { return std::exp(-x); }, 0.0, inf).error());
+    std::println("   the default on [0, inf): {}",
+        qd::integrate([](double x) { return std::exp(-x); }, 0.0, inf).error());
 
     // 5. A multiprecision integral: in a 50-digit type the default rel_tol is sqrt(eps), about 1e-25; a caller who
     //    chose the type for its digits sets rel_tol. The nodes are computed once, at the first use.

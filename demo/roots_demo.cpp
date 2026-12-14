@@ -13,6 +13,7 @@
 #include <print>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 
 namespace {
@@ -33,7 +34,7 @@ namespace {
     struct Counted
     {
         F fn;
-        int *count;
+        int *count = nullptr;
 
         auto operator()(double x) const // a value, or a tuple of the value and its derivatives
         {
@@ -79,7 +80,7 @@ namespace {
     {
         std::println("1. sqrt(2) as the root of x^2 - 2 in [1, 2], by Brent's method");
         auto const f = [](double x) { return x * x - 2.0; };
-        auto const r = rt::solve<rt::Brent>(f, rt::Bracket{ 1.0, 2.0 });
+        auto const r = rt::solve<rt::Brent>(f, rt::Bracket{ .lower = 1.0, .upper = 2.0 });
         show("root", r);
         std::println("   {:<30} {:.17g}", "exact", std::numbers::sqrt2);
         // abs_error bounds the distance to the point where fn, as evaluated, changes sign.
@@ -96,24 +97,25 @@ namespace {
         auto const dottie = [](double x) { return std::cos(x) - x; };
         auto const wallis = [](double x) { return (x * x - 2.0) * x - 5.0; };
         auto const triple = [](double x) { return (x - 1.0) * (x - 1.0) * (x - 1.0); };
-        count<rt::Bisection>("cos x = x: Bisection", dottie, { 0.0, 1.0 });
-        count<rt::Brent>("cos x = x: Brent", dottie, { 0.0, 1.0 });
-        count<rt::Bisection>("x^3 - 2x - 5: Bisection", wallis, { 2.0, 3.0 });
-        count<rt::Brent>("x^3 - 2x - 5: Brent", wallis, { 2.0, 3.0 });
-        count<rt::Bisection>("(x - 1)^3: Bisection", triple, { 0.0, 3.0 });
-        count<rt::Brent>("(x - 1)^3: Brent", triple, { 0.0, 3.0 });
-        count<rt::Toms748>("cos x = x: Toms748", dottie, { 0.0, 1.0 });
-        count<rt::AndersonBjorck>("cos x = x: AndersonBjorck", dottie, { 0.0, 1.0 });
+        count<rt::Bisection>("cos x = x: Bisection", dottie, { .lower = 0.0, .upper = 1.0 });
+        count<rt::Brent>("cos x = x: Brent", dottie, { .lower = 0.0, .upper = 1.0 });
+        count<rt::Bisection>("x^3 - 2x - 5: Bisection", wallis, { .lower = 2.0, .upper = 3.0 });
+        count<rt::Brent>("x^3 - 2x - 5: Brent", wallis, { .lower = 2.0, .upper = 3.0 });
+        count<rt::Bisection>("(x - 1)^3: Bisection", triple, { .lower = 0.0, .upper = 3.0 });
+        count<rt::Brent>("(x - 1)^3: Brent", triple, { .lower = 0.0, .upper = 3.0 });
+        count<rt::Toms748>("cos x = x: Toms748", dottie, { .lower = 0.0, .upper = 1.0 });
+        count<rt::AndersonBjorck>("cos x = x: AndersonBjorck", dottie, { .lower = 0.0, .upper = 1.0 });
         auto const trace = [](double x) { return std::log(x / 1e-12); };
-        count<rt::Brent>("ln(x / 1e-12): Brent", trace, { 1e-20, 1.0 });
-        count<rt::Toms748>("ln(x / 1e-12): Toms748", trace, { 1e-20, 1.0 });
-        count<rt::AndersonBjorck>("ln(x / 1e-12): AndersonBjorck", trace, { 1e-20, 1.0 });
+        count<rt::Brent>("ln(x / 1e-12): Brent", trace, { .lower = 1e-20, .upper = 1.0 });
+        count<rt::Toms748>("ln(x / 1e-12): Toms748", trace, { .lower = 1e-20, .upper = 1.0 });
+        count<rt::AndersonBjorck>("ln(x / 1e-12): AndersonBjorck", trace, { .lower = 1e-20, .upper = 1.0 });
 
-        // The teaching methods on the triple root: Ridders' exponential fit is the cheapest of all there; false position
-        // (RegulaFalsi) stalls at one end, which the bisection guard cuts off, and Illinois halves the stalled value.
-        count<rt::Ridders>("(x - 1)^3: Ridders", triple, { 0.0, 3.0 });
-        count<rt::RegulaFalsi>("(x - 1)^3: RegulaFalsi", triple, { 0.0, 3.0 });
-        count<rt::Illinois>("(x - 1)^3: Illinois", triple, { 0.0, 3.0 });
+        // The teaching methods on the triple root: Ridders' exponential fit is the cheapest of all there; false
+        // position (RegulaFalsi) stalls at one end, which the bisection guard cuts off, and Illinois halves the stalled
+        // value.
+        count<rt::Ridders>("(x - 1)^3: Ridders", triple, { .lower = 0.0, .upper = 3.0 });
+        count<rt::RegulaFalsi>("(x - 1)^3: RegulaFalsi", triple, { .lower = 0.0, .upper = 3.0 });
+        count<rt::Illinois>("(x - 1)^3: Illinois", triple, { .lower = 0.0, .upper = 3.0 });
     }
 
     void kepler()
@@ -124,7 +126,8 @@ namespace {
         double const e = 0.9;
         for (double const m : { 0.1, 0.5, 1.0, 2.0, 3.0 }) {
             auto const fn = [e, m](double big_e) { return big_e - e * std::sin(big_e) - m; };
-            show(std::format("M = {:.1f}", m), rt::solve<rt::Brent>(fn, rt::Bracket{ 0.0, std::numbers::pi }));
+            show(std::format("M = {:.1f}", m),
+                rt::solve<rt::Brent>(fn, rt::Bracket{ .lower = 0.0, .upper = std::numbers::pi }));
         }
     }
 
@@ -134,15 +137,15 @@ namespace {
         // digits, with no tolerance to set. A looser tolerance saves evaluations.
         std::println("\n4. Tolerances");
         auto const trace = [](double x) { return std::log(x / 1e-12); };
-        count<rt::Brent>("ln(x / 1e-12): default", trace, { 1e-20, 1.0 });
+        count<rt::Brent>("ln(x / 1e-12): default", trace, { .lower = 1e-20, .upper = 1.0 });
         auto const f = [](double x) { return x * x - 2.0; };
-        count<rt::Brent>("x^2 - 2: default", f, { 1.0, 2.0 });
-        count<rt::Brent>("x^2 - 2: rel_tol = 1e-6", f, { 1.0, 2.0 }, { .rel_tol = 1e-6 });
+        count<rt::Brent>("x^2 - 2: default", f, { .lower = 1.0, .upper = 2.0 });
+        count<rt::Brent>("x^2 - 2: rel_tol = 1e-6", f, { .lower = 1.0, .upper = 2.0 }, { .rel_tol = 1e-6 });
 
         // A sign change near 0 that fn misses is approached down to the type's smallest numbers: set abs_tol there.
         auto const tiny = [](double x) { return x - 1e-300; };
-        count<rt::Bisection>("x - 1e-300: default", tiny, { 0.0, 1.0 });
-        count<rt::Bisection>("x - 1e-300: abs_tol = 1e-12", tiny, { 0.0, 1.0 }, { .abs_tol = 1e-12 });
+        count<rt::Bisection>("x - 1e-300: default", tiny, { .lower = 0.0, .upper = 1.0 });
+        count<rt::Bisection>("x - 1e-300: abs_tol = 1e-12", tiny, { .lower = 0.0, .upper = 1.0 }, { .abs_tol = 1e-12 });
     }
 
     void around_zero()
@@ -150,10 +153,10 @@ namespace {
         // A bracket around 0 is first split at 0, so a root at 0 costs one evaluation more.
         std::println("\n5. A bracket around 0");
         auto const sin = [](double x) { return std::sin(x); };
-        count<rt::Brent>("sin x in [-1, 2]", sin, { -1.0, 2.0 });
+        count<rt::Brent>("sin x in [-1, 2]", sin, { .lower = -1.0, .upper = 2.0 });
         // Where fn is not finite at 0 (a removable singularity), that split is skipped.
         auto const sinc = [](double x) { return std::sin(x) / x - 0.5; };
-        count<rt::Brent>("sin(x)/x = 0.5 in [-1, 3]", sinc, { -1.0, 3.0 });
+        count<rt::Brent>("sin(x)/x = 0.5 in [-1, 3]", sinc, { .lower = -1.0, .upper = 3.0 });
     }
 
     template<typename T>
@@ -180,26 +183,31 @@ namespace {
     {
         std::println("\n7. At compile time");
         constexpr auto f = [](double x) { return x * x - 2.0; };
-        constexpr auto r = rt::solve<rt::Brent>(f, rt::Bracket{ 1.0, 2.0 });
-        static_assert(r.has_value() && nxx::math::abs(r->value - 1.4142135623730951) <= r->abs_error);
+        constexpr auto r = rt::solve<rt::Brent>(f, rt::Bracket{ .lower = 1.0, .upper = 2.0 });
+        static_assert(r.has_value() && nxx::math::abs(r->value - std::numbers::sqrt2) <= r->abs_error);
         show("constexpr sqrt(2)", r);
         // Bisection reaches a dyadic root exactly: 0.5, 0.25, then 0.375.
         static_assert(
-            rt::solve<rt::Bisection>([](double x) { return x - 0.375; }, rt::Bracket{ 0.0, 1.0 })->value == 0.375);
+            rt::solve<rt::Bisection>([](double x) { return x - 0.375; }, rt::Bracket{ .lower = 0.0, .upper = 1.0 })
+                ->value
+            == 0.375);
     }
 
     void errors()
     {
         std::println("\n8. Failures are values, not exceptions");
         auto const f = [](double x) { return x * x - 2.0; };
-        show("x^2 - 2 in [2, 3]", rt::solve<rt::Brent>(f, rt::Bracket{ 2.0, 3.0 })); // the same sign at both ends
+        show("x^2 - 2 in [2, 3]",
+            rt::solve<rt::Brent>(f, rt::Bracket{ .lower = 2.0, .upper = 3.0 })); // the same sign at both ends
         auto const log = [](double x) { return std::log(x) + 1.0; };
-        show("log x + 1 in [0, 1]", rt::solve<rt::Brent>(log, rt::Bracket{ 0.0, 1.0 })); // log 0 is -inf
-        show("x^2 - 2, rel_tol = -1", rt::solve<rt::Brent>(f, rt::Bracket{ 1.0, 2.0 }, { .rel_tol = -1.0 }));
+        show("log x + 1 in [0, 1]",
+            rt::solve<rt::Brent>(log, rt::Bracket{ .lower = 0.0, .upper = 1.0 })); // log 0 is -inf
+        show("x^2 - 2, rel_tol = -1",
+            rt::solve<rt::Brent>(f, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .rel_tol = -1.0 }));
 
         // A pole changes sign like a root, and is returned as one: check |fn| at the result where fn may have poles.
         auto const pole = [](double x) { return 1.0 / (x - 1.0 / 3.0); };
-        auto const p = rt::solve<rt::Brent>(pole, rt::Bracket{ 0.0, 1.0 });
+        auto const p = rt::solve<rt::Brent>(pole, rt::Bracket{ .lower = 0.0, .upper = 1.0 });
         show("1 / (x - 1/3) in [0, 1]", p);
         if (p) std::println("   {:<30} {:.1e}", "|fn| there", std::abs(pole(p->value)));
     }
@@ -210,10 +218,11 @@ namespace {
         // stops the chain.
         std::println("\n9. Composition: the x where x e^x = 1, then the y where y^2 = that x");
         auto const omega = [](double x) { return x * std::exp(x) - 1.0; };
-        auto const both = rt::solve<rt::Brent>(omega, rt::Bracket{ 0.0, 1.0 }).and_then([](rt::Root<double> const &w) {
-            auto const g = [x = w.value](double y) { return y * y - x; };
-            return rt::solve<rt::Brent>(g, rt::Bracket{ 0.0, 1.0 });
-        });
+        auto const both = rt::solve<rt::Brent>(omega, rt::Bracket{ .lower = 0.0, .upper = 1.0 })
+                              .and_then([](rt::Root<double> const &w) {
+                                  auto const g = [x = w.value](double y) { return y * y - x; };
+                                  return rt::solve<rt::Brent>(g, rt::Bracket{ .lower = 0.0, .upper = 1.0 });
+                              });
         show("sqrt(W(1))", both);
         std::println("   {:<30} {:.17g}", "via std::sqrt", std::sqrt(0.56714329040978387300));
     }
@@ -228,7 +237,7 @@ namespace {
         count<rt::Newton>("x^2 - 2: Newton from 1", fdf, 1.0);
         count<rt::Halley>("x^2 - 2: Halley from 1", fdf, 1.0);
         count<rt::Secant>("x^2 - 2: Secant from 1", fdf, 1.0);
-        count<rt::Newton>("x^2 - 2: Newton on [1, 2]", fdf, { 1.0, 2.0 });
+        count<rt::Newton>("x^2 - 2: Newton on [1, 2]", fdf, { .lower = 1.0, .upper = 2.0 });
 
         // The derivative as a callable of its own: the same result.
         auto const f = [](double x) { return std::exp(x) - 2.0; };
@@ -236,15 +245,15 @@ namespace {
         show("e^x = 2: Newton, f and f'", rt::solve<rt::Newton>(f, df, 0.0));
 
         // Kepler's equation again, now from a guess: E = M is a common start.
-        auto const kepler = [](double big_e) {
+        auto const kepler_equation = [](double big_e) {
             return std::pair{ big_e - 0.9 * std::sin(big_e) - 1.0, 1.0 - 0.9 * std::cos(big_e) };
         };
-        count<rt::Newton>("Kepler, M = 1: Newton from M", kepler, 1.0);
+        count<rt::Newton>("Kepler, M = 1: Newton from M", kepler_equation, 1.0);
 
         // An open method can fail where a bracket cannot: Newton cycles between 0 and 1 on x^3 - 2x + 2.
         auto const cycle = [](double x) { return std::pair{ (x * x - 2.0) * x + 2.0, 3.0 * x * x - 2.0 }; };
         count<rt::Newton>("x^3 - 2x + 2: Newton from 0", cycle, 0.0);
-        count<rt::Newton>("x^3 - 2x + 2: Newton, [-2, -1]", cycle, { -2.0, -1.0 });
+        count<rt::Newton>("x^3 - 2x + 2: Newton, [-2, -1]", cycle, { .lower = -2.0, .upper = -1.0 });
 
         // Steffensen: Newton without a derivative, at the price of scale dependence. f(x) is added to x, so scaling f
         // changes the cost and even the root found (1000 (x^2 - 2) from 1: x + f(x) = -999 brackets -sqrt 2).
@@ -268,9 +277,9 @@ namespace {
             else
                 std::println("   {:<30} error: {}  ({} calls)", label, r.error(), n);
         };
-        auto const kepler = [](double big_e) { return big_e - 0.9 * std::sin(big_e) - 1.0; };
+        auto const kepler_equation = [](double big_e) { return big_e - 0.9 * std::sin(big_e) - 1.0; };
         int n = 0;
-        Counted<decltype(kepler)> const f{ kepler, &n };
+        Counted<std::remove_const_t<decltype(kepler_equation)>> const f{ .fn = kepler_equation, .count = &n };
         auto r = rt::solve<rt::Newton>(f, dv::derivative_of(f), 1.0);
         report("Kepler: Newton, Central<2>", r, n);
         n = 0;
@@ -287,12 +296,12 @@ namespace {
         // not finite: from a guess there is no step, on a bracket a bisection step. ln(x / 1e-12) varies on a scale
         // far below the default step's max(|x|, 1) eps^(1/3) = 6e-6.
         auto const ln = [](double x) { return std::log(x / 1e-12); };
-        Counted<decltype(ln)> const g{ ln, &n };
+        Counted<std::remove_const_t<decltype(ln)>> const g{ .fn = ln, .count = &n };
         n = 0;
         r = rt::solve<rt::Newton>(g, dv::derivative_of(g), 1e-13);
         report("ln: Newton from 1e-13", r, n);
         n = 0;
-        r = rt::solve<rt::Newton>(g, dv::derivative_of(g), rt::Bracket{ 1e-20, 1.0 });
+        r = rt::solve<rt::Newton>(g, dv::derivative_of(g), rt::Bracket{ .lower = 1e-20, .upper = 1.0 });
         report("ln: Newton on [1e-20, 1]", r, n);
         n = 0;
         r = rt::solve<rt::Secant>(g, 1e-13);
@@ -310,7 +319,7 @@ namespace {
             else
                 std::println("   {:<30} error: {}", label, b.error());
         };
-        auto const psat = [](double t) { return std::exp(20.0 - 5000.0 / t) - 1.0; };
+        auto const psat = [](double t) { return std::exp(20.0 - 5000.0 / t) - 1.0; }; // cppcheck-suppress unpreciseMathCall ; as roots.hpp's example; the subtraction is exact near the root
         show_bracket("e^(20 - 5000/T) = 1 from 300", rt::search(psat, 300.0));
         show("... and Brent on it", rt::search(psat, 300.0).and_then([&](rt::Bracket<double> b) {
             return rt::solve<rt::Brent>(psat, b);
@@ -349,13 +358,19 @@ namespace {
         };
 
         static constexpr rt::Step<double> report(State const &s)
-        { return rt::Step<double>{ s.a, s.fa, s.b, s.fb, nxx::math::abs(s.fa) < nxx::math::abs(s.fb) ? s.a : s.b }; }
+        {
+            return rt::Step<double>{ .lower = s.a,
+                .f_lower = s.fa,
+                .upper = s.b,
+                .f_upper = s.fb,
+                .point = nxx::math::abs(s.fa) < nxx::math::abs(s.fb) ? s.a : s.b };
+        }
 
         template<typename F>
         constexpr std::expected<State, rt::error>
-            start(F &, rt::Start<double> const &s, rt::Tolerance<double> const &) const
+            start(F & /*fn*/, rt::Start<double> const &s, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
         {
-            State state{ s.lower, s.at_lower[0], s.upper, s.at_upper[0], {} };
+            State state{ .a = s.lower, .fa = s.at_lower[0], .b = s.upper, .fb = s.at_upper[0], .step = {} };
             state.step = report(state);
             return state;
         }
@@ -374,7 +389,7 @@ namespace {
             double const fx = fn(x);
             if (!nxx::math::isfinite(fx)) return std::unexpected(rt::error::non_finite);
             if (fx == 0.0) {
-                s.step = rt::Step<double>{ s.a, s.fa, x, fx, x };
+                s.step = rt::Step<double>{ .lower = s.a, .f_lower = s.fa, .upper = x, .f_upper = fx, .point = x };
                 return {};
             }
             if ((fx < 0.0) == (s.fa < 0.0)) { // the sign test without a product, which could underflow
@@ -400,11 +415,18 @@ namespace {
 
         template<typename F>
         constexpr std::expected<State, rt::error>
-            start(F &, rt::Start<double> const &s, rt::Tolerance<double> const &) const
-        { return State{ rt::Step<double>{ s.lower, s.at_lower[0], s.upper, s.at_upper[0], s.lower } }; }
+            start(F & /*fn*/, rt::Start<double> const &s, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
+        {
+            return State{ rt::Step<double>{ .lower = s.lower,
+                .f_lower = s.at_lower[0],
+                .upper = s.upper,
+                .f_upper = s.at_upper[0],
+                .point = s.lower } };
+        }
 
         template<typename F>
-        constexpr std::expected<void, rt::error> advance(F &, State &, rt::Tolerance<double> const &) const
+        constexpr std::expected<void, rt::error>
+            advance(F & /*fn*/, State & /*s*/, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
         { return {}; }
     };
 
@@ -412,26 +434,29 @@ namespace {
     {
         std::println("\n13. A method of your own on a bracket");
         auto const f = [](double x) { return x * x - 2.0; };
-        count<rt::Bisection>("x^2 - 2: Bisection", f, { 1.0, 2.0 });
-        count<Section>("x^2 - 2: Section", f, { 1.0, 2.0 }); // named: Section{}, at = 0.5
-        count_with("x^2 - 2: Section, at = 0.1", Section{ .at = 0.1 }, f, rt::Bracket{ 1.0, 2.0 });
+        count<rt::Bisection>("x^2 - 2: Bisection", f, { .lower = 1.0, .upper = 2.0 });
+        count<Section>("x^2 - 2: Section", f, { .lower = 1.0, .upper = 2.0 }); // named: Section{}, at = 0.5
+        count_with("x^2 - 2: Section, at = 0.1", Section{ .at = 0.1 }, f, rt::Bracket{ .lower = 1.0, .upper = 2.0 });
         auto const dottie = [](double x) { return std::cos(x) - x; };
-        count_with("cos x = x: Section, at = 0.1", Section{ .at = 0.1 }, dottie, rt::Bracket{ 0.0, 1.0 });
+        count_with(
+            "cos x = x: Section, at = 0.1", Section{ .at = 0.1 }, dottie, rt::Bracket{ .lower = 0.0, .upper = 1.0 });
 
         // observer(o) before fn: o sees each Step, here at a loose tolerance, so that there are few.
         std::println("   the steps of Section at rel_tol = 1e-2:");
         auto const print = [](rt::Step<double> const &s) {
             std::println("     [{:.6f}, {:.6f}] point {:.6f}", s.lower, s.upper, s.point);
         };
-        (void)rt::solve<Section>(rt::observer(print), f, rt::Bracket{ 1.0, 2.0 }, { .rel_tol = 1e-2 });
+        (void)rt::solve<Section>( // NOLINT(bugprone-unused-return-value)
+            rt::observer(print), f, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .rel_tol = 1e-2 });
 
         // solve() checks each Step: a bracket that does not shrink ends the solve with invalid_step, so even a broken
         // method cannot loop for ever.
-        show("x^2 - 2: Stuck", rt::solve<Stuck>(f, rt::Bracket{ 1.0, 2.0 }));
+        show("x^2 - 2: Stuck", rt::solve<Stuck>(f, rt::Bracket{ .lower = 1.0, .upper = 2.0 }));
 
         // A constexpr method runs at compile time, as the library's do.
-        constexpr auto r = rt::solve<Section>([](double x) { return x * x - 2.0; }, rt::Bracket{ 1.0, 2.0 });
-        static_assert(r.has_value() && nxx::math::abs(r->value - 1.4142135623730951) <= r->abs_error);
+        constexpr auto r =
+            rt::solve<Section>([](double x) { return x * x - 2.0; }, rt::Bracket{ .lower = 1.0, .upper = 2.0 });
+        static_assert(r.has_value() && nxx::math::abs(r->value - std::numbers::sqrt2) <= r->abs_error);
     }
 
     // A method of your own from a guess (values = 2, so fn gives f and f'): Newton's step, at least tol(x) long, until
@@ -443,10 +468,10 @@ namespace {
 
         struct State
         {
-            double x;              // the latest iterate
-            std::array<double, 2> v; // f and f' there
+            double x = 0; // the latest iterate
+            std::array<double, 2> v = {}; // f and f' there
             std::optional<rt::bracketing_state_t<rt::Brent, double>> brent; // after the first sign change
-            rt::Step<double> step;
+            rt::Step<double> step = {};
         };
 
         template<typename F>
@@ -457,15 +482,20 @@ namespace {
         }
 
         template<typename F>
-        constexpr std::expected<State, rt::error> start(F &fn, double const &guess, rt::Tolerance<double> const &) const
+        constexpr std::expected<State, rt::error>
+            start(F &fn, double const &guess, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
         {
             std::array<double, 2> const v = values_at(fn, guess);
             if (!nxx::math::isfinite(v[0])) return std::unexpected(rt::error::non_finite);
-            return State{ guess, v, std::nullopt, rt::Step<double>{ guess, v[0], guess, v[0], guess } };
+            return State{ .x = guess,
+                .v = v,
+                .brent = std::nullopt,
+                .step = rt::Step<double>{
+                    .lower = guess, .f_lower = v[0], .upper = guess, .f_upper = v[0], .point = guess } };
         }
 
         template<typename F>
-        constexpr std::expected<void, rt::error> advance(F &fn, State &s, rt::Tolerance<double> const &tol) const
+        constexpr std::expected<void, rt::error> advance(F &fn, State &s, rt::Tolerance<double> const &tol) const // cppcheck-suppress functionStatic
         {
             if (s.brent) { // Brent's step, and its report
                 std::expected<void, rt::error> const r = rt::Brent{}.advance(fn, *s.brent, tol);
@@ -481,8 +511,11 @@ namespace {
             if (!nxx::math::isfinite(vn[0])) return std::unexpected(rt::error::non_finite);
             bool const up = s.x < next;
             if (vn[0] != 0.0 && (vn[0] < 0.0) != (s.v[0] < 0.0)) { // a sign change: Brent from here
-                rt::Start<double> const ends = up ? rt::Start<double>{ s.x, { s.v[0] }, next, { vn[0] } }
-                                                  : rt::Start<double>{ next, { vn[0] }, s.x, { s.v[0] } };
+                rt::Start<double> const ends =
+                    up ? rt::Start<double>{ .lower = s.x, .at_lower = { s.v[0] }, .upper = next, .at_upper = { vn[0] } }
+                       : rt::Start<double>{
+                             .lower = next, .at_lower = { vn[0] }, .upper = s.x, .at_upper = { s.v[0] }
+                         };
                 auto started = rt::Brent{}.start(fn, ends, tol);
                 if (!started) return std::unexpected(started.error());
                 s.brent = *started;
@@ -490,8 +523,11 @@ namespace {
                 return {};
             }
             // Before it: the last two iterates in order, the latest the point.
-            s.step = up ? rt::Step<double>{ s.x, s.v[0], next, vn[0], next }
-                        : rt::Step<double>{ next, vn[0], s.x, s.v[0], next };
+            s.step =
+                up ? rt::Step<double>{ .lower = s.x, .f_lower = s.v[0], .upper = next, .f_upper = vn[0], .point = next }
+                   : rt::Step<double>{
+                         .lower = next, .f_lower = vn[0], .upper = s.x, .f_upper = s.v[0], .point = next
+                     };
             s.x = next;
             s.v = vn;
             return {};
@@ -509,11 +545,11 @@ namespace {
         show("e^x = 2: Newton, f and f'", rt::solve<rt::Newton>(f, df, 0.0));
         // As a value, or with an observer, fn gives both values. Brent's interpolation finishes in two evaluations
         // more than the library's Newton, which keeps its own step inside the bracket.
-        auto const kepler = [](double big_e) {
+        auto const kepler_equation = [](double big_e) {
             return std::pair{ big_e - 0.9 * std::sin(big_e) - 1.0, 1.0 - 0.9 * std::cos(big_e) };
         };
-        count_with("Kepler, M = 1: own from M", NewtonThenBrent{}, kepler, 1.0);
-        count<rt::Newton>("Kepler, M = 1: Newton from M", kepler, 1.0);
+        count_with("Kepler, M = 1: own from M", NewtonThenBrent{}, kepler_equation, 1.0);
+        count<rt::Newton>("Kepler, M = 1: Newton from M", kepler_equation, 1.0);
         // No root: x^2 + 1 steps from 1 to 0, where f' = 0; from 0.5 it wanders until the cap.
         auto const no_root = [](double x) { return std::pair{ x * x + 1.0, 2.0 * x }; };
         count_with("x^2 + 1: own from 1", NewtonThenBrent{}, no_root, 1.0);
