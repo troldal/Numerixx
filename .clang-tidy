@@ -45,6 +45,8 @@ Checks:
   # Asks for a library's internal headers instead of its documented umbrella header (946 findings on Numerixx, almost
   # all Boost.Multiprecision); the compilers of every preset check that the includes suffice (A12).
   - '-misc-include-cleaner'
+  # Style with no defect behind it: a comma after the last item of a multi-line list (154 findings).
+  - '-readability-trailing-comma'
 WarningsAsErrors: '*'
 # Set to the project's own headers, e.g. 'include[/\\]numerixx[/\\]'. Dependencies' headers stay out.
 HeaderFilterRegex: 'include[/\\]numerixx[/\\]'
@@ -54,3 +56,7 @@ CheckOptions:
   readability-redundant-parentheses.AllowedDecls: 'std::max;std::min;std::numeric_limits<.*>::(max|min)'
   # doctest's CHECK and REQUIRE expand to branches that are not the test's own.
   readability-function-cognitive-complexity.IgnoreMacros: true
+  # 1 << k: a positive literal shifted is well defined; shifts of variables are still reported.
+  bugprone-signed-bitwise.IgnorePositiveIntegerLiterals: true
+  # !(a < x && x < b) reads as "not strictly inside"; the rewrite is equivalent but less clear.
+  readability-simplify-boolean-expr.SimplifyDeMorgan: false

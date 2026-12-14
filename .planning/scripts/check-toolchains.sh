@@ -20,7 +20,7 @@ gcc_check() (
   else configured gcc; fi && cmake --build --preset gcc && tests gcc
 )
 clang_check() (
-  [ -d /c/Toolchains/LLVM22/bin ] && PATH="/c/Toolchains/LLVM22/bin:$PATH"
+  [ -d /c/Toolchains/LLVM23/bin ] && PATH="/c/Toolchains/LLVM23/bin:$PATH"
   configured clang && cmake --build --preset clang && tests clang
 )
 emscripten_check() (
