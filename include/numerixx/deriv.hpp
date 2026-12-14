@@ -25,6 +25,7 @@
 
 #include <numerixx/math.hpp>
 
+#include <algorithm>
 #include <array>
 #include <concepts>
 #include <cstddef>
@@ -90,6 +91,7 @@ namespace nxx::deriv {
          * @brief The estimate of the derivative.
          * @since 2.0
          */
+        // cppcheck-suppress uninitMemberVarNoCtor ; nxx::real does not require a default constructor
         T value;
 
         /**
@@ -578,7 +580,7 @@ namespace nxx::deriv {
          * @return The table.
          */
         template<int N, int P>
-        consteval Table<std::size_t{ P + N - 1 }> make_table(Central<P>)
+        consteval Table<std::size_t{ P + N - 1 }> make_table(Central<P> /*method*/)
         {
             constexpr int count = P + N - 1;
             constexpr int m = count / 2; // count is even for odd N (P is even), odd for even N
@@ -597,7 +599,7 @@ namespace nxx::deriv {
          * @return The table.
          */
         template<int N, int P>
-        consteval Table<std::size_t{ P + N }> make_table(Forward<P>)
+        consteval Table<std::size_t{ P + N }> make_table(Forward<P> /*method*/)
         {
             std::array<int, std::size_t{ P + N }> nodes{};
             for (std::size_t i = 0; i < nodes.size(); ++i) nodes[i] = static_cast<int>(i);
@@ -614,7 +616,7 @@ namespace nxx::deriv {
          * @return The table.
          */
         template<int N, int P>
-        consteval Table<std::size_t{ P + N }> make_table(Backward<P>)
+        consteval Table<std::size_t{ P + N }> make_table(Backward<P> /*method*/)
         {
             std::array<int, std::size_t{ P + N }> nodes{};
             for (std::size_t i = 0; i < nodes.size(); ++i) nodes[i] = static_cast<int>(i) - (P + N - 1);
@@ -671,9 +673,10 @@ namespace nxx::deriv {
         template<typename M, int N>
         inline constexpr long long largest_weight_integer = [] {
             constexpr auto table = detail::make_table<N>(detail::base<M>{});
-            long long v = table.denominator;
-            for (int const c : table.numerators) v = c < -v ? -c : (c > v ? c : v);
-            return v;
+            // The largest of the denominator and the numerators' magnitudes.
+            return std::accumulate(table.numerators.begin(), table.numerators.end(),
+                                   static_cast<long long>(table.denominator),
+                                   [](long long v, int c) { return std::max<long long>(v, c < 0 ? -c : c); });
         }();
 
         /**
@@ -710,6 +713,7 @@ namespace nxx::deriv {
         template<real T>
         constexpr bool fits(T const &x, T const &h, int q)
         {
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             T const largest = (std::numeric_limits<T>::max)();
             return h <= largest / T(2 * q) && math::abs(x) <= largest - T(q) * h;
         }
@@ -730,6 +734,7 @@ namespace nxx::deriv {
         constexpr bool sum_fits(T const &a, T const &b)
         {
             T const radix = static_cast<T>(std::numeric_limits<T>::radix);
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             T const largest = (std::numeric_limits<T>::max)();
             return math::abs(T(a / radix + b / radix)) <= T(largest / radix);
         }
@@ -745,6 +750,7 @@ namespace nxx::deriv {
         template<real T>
         constexpr T distance(T const &a, T const &b)
         {
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             if (!detail::sum_fits(a, T(T(0) - b))) return (std::numeric_limits<T>::max)();
             return math::abs(T(a - b));
         }
@@ -761,7 +767,8 @@ namespace nxx::deriv {
         template<real T>
         constexpr T saturating_quotient(T const &a, T const &b)
         {
-            T const largest = (std::numeric_limits<T>::max)();
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
+            T largest = (std::numeric_limits<T>::max)();
             if (T(a / largest) >= T(b / T(2))) return largest;
             return a / b;
         }
@@ -780,6 +787,7 @@ namespace nxx::deriv {
         template<real T>
         constexpr bool quotient_fits(T const &a, T const &b)
         {
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             T const largest = (std::numeric_limits<T>::max)();
             return T(math::abs(a) / largest) < T(b / T(2));
         }
@@ -795,6 +803,7 @@ namespace nxx::deriv {
         template<real T>
         constexpr T saturating_sum(T const &a, T const &b)
         {
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             if (!detail::sum_fits(a, b)) return (std::numeric_limits<T>::max)();
             return T(a + b);
         }
@@ -818,6 +827,7 @@ namespace nxx::deriv {
         constexpr bool product_fits(T const &a, T const &b)
         {
             T const radix = static_cast<T>(std::numeric_limits<T>::radix);
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             T const largest = (std::numeric_limits<T>::max)();
             T const q = largest / b;
             if (a < q) return true;
@@ -836,6 +846,7 @@ namespace nxx::deriv {
         template<real T>
         constexpr T saturating_product(T const &a, T const &b)
         {
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             if (b > T(1) && !detail::product_fits(a, b)) return (std::numeric_limits<T>::max)();
             return T(a * b);
         }
@@ -854,8 +865,8 @@ namespace nxx::deriv {
         template<real T>
         constexpr T value_rounding(T const &f)
         {
-            T const e = std::numeric_limits<T>::epsilon() * math::abs(f);
-            T const tiny = T(std::numeric_limits<T>::denorm_min());
+            T e = std::numeric_limits<T>::epsilon() * math::abs(f);
+            T tiny = T(std::numeric_limits<T>::denorm_min());
             if (f != T(0) && e < tiny) return tiny;
             return e;
         }
@@ -1155,13 +1166,8 @@ namespace nxx::deriv {
             for (std::size_t k = 0; k < Size; ++k) {
                 int const node = t.nodes[k];
                 int const c = t.numerators[k];
-                T fk = T(0);
-                if (node == 0 && f0) {
-                    fk = *f0;
-                } else {
-                    T const xk = node == 0 ? x : T(x + T(node) * h); // a T const lvalue, as for two nodes
-                    fk = static_cast<T>(std::invoke(fn, xk));
-                }
+                T const xk = node == 0 ? x : T(x + T(node) * h); // a T const lvalue, as for two nodes
+                T const fk = node == 0 && f0 ? *f0 : static_cast<T>(std::invoke(fn, xk));
                 if (!math::isfinite(fk)) return std::unexpected(error::non_finite);
                 if (node == -1) f_minus = fk;
                 if (node == 1) f_plus = fk;
@@ -1223,6 +1229,7 @@ namespace nxx::deriv {
          * @return The estimate, or error::non_finite.
          */
         template<typename S, int N, real T, typename F>
+        // NOLINTNEXTLINE(readability-function-cognitive-complexity): one branch per kind of rule, at compile time
         constexpr std::expected<T, error> stencil_derivative(F &fn, T const &x, T const &h)
         {
             constexpr auto table = detail::make_table<N>(S{});
@@ -1273,7 +1280,7 @@ namespace nxx::deriv {
                     std::optional<T> const none;
                     auto const s = detail::weighted_sum<false>(fn, table, x, h, none);
                     if (!s) return std::unexpected(s.error());
-                    T const d = detail::divide_by_powers<N, false>(s->value, T(T(table.denominator) * h), h);
+                    T d = detail::divide_by_powers<N, false>(s->value, T(T(table.denominator) * h), h);
                     if (!math::isfinite(d)) return std::unexpected(error::non_finite); // the quotient overflowed
                     return d;
                 }
@@ -1402,11 +1409,8 @@ namespace nxx::deriv {
                 std::optional<T> const cached = f0;
                 auto const s = detail::weighted_sum<true>(fn, table, x, h, cached);
                 if (!s) return std::unexpected(s.error());
-                constexpr int weights = [](auto const &t) {
-                    int w = 0;
-                    for (int const c : t.numerators) w += c < 0 ? -c : c;
-                    return w;
-                }(table);
+                constexpr int weights = std::accumulate(table.numerators.begin(), table.numerators.end(), 0,
+                                                        [](int w, int c) { return w + (c < 0 ? -c : c); });
                 T const eps = std::numeric_limits<T>::epsilon();
                 T const slope = central
                                     ? detail::saturating_quotient(detail::distance(s->f_plus, s->f_minus), T(T(2) * h))
@@ -1438,7 +1442,8 @@ namespace nxx::deriv {
         template<real T>
         constexpr T propagated_floor(T const &f_new, T const &f_old, T const &factor)
         {
-            T const largest = (std::numeric_limits<T>::max)();
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
+            T largest = (std::numeric_limits<T>::max)();
             T const sum = detail::saturating_sum(detail::saturating_product(f_new, factor), f_old);
             if (sum == largest) return largest;
             return T(sum / T(factor - T(1)));
@@ -1480,6 +1485,7 @@ namespace nxx::deriv {
          *         two finite levels.
          */
         template<typename S, int N, real T, typename F>
+        // NOLINTNEXTLINE(readability-function-cognitive-complexity): its refactor into named steps is Phase 10.2
         constexpr std::expected<Estimate<T>, error> ridders(F &fn, T const &x, T const &h)
         {
             constexpr auto table = detail::make_table<N>(S{});
@@ -1491,11 +1497,7 @@ namespace nxx::deriv {
             // The nodes and 0 are the consecutive integers lo ... hi for both bases: these points must differ.
             constexpr int lo = table.nodes[0] < 0 ? table.nodes[0] : 0;
             constexpr int hi = table.nodes[size - 1] > 0 ? table.nodes[size - 1] : 0;
-            constexpr bool needs_f0 = [](auto const &t) {
-                for (int const k : t.nodes)
-                    if (k == 0) return true;
-                return false;
-            }(table);
+            constexpr bool needs_f0 = std::ranges::find(table.nodes, 0) != table.nodes.end();
             // fn(x) is part of every level where the table has node 0 (even N centrally, always forward): evaluated
             // once, and kept across restarts. If it is not finite, no step avoids it.
             T const f0 = needs_f0 ? static_cast<T>(std::invoke(fn, x)) : T(0);
@@ -1575,6 +1577,7 @@ namespace nxx::deriv {
                     // the prototype's random cases. An entry equal to its parent ends the tableau: nothing is left to
                     // learn (a derivative that is exactly 0 then costs 4 to 6 evaluations instead of 64).
                     bool improved = false;
+                    // cppcheck-suppress shadowVariable ; false positive: it names a global of a unit that includes this
                     bool exact = false;
                     for (std::size_t j = 1; j <= i; ++j) {
                         T const entry_floor = one_sided ? floor_row[j] : level->floor;
@@ -1613,7 +1616,7 @@ namespace nxx::deriv {
                 // looked good (aliasing). This cut the prototype's uncovered cases from 3.9% to under 1%.
                 T const disagreement = detail::distance(best, diagonal);
                 T const abs_error = best_error < disagreement ? disagreement : best_error;
-                Estimate<T> const result{ best, abs_error };
+                Estimate<T> result{ best, abs_error };
 
                 // At most two correct bits, and more error than rounding explains: fn misbehaves within h_start without
                 // producing a non-finite value (a pole near x, aliasing, or, for a one-sided base, fn varying on a
@@ -1958,7 +1961,7 @@ namespace nxx::deriv {
              * @param f The function.
              */
             template<typename H>
-            constexpr DerivativeOf(std::in_place_t, H &&f) : fn(std::forward<H>(f))
+            constexpr DerivativeOf(std::in_place_t /*tag*/, H &&f) : fn(std::forward<H>(f))
             {}
 
             /**
