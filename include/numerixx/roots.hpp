@@ -188,13 +188,14 @@ namespace nxx::roots {
          * @brief The absolute tolerance, which decides for roots near 0; at least denorm_min.
          * @since 2.0
          */
-        T abs_tol = T(std::numeric_limits<T>::denorm_min());
+        T abs_tol = std::numeric_limits<T>::denorm_min();
 
         /**
          * @brief The relative tolerance; at least 2 epsilon.
          * @since 2.0
          */
-        T rel_tol = T(T(2) * T(std::numeric_limits<T>::epsilon()));
+        // NOLINTNEXTLINE(modernize-avoid-c-style-cast): T(...) is the form for user types (CLAUDE.md)
+        T rel_tol = T(T(2) * std::numeric_limits<T>::epsilon());
 
         /**
          * @brief Compares both members.
@@ -239,12 +240,13 @@ namespace nxx::roots {
          * @return The tolerance at x, or max where relative |x| exceeds max / 2, before the sum could overflow.
          * @since 2.0
          */
-        constexpr T at(T const &x) const
+        [[nodiscard]] constexpr T at(T const &x) const
         {
             // scaled is at most |x|, since relative <= 1. Above max / 2 it saturates: max - absolute would round,
             // and could admit a sum that overflows; below it the sum is at most 3/4 max, since absolute <= max / 4.
             // Parenthesised, so that a max macro, as defined by <windows.h>, cannot expand.
-            T const max = T((std::numeric_limits<T>::max)());
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
+            T max = (std::numeric_limits<T>::max)();
             T const scaled = T(relative * math::abs(x));
             if (scaled > T(max / T(2))) return max;
             return T(absolute + scaled);
@@ -441,7 +443,7 @@ namespace nxx::roots {
          * @return true if each `std::tuple_element_t<I, R>` is T.
          */
         template<typename R, typename T, std::size_t... I>
-        consteval bool elements_are(std::index_sequence<I...>)
+        consteval bool elements_are(std::index_sequence<I...> /*indices*/)
         { return (std::same_as<std::tuple_element_t<I, R>, T> && ...); }
 
         /**
@@ -533,6 +535,7 @@ namespace nxx::roots {
         constexpr T largest()
         {
             // Parenthesised, so that a max macro, as defined by <windows.h>, cannot expand.
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             return T((std::numeric_limits<T>::max)());
         }
 
@@ -553,6 +556,7 @@ namespace nxx::roots {
                 ++bits_per_digit;
             }
             long long const cap = 4LL * std::numeric_limits<T>::digits * bits_per_digit;
+            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             return cap > (std::numeric_limits<int>::max)() ? (std::numeric_limits<int>::max)() : static_cast<int>(cap);
         }
 
@@ -629,25 +633,28 @@ namespace nxx::roots {
          * @return A bound on the distance, saturated at max.
          */
         template<real T>
+        // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
         constexpr T distance_bound(T const &u, T const &v)
         {
             if (u == v) return T(0);
-            T const max = detail::largest<T>();
-            T const tiny = T(std::numeric_limits<T>::denorm_min());
-            T const au = math::abs(u);
-            T const av = math::abs(v);
+            T max = detail::largest<T>();
+            T tiny = T(std::numeric_limits<T>::denorm_min());
+            T au = math::abs(u);
+            T av = math::abs(v);
             if (au == T(0)) return av; // a distance from 0 is exact
             if (av == T(0)) return au;
             T distance = T(0);
             T units = T(1);
             if ((u < T(0)) == (v < T(0))) {
                 // Of one sign, |u - v| <= max(|u|, |v|): finite.
+                // cppcheck-suppress redundantInitialization ; T need not be default constructible
                 distance = math::abs(T(u - v));
                 if (distance == T(0)) return tiny;
                 T const smaller = au < av ? au : av;
                 if (distance < smaller) return distance;
                 // The boundary case of Sterbenz's lemma, the larger end exactly twice the smaller, is exact too. It is
                 // recognised in radix 2 only, where doubling is exact; in radix 10 it is raised, conservatively.
+                // cppcheck-suppress knownConditionTrueFalse ; false positive: T's radix can be 10
                 if constexpr (std::numeric_limits<T>::radix == 2) {
                     T const larger = au < av ? av : au;
                     if (distance == smaller && (smaller > T(max / T(2)) || larger <= T(T(2) * smaller)))
@@ -701,14 +708,14 @@ namespace nxx::roots {
         constexpr T midpoint(T const &a, T const &b)
         {
             if ((a < T(0)) != (b < T(0))) return T(T(a + b) / T(2));
-            T const m = T(a + T(T(b - a) / T(2)));
+            T m = T(a + T(T(b - a) / T(2)));
             if ((a < m && m < b) || (b < m && m < a)) return m;
             // Ends of one sign with no point formed between them: adjacent (then none exists), or, in a type without
             // subnormals, closer than 2 min, where (b - a) / 2 flushes to 0. Then both are tiny and their sum fits;
             // the guard keeps the sum from overflowing near max, which constant evaluation would reject.
             T const quarter = T(detail::largest<T>() / T(4));
             if (!(math::abs(a) <= quarter && math::abs(b) <= quarter)) return m;
-            T const sum = T(T(a + b) / T(2));
+            T sum = T(T(a + b) / T(2));
             if ((a < sum && sum < b) || (b < sum && sum < a)) return sum;
             return m;
         }
@@ -783,7 +790,7 @@ namespace nxx::roots {
          * @return fn's first K values at x.
          */
         template<std::size_t K, real T, typename F, std::size_t... I>
-        constexpr std::array<T, K> evaluate(F &fn, T const &x, std::index_sequence<I...>)
+        constexpr std::array<T, K> evaluate(F &fn, T const &x, std::index_sequence<I...> /*indices*/)
         {
             if constexpr (tuple_valued<F, T>) {
                 std::invoke_result_t<F &, T const &> const values = std::invoke(fn, x);
@@ -861,7 +868,8 @@ namespace nxx::roots {
              * @return The values.
              */
             template<std::size_t... I>
-            constexpr std::array<T, 1 + sizeof...(Ds)> values(T const &x, std::index_sequence<I...>) const
+            [[nodiscard]] constexpr std::array<T, 1 + sizeof...(Ds)> values(T const &x,
+                                                                           std::index_sequence<I...> /*indices*/) const
             {
                 return std::array<T, 1 + sizeof...(Ds)>{ static_cast<T>(std::invoke(*fn, x)),
                     detail::derivative_value(*std::get<I>(derivatives), x)... };
@@ -968,7 +976,7 @@ namespace nxx::roots {
         template<real T>
         constexpr std::optional<T> halley_step(std::array<T, 3> const &v)
         {
-            std::optional<T> const newton = detail::newton_step(v);
+            std::optional<T> newton = detail::newton_step(v);
             if (!newton) return std::nullopt;
             if (!math::isfinite(v[2])) return newton;
             std::optional<T> const curvature = detail::quotient(v[2], v[1]); // f'' / f'
@@ -977,7 +985,7 @@ namespace nxx::roots {
             if (!u) return newton;
             T const denominator = T(T(1) - *u);
             if (denominator == T(0)) return newton;
-            std::optional<T> const step = detail::quotient(*newton, denominator);
+            std::optional<T> step = detail::quotient(*newton, denominator);
             if (!step || (*step > T(0)) != (*newton > T(0))) return newton;
             return step;
         }
@@ -1077,7 +1085,7 @@ namespace nxx::roots {
                 T const tiny = T(std::numeric_limits<T>::denorm_min());
                 if (delta < tiny) delta = tiny;
             }
-            T const middle = detail::midpoint(s.a, s.b);
+            T middle = detail::midpoint(s.a, s.b);
             if (!proposed || T(detail::distance_bound(s.a, s.b) / T(4)) <= delta) return middle;
             T c = *proposed;
             T const margin = T(T(2) * delta);
@@ -1117,9 +1125,10 @@ namespace nxx::roots {
          * @return The point, or nothing.
          */
         template<real T>
+        // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
         constexpr std::optional<T> newton_quadratic(Enclosure<T> const &s, int k)
         {
-            std::optional<T> const secant = detail::secant_point(s.a, s.fa, s.b, s.fb);
+            std::optional<T> secant = detail::secant_point(s.a, s.fa, s.b, s.fb);
             std::optional<T> const rise = detail::difference(s.fb, s.fa);
             std::optional<T> const rise_d = detail::difference(s.fd, s.fb);
             if (!rise || !rise_d) return secant;
@@ -1159,7 +1168,8 @@ namespace nxx::roots {
         template<real T>
         constexpr std::optional<T> inverse_cubic(Enclosure<T> const &s)
         {
-            auto const term = [](std::optional<T> const &dx, T const &f, std::optional<T> const &df) -> std::optional<T> {
+            auto const term = [](std::optional<T> const &dx, T const &f,
+                                 std::optional<T> const &df) -> std::optional<T> {
                 if (!dx || !df) return std::nullopt;
                 std::optional<T> const r = detail::quotient(f, *df);
                 if (!r) return std::nullopt;
@@ -1178,7 +1188,7 @@ namespace nxx::roots {
             std::optional<T> const q32 = term(minus(d31, q21), s.fa, detail::difference(s.fd, s.fa));
             std::optional<T> const d32 = term(minus(d31, q21), s.fd, detail::difference(s.fd, s.fa));
             std::optional<T> const q33 = term(minus(d32, q22), s.fa, detail::difference(s.fe, s.fa));
-            std::optional<T> const c = detail::sum(std::optional<T>(s.a), detail::sum(detail::sum(q31, q32), q33));
+            std::optional<T> c = detail::sum(std::optional<T>(s.a), detail::sum(detail::sum(q31, q32), q33));
             if (!c || !(s.a < *c && *c < s.b)) return std::nullopt;
             return c;
         }
@@ -1220,7 +1230,7 @@ namespace nxx::roots {
             std::optional<T> const r = detail::quotient(fu, *spread); // |r| <= 1/2: fa and fb have opposite signs
             if (!r) return std::nullopt;
             T const width = T(s.b - s.a);
-            T const c = T(u - T(T(T(2) * *r) * width));
+            T c = T(u - T(T(T(2) * *r) * width));
             if (math::abs(T(c - u)) > T(width / T(2))) return std::nullopt;
             return c;
         }
@@ -1461,6 +1471,42 @@ namespace nxx::roots {
         }
 
         /**
+         * @brief step where it is longer than tol, else tol in the direction upward gives: the move of an open method,
+         * which is at least the tolerance long.
+         * @param step The step the method proposes.
+         * @param tol The tolerance at the point.
+         * @param upward The direction of the move where step is too short (step may have underflowed to 0).
+         * @return The move.
+         */
+        template<real T>
+        constexpr T at_least(T const &step, T const &tol, bool upward)
+        {
+            if (math::abs(step) > tol) return step;
+            return upward ? tol : T(-tol);
+        }
+
+        /**
+         * @brief Brent's interpolated step as p / q, before the signs are arranged: the secant through a and b where
+         * a = c, else inverse quadratic interpolation through a, b and c.
+         * @param s The state, after normalize().
+         * @param m Half the bracket, towards c.
+         * @return p and q.
+         */
+        template<std::size_t K, real T>
+        constexpr std::pair<T, T> interpolation(SafeguardedState<T, K> const &s, T const &m)
+        {
+            T const fa = s.va[0];
+            T const fb = s.vb[0];
+            T const fc = s.vc[0];
+            T const ratio = T(fb / fa);
+            if (s.a == s.c) return { T(T(2) * m * ratio), T(T(1) - ratio) }; // linear interpolation (the secant)
+            T const qa = T(fa / fc);
+            T const r = T(fb / fc);
+            return { T(ratio * T(T(T(2) * m * qa * T(qa - r)) - T(T(s.b - s.a) * T(r - T(1))))),
+                     T(T(qa - T(1)) * T(r - T(1)) * T(ratio - T(1))) };
+        }
+
+        /**
          * @brief One iteration of Brent's procedure zero from the step's choice to the next point's evaluation, with
          * the step chosen by G; the stop test is solve()'s.
          *
@@ -1478,35 +1524,22 @@ namespace nxx::roots {
          */
         template<Safeguard G, std::size_t K, real T, typename F>
         constexpr std::expected<void, error>
+            // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
             safeguarded_advance(F &fn, SafeguardedState<T, K> &s, Tolerance<T> const &tolerance)
         {
             T const big = T(detail::largest<T>() / T(16));
             T const fa = s.va[0];
             T const fb = s.vb[0];
-            T const fc = s.vc[0];
             T const tol = tolerance.at(s.b);
             T const width = detail::distance_bound(s.c, s.b);
-            bool const wide = width > big || detail::distance_bound(s.b, s.a) > big || math::abs(s.e) > big;
+            bool const huge = width > big || detail::distance_bound(s.b, s.a) > big || math::abs(s.e) > big;
             // Half the bracket, towards c: exact Brent below big, the overflow-free midpoint above it.
-            T const m = wide ? T(detail::midpoint(s.b, s.c) - s.b) : T(T(s.c - s.b) / T(2));
-            if (wide || math::abs(s.e) < tol || math::abs(fa) <= math::abs(fb)) {
+            T const m = huge ? T(detail::midpoint(s.b, s.c) - s.b) : T(T(s.c - s.b) / T(2));
+            if (huge || math::abs(s.e) < tol || math::abs(fa) <= math::abs(fb)) {
                 s.d = m;
                 s.e = m;
             } else if constexpr (G == Safeguard::interpolation) {
-                T const ratio = T(fb / fa);
-                T p = T(0);
-                T q = T(0);
-                if (s.a == s.c) {
-                    // Linear interpolation (the secant).
-                    p = T(T(2) * m * ratio);
-                    q = T(T(1) - ratio);
-                } else {
-                    // Inverse quadratic interpolation.
-                    T const qa = T(fa / fc);
-                    T const r = T(fb / fc);
-                    p = T(ratio * T(T(T(2) * m * qa * T(qa - r)) - T(T(s.b - s.a) * T(r - T(1)))));
-                    q = T(T(qa - T(1)) * T(r - T(1)) * T(ratio - T(1)));
-                }
+                auto [p, q] = detail::interpolation(s, m);
                 if (p > T(0))
                     q = T(-q);
                 else
@@ -1537,14 +1570,9 @@ namespace nxx::roots {
                     s.e = m;
                 }
             }
-            T next = s.b;
-            if (math::abs(s.d) > tol)
-                next = T(s.b + s.d);
-            else if (s.b < s.c) // towards c; m > 0 says the same wherever m is not 0, and m flushes to 0 in a type
-                                // without subnormals where c - b is below 2 min
-                next = T(s.b + tol);
-            else
-                next = T(s.b - tol);
+            // At least tol towards c; m > 0 says the same wherever m is not 0, and m flushes to 0 in a type without
+            // subnormals where c - b is below 2 min.
+            T const next = T(s.b + detail::at_least(s.d, tol, s.b < s.c));
             // A point not strictly inside the bracket: no step can make progress. Not reached by the library's
             // arithmetic where the stop test failed (PHASE7_API.md B); not_converged rather than a root outside the
             // bound.
@@ -1904,10 +1932,10 @@ namespace nxx::roots {
         template<real T>
         constexpr T secant_second_point(T const &x0, Tolerance<T> const &tolerance)
         {
-            T const eta = math::root_epsilon<4, T>();
+            T eta = math::root_epsilon<4, T>();
             if (x0 == T(0)) return eta;
             if (math::abs(x0) > T(detail::largest<T>() / T(T(1) + eta))) return T(x0 * T(T(1) - eta));
-            T const second = T(x0 * T(T(1) + eta));
+            T second = T(x0 * T(T(1) + eta));
             if (second == x0) return T(x0 + tolerance.at(x0)); // tiny x0: tol(x0) is about denorm_min
             return second;
         }
@@ -1919,23 +1947,23 @@ namespace nxx::roots {
          * @param x The latest point.
          * @param f fn there.
          * @param dx x - xp.
-         * @param difference fp - f, of one sign's values (it cannot overflow).
+         * @param df fp - f, of one sign's values (it cannot overflow).
          * @param tolerance The tolerances.
          * @return The move from x, or nothing where it cannot be formed (fp = f, a quotient or product out of range, or
          *         x + move overflowing).
          */
         template<real T>
         constexpr std::optional<T>
-            secant_move(T const &x, T const &f, T const &dx, T const &difference, Tolerance<T> const &tolerance)
+            secant_move(T const &x, T const &f, T const &dx, T const &df, Tolerance<T> const &tolerance)
         {
-            if (difference == T(0)) return std::nullopt;
-            std::optional<T> const ratio = detail::quotient(f, difference);
+            if (df == T(0)) return std::nullopt;
+            std::optional<T> const ratio = detail::quotient(f, df);
             if (!ratio) return std::nullopt;
             std::optional<T> const step = detail::product(dx, *ratio);
             if (!step) return std::nullopt;
             T const tol = tolerance.at(x);
-            bool const upward = ((dx > T(0)) == (f > T(0))) == (difference > T(0));
-            T const move = math::abs(*step) > tol ? *step : (upward ? tol : T(-tol));
+            bool const upward = ((dx > T(0)) == (f > T(0))) == (df > T(0));
+            T move = detail::at_least(*step, tol, upward);
             if (!detail::sum_fits(x, move)) return std::nullopt;
             return move;
         }
@@ -2017,7 +2045,7 @@ namespace nxx::roots {
             if (!step) return std::unexpected(error::not_converged);
             T const tol = tolerance.at(st.x);
             bool const upward = !detail::same_sign(st.vx[0], st.vx[1]); // Newton's direction, -f / f'
-            T const move = math::abs(*step) > tol ? *step : (upward ? tol : T(-tol));
+            T const move = detail::at_least(*step, tol, upward);
             if (!detail::sum_fits(st.x, move)) return std::unexpected(error::not_converged);
             T const next = T(st.x + move);
             std::array<T, K> const vn = detail::evaluate<K>(fn, next);
@@ -2142,7 +2170,7 @@ namespace nxx::roots {
             T const x = st.x;
             T const fx = st.fx;
             T const tol = tolerance.at(x);
-            T const offset = math::abs(fx) > tol ? fx : (fx > T(0) ? tol : T(-tol));
+            T const offset = detail::at_least(fx, tol, fx > T(0));
             if (!detail::sum_fits(x, offset)) return std::unexpected(error::not_converged);
             T const z = T(x + offset);
             T const fz = detail::evaluate<1>(fn, z)[0];
@@ -2199,7 +2227,8 @@ namespace nxx::roots {
          */
         template<real T, typename F>
         constexpr std::expected<detail::BisectionState<T>, error>
-            start(F &, Start<T> const &s, Tolerance<T> const &) const
+            // cppcheck-suppress functionStatic ; the method concepts call it on an object
+            start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
         {
             T const fa = s.at_lower[0];
             T const fb = s.at_upper[0];
@@ -2223,7 +2252,8 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
-        constexpr std::expected<void, error> advance(F &fn, detail::BisectionState<T> &s, Tolerance<T> const &) const
+        constexpr std::expected<void, error> advance(F &fn, detail::BisectionState<T> &s,
+                                                     Tolerance<T> const & /*tolerance*/) const
         {
             T const m = s.step.point;
             // Not reached where the stop test failed: the midpoint is then strictly inside (PHASE7_API.md B).
@@ -2274,7 +2304,8 @@ namespace nxx::roots {
          */
         template<real T, typename F>
         constexpr std::expected<detail::SafeguardedState<T, 1>, error>
-            start(F &, Start<T> const &s, Tolerance<T> const &) const
+            // cppcheck-suppress functionStatic ; the method concepts call it on an object
+            start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
         { return detail::safeguarded_start(s); }
 
         /**
@@ -2333,7 +2364,8 @@ namespace nxx::roots {
          */
         template<real T, typename F>
         constexpr std::expected<detail::Toms748State<T>, error>
-            start(F &, Start<T> const &s, Tolerance<T> const &) const
+            // cppcheck-suppress functionStatic ; the method concepts call it on an object
+            start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
         {
             T const fa = s.at_lower[0];
             T const fb = s.at_upper[0];
@@ -2360,6 +2392,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, error> advance(F &fn, detail::Toms748State<T> &s, Tolerance<T> const &t) const
         { return detail::toms748_advance(fn, s, t); }
     };
@@ -2383,7 +2416,8 @@ namespace nxx::roots {
              */
             template<real T, typename F>
             constexpr std::expected<FalsePositionState<T>, error>
-                start(F &, Start<T> const &s, Tolerance<T> const &) const
+                // cppcheck-suppress functionStatic ; the method concepts call it on an object
+                start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
             {
                 T const fa = s.at_lower[0];
                 T const fb = s.at_upper[0];
@@ -2429,7 +2463,8 @@ namespace nxx::roots {
              */
             template<real T, typename F>
             constexpr std::expected<SafeguardedState<T, K>, error>
-                start(F &, Start<T, K> const &s, Tolerance<T> const &) const
+                // cppcheck-suppress functionStatic ; the method concepts call it on an object
+                start(F & /*fn*/, Start<T, K> const &s, Tolerance<T> const & /*tolerance*/) const
             { return detail::safeguarded_start(s); }
 
             /**
@@ -2457,7 +2492,7 @@ namespace nxx::roots {
              */
             template<real T, typename F>
             constexpr std::expected<OpenDerivativeState<T, K>, error>
-                start(F &fn, T const &guess, Tolerance<T> const &) const
+                start(F &fn, T const &guess, Tolerance<T> const & /*tolerance*/) const
             {
                 std::array<T, K> const v = detail::evaluate<K>(fn, guess);
                 if (!math::isfinite(v[0])) return std::unexpected(error::non_finite);
@@ -2537,7 +2572,8 @@ namespace nxx::roots {
          */
         template<real T, typename F>
         constexpr std::expected<detail::RiddersState<T>, error>
-            start(F &, Start<T> const &s, Tolerance<T> const &) const
+            // cppcheck-suppress functionStatic ; the method concepts call it on an object
+            start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
         {
             T const fa = s.at_lower[0];
             T const fb = s.at_upper[0];
@@ -2563,6 +2599,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, error> advance(F &fn, detail::RiddersState<T> &s, Tolerance<T> const &t) const
         { return detail::ridders_advance(fn, s, t); }
     };
@@ -2709,6 +2746,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, error> advance(F &fn, detail::SecantState<T> &s, Tolerance<T> const &t) const
         { return detail::secant_advance(fn, s, t); }
     };
@@ -2747,7 +2785,7 @@ namespace nxx::roots {
          */
         template<real T, typename F>
         constexpr std::expected<detail::SteffensenState<T>, error>
-            start(F &fn, T const &guess, Tolerance<T> const &) const
+            start(F &fn, T const &guess, Tolerance<T> const & /*tolerance*/) const
         {
             T const fx = detail::evaluate<1>(fn, guess)[0];
             if (!math::isfinite(fx)) return std::unexpected(error::non_finite);
@@ -2771,6 +2809,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, error> advance(F &fn, detail::SteffensenState<T> &s, Tolerance<T> const &t) const
         { return detail::steffensen_advance(fn, s, t); }
     };
@@ -2851,7 +2890,7 @@ namespace nxx::roots {
      * @since 2.0
      */
     template<typename M, typename T, typename F = detail::archetype<T, values_of<M>>>
-    using bracketing_state_t = typename detail::start_result<M, T, F, Start<T, values_of<M>>>::value_type;
+    using bracketing_state_t = detail::start_result<M, T, F, Start<T, values_of<M>>>::value_type;
 
     /**
      * @brief A method that solve() can run on a bracket, one step at a time.
@@ -2925,7 +2964,7 @@ namespace nxx::roots {
      * @since 2.0
      */
     template<typename M, typename T, typename F = detail::archetype<T, values_of<M>>>
-    using open_state_t = typename detail::start_result<M, T, F, T>::value_type;
+    using open_state_t = detail::start_result<M, T, F, T>::value_type;
 
     /**
      * @brief A method that solve() can run from a guess, one step at a time.
@@ -3021,8 +3060,8 @@ namespace nxx::roots {
              * @brief The method, held for the call to solve() that observes it, so that a method that cannot be
              * copied can be observed.
              */
-            // A reference, bound when the aggregate is built, so it cannot have a default initialiser.
-            // cppcheck-suppress uninitMemberVarNoCtor
+            // cppcheck-suppress uninitMemberVarNoCtor ; a reference, bound when the aggregate is built
+            // NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members): the method may not be copyable
             M const &method;
 
             /** @brief The observer, called as a non-const callable: a mutable lambda can count its calls. */
@@ -3126,7 +3165,7 @@ namespace nxx::roots {
          */
         template<typename M, typename O>
         constexpr Observed<M, O> observed(M const &m, Observer<O> &&o)
-        { return Observed<M, O>{ m, std::move(o.callable) }; }
+        { return Observed<M, O>{ m, std::move(o).callable }; }
 
         /**
          * @brief The caller's bracket after validation, inside which every step and result must lie.
@@ -3162,6 +3201,7 @@ namespace nxx::roots {
          */
         template<typename M, real T, typename F, typename S>
         constexpr std::expected<Root<T>, error>
+            // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
             run(M const &m, F &fn, S &state, Tolerance<T> const &tolerance, std::optional<Within<T>> const &within)
         {
             std::optional<Within<T>> previous; // the last step's bracket, where it was one
@@ -3848,6 +3888,7 @@ namespace nxx::roots {
          * @return The bracket, or error::non_finite or error::no_sign_change.
          */
         template<real T, typename F>
+        // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
         constexpr std::expected<Bracket<T>, error> outward(F &fn, T const &x0)
         {
             if (!math::isfinite(x0)) return std::unexpected(error::non_finite);
