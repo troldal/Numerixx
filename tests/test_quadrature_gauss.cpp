@@ -12,10 +12,13 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <iterator>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -63,10 +66,13 @@ namespace {
             }
             else {
                 Model const m = model_of(N, rule.x[i]);
-                node = { static_cast<double>(wide(rule.x[i])), static_cast<double>(wide(rule.w[i])), m.x, m.w };
+                node = { .x = static_cast<double>(wide(rule.x[i])),
+                    .w = static_cast<double>(wide(rule.w[i])),
+                    .dx = m.x,
+                    .dw = m.w };
             }
             full.push_back(node);
-            if (node.x != 0.0) full.push_back({ -node.x, node.w, node.dx, node.dw });
+            if (node.x != 0.0) full.push_back({ .x = -node.x, .w = node.w, .dx = node.dx, .dw = node.dw });
         }
         return full;
     }
@@ -98,7 +104,7 @@ namespace {
             weights += n.dw * fx + n.w * std::abs(df(x)) * argument;
             terms += hw * n.w * fx;
         }
-        double const count = static_cast<double>(nodes.size());
+        auto const count = static_cast<double>(nodes.size());
         bin100 const bound = hw * weights + (2.0 * eps + rho + 2.0 * count * eps * eps) * terms;
         return finite_bound(static_cast<double>(bound));
     }
@@ -106,10 +112,11 @@ namespace {
     // The truncation bound of D, (b - a)^(2N+1) (N!)^4 / ((2N + 1) ((2N)!)^3) max |f^(2N)|, through logarithms.
     double truncation(int n, double width, double log_max_derivative)
     {
-        double const m = static_cast<double>(n);
-        return finite_bound(std::exp((2.0 * m + 1.0) * std::log(width) + 4.0 * std::lgamma(m + 1.0)
-                                     - 3.0 * std::lgamma(2.0 * m + 1.0) - std::log(2.0 * m + 1.0)
-                                     + log_max_derivative));
+        auto const m = static_cast<double>(n);
+        double const log_m = std::lgamma(m + 1.0); // NOLINT(concurrency-mt-unsafe)
+        double const log_2m = std::lgamma(2.0 * m + 1.0); // NOLINT(concurrency-mt-unsafe)
+        return finite_bound(std::exp((2.0 * m + 1.0) * std::log(width) + 4.0 * log_m - 3.0 * log_2m
+                                     - std::log1p(2.0 * m) + log_max_derivative));
     }
 
     // x^p by p - 1 products, so fn rounds by at most about (p / 2) eps relative.
@@ -135,17 +142,26 @@ namespace {
         double sum_dw;
     };
 
-    constexpr Baseline baselines[] = {
-        { 1, 0.0, 0.0 },      { 2, 0.244, 0.0 },    { 3, 0.275, 2.444 },  { 5, 0.375, 3.678 },  { 7, 0.436, 3.933 },
-        { 10, 0.316, 5.5 },   { 15, 0.404, 5.09 },  { 20, 0.319, 5.426 }, { 25, 0.331, 6.756 }, { 30, 0.28, 8.38 },
-        { 40, 0.35, 8.632 },  { 50, 0.428, 7.785 }, { 64, 0.333, 10.372 },
-    };
+    constexpr auto baselines = std::to_array<Baseline>({
+        { .n = 1, .max_dx = 0.0, .sum_dw = 0.0 },
+        { .n = 2, .max_dx = 0.244, .sum_dw = 0.0 },
+        { .n = 3, .max_dx = 0.275, .sum_dw = 2.444 },
+        { .n = 5, .max_dx = 0.375, .sum_dw = 3.678 },
+        { .n = 7, .max_dx = 0.436, .sum_dw = 3.933 },
+        { .n = 10, .max_dx = 0.316, .sum_dw = 5.5 },
+        { .n = 15, .max_dx = 0.404, .sum_dw = 5.09 },
+        { .n = 20, .max_dx = 0.319, .sum_dw = 5.426 }, // NOLINT(modernize-use-std-numbers): a measured bound, not 1/pi
+        { .n = 25, .max_dx = 0.331, .sum_dw = 6.756 },
+        { .n = 30, .max_dx = 0.28, .sum_dw = 8.38 },
+        { .n = 40, .max_dx = 0.35, .sum_dw = 8.632 },
+        { .n = 50, .max_dx = 0.428, .sum_dw = 7.785 },
+        { .n = 64, .max_dx = 0.333, .sum_dw = 10.372 },
+    });
 
     constexpr Baseline baseline_for(int n)
     {
-        for (Baseline const &b : baselines)
-            if (b.n == n) return b;
-        return { n, 0.0, 0.0 };
+        auto const b = std::ranges::find(baselines, n, &Baseline::n);
+        return b != baselines.end() ? *b : Baseline{ .n = n, .max_dx = 0.0, .sum_dw = 0.0 };
     }
 
     // The largest ratio of an actual error to its model, over the nodes and over the weights checked so far.
@@ -188,7 +204,7 @@ namespace {
 
     // Every reference, for one type.
     template<typename T, std::size_t... I>
-    Ratios check_generators(std::index_sequence<I...>)
+    Ratios check_generators(std::index_sequence<I...> /*sequence*/)
     {
         Ratios ratios;
         (check_generator<T, references[I].n>(ratios), ...);
@@ -210,8 +226,8 @@ namespace {
         for (std::size_t i = 0; i < rule.w.size(); ++i)
             sum += bin100((N % 2 == 1 && i == 0) ? 1 : 2) * wide(rule.w[i]);
         if (reference_for(N) == nullptr) {
-            double dw = 0.0;
-            for (Node const &n : nodes) dw += n.dw;
+            double const dw =
+                std::accumulate(nodes.begin(), nodes.end(), 0.0, [](double s, Node const &n) { return s + n.dw; });
             CHECK(error_of(sum, bin100(2)) <= dw);
         }
         for (int const p : { 2 * N - 2, 2 * N - 1 }) {
@@ -226,7 +242,7 @@ namespace {
     }
 
     template<typename T, int... N>
-    void check_every_rules(std::integer_sequence<int, N...>)
+    void check_every_rules(std::integer_sequence<int, N...> /*sequence*/)
     { (check_every_rule<T, N + 1>(), ...); }
 
     // 1 / (1 + x^2) on [0, 1] = pi / 4: |f^(2N)| <= (2N)! on the real line (f = Im 1 / (x - i), and |x - i| >= 1), so
@@ -240,7 +256,7 @@ namespace {
         auto const r = qd::integrate<qd::GaussLegendre<N>>(fn, T(0), T(1));
         REQUIRE(r.has_value());
         double const eps = eps_of<T>();
-        double const bound = truncation(N, 1.0, std::lgamma(2.0 * N + 1.0))
+        double const bound = truncation(N, 1.0, std::lgamma(2.0 * N + 1.0)) // NOLINT(concurrency-mt-unsafe)
                              + rounding_bound(
                                  nodes_of<T, N>(), [](double x) { return 1.0 / (1.0 + x * x); },
                                  [](double x) { return 2.0 * x / ((1.0 + x * x) * (1.0 + x * x)); }, 0.0, 1.0, eps,
@@ -456,13 +472,15 @@ TEST_CASE("quadrature: gauss: points stay inside the interval")
                                 std::pair{ dmax, -dmax }, std::pair{ 0.0, dmax } }) {
         INFO("[" << a << ", " << b << "]");
         int outside = 0;
-        auto const fn = Confined{ [](double x) { return x; }, std::min(a, b), std::max(a, b), &outside };
-        (void)qd::integrate<qd::GaussLegendre<1>>(fn, a, b);
-        (void)qd::integrate<qd::GaussLegendre<2>>(fn, a, b);
-        (void)qd::integrate<qd::GaussLegendre<7>>(fn, a, b);
-        (void)qd::integrate<qd::GaussLegendre<10>>(fn, a, b);
-        (void)qd::integrate<qd::GaussLegendre<64>>(fn, a, b);
-        CHECK(outside == 0);
+        auto const fn = Confined{
+            .fn = [](double x) { return x; }, .lo = std::min(a, b), .hi = std::max(a, b), .outside = &outside
+        };
+        (void)qd::integrate<qd::GaussLegendre<1>>(fn, a, b); // NOLINT(bugprone-unused-return-value): called for its effect on fn
+        (void)qd::integrate<qd::GaussLegendre<2>>(fn, a, b); // NOLINT(bugprone-unused-return-value): called for its effect on fn
+        (void)qd::integrate<qd::GaussLegendre<7>>(fn, a, b); // NOLINT(bugprone-unused-return-value): called for its effect on fn
+        (void)qd::integrate<qd::GaussLegendre<10>>(fn, a, b); // NOLINT(bugprone-unused-return-value): called for its effect on fn
+        (void)qd::integrate<qd::GaussLegendre<64>>(fn, a, b); // NOLINT(bugprone-unused-return-value): called for its effect on fn
+        CHECK(outside == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
     }
     // The review's counterexample: 0 on [D, 3D], 1e300 outside it. The integral is 0; unclamped, 2.1e-24.
     auto const g = qd::integrate<qd::GaussLegendre<10>>([D](double x) { return x < D || x > 3.0 * D ? 1e300 : 0.0; },
@@ -490,14 +508,14 @@ TEST_CASE("quadrature: gauss: internals")
 TEST_CASE("quadrature: gauss: edges")
 {
     int n = 0;
-    auto const counted_exp = Counted{ [](double x) { return std::exp(x); }, &n };
+    auto const counted_exp = Counted{ .fn = [](double x) { return std::exp(x); }, .count = &n };
 
     // N evaluations of fn, and none for a == b, a NaN or an infinite end.
     REQUIRE(qd::integrate<qd::GaussLegendre<10>>(counted_exp, 0.0, 1.0).has_value());
-    CHECK(n == 10);
+    CHECK(n == 10); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
     n = 0;
     REQUIRE(qd::integrate<qd::GaussLegendre<7>>(counted_exp, 0.0, 1.0).has_value());
-    CHECK(n == 7);
+    CHECK(n == 7); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
     n = 0;
     auto const same = qd::integrate<qd::GaussLegendre<10>>(counted_exp, 2.0, 2.0);
     REQUIRE(same.has_value());
@@ -505,7 +523,7 @@ TEST_CASE("quadrature: gauss: edges")
     for (auto const &[a, b] : { std::pair{ dnan, 1.0 }, std::pair{ 0.0, dnan }, std::pair{ -dinf, 1.0 },
                                 std::pair{ 0.0, dinf } })
         CHECK(qd::integrate<qd::GaussLegendre<10>>(counted_exp, a, b) == std::unexpected(qd::error::non_finite));
-    CHECK(n == 0);
+    CHECK(n == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
 
     // Reversed ends negate every term exactly (hw and b - a change sign, the nodes are the same), so the negated
     // result is within the forward case's bound.
@@ -592,6 +610,6 @@ TEST_CASE("quadrature: gauss: fn's exceptions pass through")
         if (x > 0.9) throw std::runtime_error("fn failed");
         return x;
     };
-    CHECK_THROWS_AS((void)qd::integrate<qd::GaussLegendre<10>>(throwing, 0.0, 1.0), std::runtime_error);
+    CHECK_THROWS_AS((void)qd::integrate<qd::GaussLegendre<10>>(throwing, 0.0, 1.0), std::runtime_error); // NOLINT(bugprone-unused-return-value)
 }
 #endif

@@ -16,10 +16,12 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <expected>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -30,7 +32,7 @@ namespace {
 
     using tanh_sinh = qd::TanhSinh;
     using gk15 = qd::GaussKronrod<15>;
-    using cut_by = qd::detail::cut_by;
+    using qd::detail::cut_by;
 
     // References (mpmath at 80 digits, printed to 60).
     constexpr char const *sqrt_pi = "1.77245385090551602729816748334114518279754945612238712821381";
@@ -116,11 +118,11 @@ static_assert(qd::detail::takes_infinite_ends<qd::detail::Observed<tanh_sinh, de
 
 TEST_CASE("quadrature: infinite: the opt-in")
 {
-    qd::Failure<double> const invalid{ qd::error::non_finite, std::nullopt };
+    qd::Failure<double> const invalid{ .reason = qd::error::non_finite, .best = std::nullopt };
     int n = 0;
-    auto const counted = Counted{ +runge, &n };
-    std::pair<double, double> const infinite[] = { { 0.0, dinf }, { -dinf, 0.0 }, { -dinf, dinf }, { dinf, 0.0 },
-                                                   { dinf, -dinf }, { dinf, dinf } };
+    auto const counted = Counted{ .fn = +runge, .count = &n };
+    auto const infinite = std::to_array<std::pair<double, double>>(
+        { { 0.0, dinf }, { -dinf, 0.0 }, { -dinf, dinf }, { dinf, 0.0 }, { dinf, -dinf }, { dinf, dinf } });
     // Every method but TanhSinh: non_finite, fn never called; the fixed rule takes no infinite end in any form.
     for (auto const &[a, b] : infinite) {
         INFO(a << ", " << b);
@@ -131,13 +133,13 @@ TEST_CASE("quadrature: infinite: the opt-in")
         CHECK(qd::integrate(gk15{}, counted, a, b) == std::unexpected(invalid));
         CHECK(qd::integrate<qd::GaussLegendre<7>>(counted, a, b) == std::unexpected(qd::error::non_finite));
     }
-    CHECK(n == 0);
+    CHECK(n == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
     // TanhSinh: a NaN end is non_finite, an equal infinity {0, 0}, both without calling fn.
     CHECK(qd::integrate<tanh_sinh>(counted, dnan, dinf) == std::unexpected(invalid));
     CHECK(qd::integrate<tanh_sinh>(counted, -dinf, dnan) == std::unexpected(invalid));
     CHECK(qd::integrate<tanh_sinh>(counted, dinf, dinf) == qd::Integral<double>{ 0.0, 0.0 });
     CHECK(qd::integrate<tanh_sinh>(counted, -dinf, -dinf) == qd::Integral<double>{ 0.0, 0.0 });
-    CHECK(n == 0);
+    CHECK(n == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
 
     // Observed: the same run, its steps reported; the last report is the result (ends in order).
     std::vector<qd::Step<double>> steps;
@@ -184,51 +186,121 @@ TEST_CASE("quadrature: infinite: accuracy on S in double")
     // L1 / |ref| being at most about 2). References: closed forms (mpmath at 80 digits).
     struct Case
     {
-        char const *name;
-        double a;
-        double b;
-        double (*fn)(double);
-        char const *ref;
+        char const *name = nullptr;
+        double a = 0;
+        double b = 0;
+        double (*fn)(double) = nullptr;
+        char const *ref = nullptr;
     };
-    Case const cases[] = {
-        { "e^-x", 0.0, dinf, [](double x) { return std::exp(-x); }, "1" },
-        { "x e^-x", 0.0, dinf, [](double x) { return x * std::exp(-x); }, "1" },
-        { "x^2 e^-x", 0.0, dinf, [](double x) { return std::pow(x, 2) * std::exp(-x); }, "2" },
-        { "x^5 e^-x", 0.0, dinf, [](double x) { return std::pow(x, 5) * std::exp(-x); }, "120" },
-        { "x^10 e^-x", 0.0, dinf, [](double x) { return std::pow(x, 10) * std::exp(-x); }, "3628800" },
-        { "e^-x^2 [0, inf)", 0.0, dinf, [](double x) { return std::exp(-x * x); }, half_sqrt_pi },
-        { "1/(1 + x^2) [0, inf)", 0.0, dinf, [](double x) { return 1.0 / (1.0 + x * x); }, half_pi },
-        { "1/(1 + x)^2", 0.0, dinf, [](double x) { return 1.0 / ((1.0 + x) * (1.0 + x)); }, "1" },
-        { "x^-0.5 e^-x", 0.0, dinf, [](double x) { return std::exp(-x) / std::sqrt(x); }, sqrt_pi },
-        { "log x e^-x", 0.0, dinf, [](double x) { return std::log(x) * std::exp(-x); },
-          "-0.577215664901532860606512090082402431042159335939923598805767" },
-        { "e^-x cos x", 0.0, dinf, [](double x) { return std::exp(-x) * std::cos(x); }, "0.5" },
+    auto const cases = std::to_array<Case>({
+        { .name = "e^-x", .a = 0.0, .b = dinf, .fn = [](double x) { return std::exp(-x); }, .ref = "1" },
+        { .name = "x e^-x", .a = 0.0, .b = dinf, .fn = [](double x) { return x * std::exp(-x); }, .ref = "1" },
+        { .name = "x^2 e^-x",
+            .a = 0.0,
+            .b = dinf,
+            .fn = [](double x) { return std::pow(x, 2) * std::exp(-x); },
+            .ref = "2" },
+        { .name = "x^5 e^-x",
+            .a = 0.0,
+            .b = dinf,
+            .fn = [](double x) { return std::pow(x, 5) * std::exp(-x); },
+            .ref = "120" },
+        { .name = "x^10 e^-x",
+            .a = 0.0,
+            .b = dinf,
+            .fn = [](double x) { return std::pow(x, 10) * std::exp(-x); },
+            .ref = "3628800" },
+        { .name = "e^-x^2 [0, inf)",
+            .a = 0.0,
+            .b = dinf,
+            .fn = [](double x) { return std::exp(-x * x); },
+            .ref = half_sqrt_pi },
+        { .name = "1/(1 + x^2) [0, inf)",
+            .a = 0.0,
+            .b = dinf,
+            .fn = [](double x) { return 1.0 / (1.0 + x * x); },
+            .ref = half_pi },
+        { .name = "1/(1 + x)^2",
+            .a = 0.0,
+            .b = dinf,
+            .fn = [](double x) { return 1.0 / ((1.0 + x) * (1.0 + x)); },
+            .ref = "1" },
+        { .name = "x^-0.5 e^-x",
+            .a = 0.0,
+            .b = dinf,
+            .fn = [](double x) { return std::exp(-x) / std::sqrt(x); },
+            .ref = sqrt_pi },
+        { .name = "log x e^-x",
+            .a = 0.0,
+            .b = dinf,
+            .fn = [](double x) { return std::log(x) * std::exp(-x); },
+            .ref = "-0.577215664901532860606512090082402431042159335939923598805767" },
+        { .name = "e^-x cos x",
+            .a = 0.0,
+            .b = dinf,
+            .fn = [](double x) { return std::exp(-x) * std::cos(x); },
+            .ref = "0.5" },
         // Gamma(1 - p), p the double 0.9.
-        { "x^-0.9 e^-x", 0.0, dinf, [](double x) { return std::exp(-x) * std::pow(x, -0.9); },
-          "9.51350769866873403823051630302669684791590698432035078689421" },
+        { .name = "x^-0.9 e^-x",
+            .a = 0.0,
+            .b = dinf,
+            .fn = [](double x) { return std::exp(-x) * std::pow(x, -0.9); },
+            .ref = "9.51350769866873403823051630302669684791590698432035078689421" },
         // (pi / 1.5) / sin(pi / 1.5).
-        { "1/(1 + x^1.5)", 0.0, dinf, [](double x) { return 1.0 / (1.0 + std::pow(x, 1.5)); },
-          "2.41839915231229046745877101018954097637875499745698743409318" },
-        { "e^-sqrt x", 0.0, dinf, [](double x) { return std::exp(-std::sqrt(x)); }, "2" },
-        { "x^-1.5 [1, inf)", 1.0, dinf, [](double x) { return std::pow(x, -1.5); }, "2" },
-        { "x^-2 [1, inf)", 1.0, dinf, [](double x) { return std::pow(x, -2.0); }, "1" },
-        { "log x / x^2 [1, inf)", 1.0, dinf, [](double x) { return std::log(x) / (x * x); }, "1" },
-        { "e^x (-inf, 0]", -dinf, 0.0, [](double x) { return std::exp(x); }, "1" },
-        { "x^-2 (-inf, -1]", -dinf, -1.0, [](double x) { return std::pow(-x, -2.0); }, "1" },
-        { "e^-x^2", -dinf, dinf, [](double x) { return std::exp(-x * x); }, sqrt_pi },
-        { "1/(1 + x^2)", -dinf, dinf, [](double x) { return 1.0 / (1.0 + x * x); }, pi },
-        { "sech x", -dinf, dinf, [](double x) { return 1.0 / std::cosh(x); }, pi },
+        { .name = "1/(1 + x^1.5)",
+            .a = 0.0,
+            .b = dinf,
+            .fn = [](double x) { return 1.0 / (1.0 + std::pow(x, 1.5)); },
+            .ref = "2.41839915231229046745877101018954097637875499745698743409318" },
+        { .name = "e^-sqrt x",
+            .a = 0.0,
+            .b = dinf,
+            .fn = [](double x) { return std::exp(-std::sqrt(x)); },
+            .ref = "2" },
+        { .name = "x^-1.5 [1, inf)",
+            .a = 1.0,
+            .b = dinf,
+            .fn = [](double x) { return std::pow(x, -1.5); },
+            .ref = "2" },
+        { .name = "x^-2 [1, inf)", .a = 1.0, .b = dinf, .fn = [](double x) { return std::pow(x, -2.0); }, .ref = "1" },
+        { .name = "log x / x^2 [1, inf)",
+            .a = 1.0,
+            .b = dinf,
+            .fn = [](double x) { return std::log(x) / (x * x); },
+            .ref = "1" },
+        { .name = "e^x (-inf, 0]", .a = -dinf, .b = 0.0, .fn = [](double x) { return std::exp(x); }, .ref = "1" },
+        { .name = "x^-2 (-inf, -1]",
+            .a = -dinf,
+            .b = -1.0,
+            .fn = [](double x) { return std::pow(-x, -2.0); },
+            .ref = "1" },
+        { .name = "e^-x^2", .a = -dinf, .b = dinf, .fn = [](double x) { return std::exp(-x * x); }, .ref = sqrt_pi },
+        { .name = "1/(1 + x^2)", .a = -dinf, .b = dinf, .fn = [](double x) { return 1.0 / (1.0 + x * x); }, .ref = pi },
+        { .name = "sech x", .a = -dinf, .b = dinf, .fn = [](double x) { return 1.0 / std::cosh(x); }, .ref = pi },
         // pi / sqrt 2.
-        { "1/(1 + x^4)", -dinf, dinf, [](double x) { return 1.0 / (1.0 + std::pow(x, 4)); },
-          "2.22144146907918312350794049503034684930731084468784511154270" },
-        { "x^2 e^-x^2", -dinf, dinf, [](double x) { return x * x * std::exp(-x * x); }, half_sqrt_pi },
+        { .name = "1/(1 + x^4)",
+            .a = -dinf,
+            .b = dinf,
+            .fn = [](double x) { return 1.0 / (1.0 + std::pow(x, 4)); },
+            .ref = "2.22144146907918312350794049503034684930731084468784511154270" },
+        { .name = "x^2 e^-x^2",
+            .a = -dinf,
+            .b = dinf,
+            .fn = [](double x) { return x * x * std::exp(-x * x); },
+            .ref = half_sqrt_pi },
         // sqrt(pi) e^(-1/4).
-        { "e^-x^2 cos x", -dinf, dinf, [](double x) { return std::exp(-x * x) * std::cos(x); },
-          "1.38038844704314297477341524672559127427077246556221079845025" },
+        { .name = "e^-x^2 cos x",
+            .a = -dinf,
+            .b = dinf,
+            .fn = [](double x) { return std::exp(-x * x) * std::cos(x); },
+            .ref = "1.38038844704314297477341524672559127427077246556221079845025" },
         // sqrt(pi) Gamma(p - 1/2) / Gamma(p), p the double 0.6.
-        { "1/(1 + x^2)^0.6", -dinf, dinf, [](double x) { return std::pow(1.0 + x * x, -0.6); },
-          "11.3230869752157559548809108990077018370939290765966283668498" },
-    };
+        { .name = "1/(1 + x^2)^0.6",
+            .a = -dinf,
+            .b = dinf,
+            .fn = [](double x) { return std::pow(1.0 + x * x, -0.6); },
+            .ref = "11.3230869752157559548809108990077018370939290765966283668498" },
+    });
     for (Case const &c : cases) {
         for (double const tol : { 1e-6, 1.4901161193847656e-8, 1e-12, 0.0 }) {
             INFO(c.name << ", rel_tol " << tol);
@@ -246,7 +318,7 @@ TEST_CASE("quadrature: infinite: accuracy in the 50-digit types")
     // Two or three cases per map at 1e-25 and 1e-45, in cpp_bin_float_50 with and without expression templates and
     // cpp_dec_float_50: ok, the honesty check, and the error within rel_tol |ref| (2 F, 100 eps L1, is at most about
     // 1e-47 relative for each, cpp_dec_float_50's eps being 1e-49 and L1 about |ref|). References: closed forms.
-    auto const check = []<typename T>(T, char const *rel) {
+    auto const check = []<typename T>(T const &, char const *rel) {
         T const inf = std::numeric_limits<T>::infinity();
         T const rel_tol(rel);
         auto const run = [&](char const *name, auto fn, T const &a, T const &b, char const *ref) {
@@ -279,72 +351,128 @@ TEST_CASE("quadrature: infinite: evaluation counts in double")
     // failure carries a best: absent only where the estimate is unbounded or nothing can be sampled.
     struct Case
     {
-        char const *name;
+        char const *name = nullptr;
         Run run;
-        status expected;
+        status expected{};
         std::vector<int> counts;
-        bool best;
+        bool best = false;
     };
-    Case const cases[] = {
+    auto const cases = std::to_array<Case>({
         // [a, inf): pruning on both sides, the minimum level.
-        { "1/(1 + x)^2 [0, inf)", run_observed(+inverse_square, 0.0, dinf), status::ok, { 13, 21, 37, 69, 133 },
-          false },
-        { "x^-0.5 / (1 + x) [0, inf)", run_observed([](double x) { return 1.0 / (root_of(x) * (1.0 + x)); }, 0.0, dinf),
-          status::ok, { 13, 23, 43, 81, 155 }, false },
+        { .name = "1/(1 + x)^2 [0, inf)",
+            .run = run_observed(+inverse_square, 0.0, dinf),
+            .expected = status::ok,
+            .counts = { 13, 21, 37, 69, 133 },
+            .best = false },
+        { .name = "x^-0.5 / (1 + x) [0, inf)",
+            .run = run_observed([](double x) { return 1.0 / (root_of(x) * (1.0 + x)); }, 0.0, dinf),
+            .expected = status::ok,
+            .counts = { 13, 23, 43, 81, 155 },
+            .best = false },
         // A rounding cut at a = 1 on the side toward it.
-        { "x^-1.5 [1, inf)", run_observed([](double x) { return 1.0 / (x * root_of(x)); }, 1.0, dinf), status::ok,
-          { 10, 19, 37, 72, 141 }, false },
-        { "1/(1 + (x - 1e10))^2 [1e10, inf)",
-          run_observed([](double x) { return 1.0 / ((1.0 + (x - 1e10)) * (1.0 + (x - 1e10))); }, 1e10, dinf),
-          status::ok, { 9, 16, 30, 58, 113 }, false },
+        { .name = "x^-1.5 [1, inf)",
+            .run = run_observed([](double x) { return 1.0 / (x * root_of(x)); }, 1.0, dinf),
+            .expected = status::ok,
+            .counts = { 10, 19, 37, 72, 141 },
+            .best = false },
+        { .name = "1/(1 + (x - 1e10))^2 [1e10, inf)",
+            .run = run_observed([](double x) { return 1.0 / ((1.0 + (x - 1e10)) * (1.0 + (x - 1e10))); }, 1e10, dinf),
+            .expected = status::ok,
+            .counts = { 9, 16, 30, 58, 113 },
+            .best = false },
         // The table's end toward infinity and the underflow rule at level 7; at level 0 and k at 1e-250.
-        { "x^-(1 + 1/64) [1, inf)", run_observed([](double x) { return 1.0 / (x * root64(x)); }, 1.0, dinf),
-          status::not_converged, { 10, 21, 43, 86, 172, 342, 682, 1361, 2717, 5428 }, true },
-        { "1e-250 x^-(1 + 1/64) [1, inf) 1e-3",
-          run_observed([](double x) { return 1e-250 / (x * root64(x)); }, 1.0, dinf, { .rel_tol = 1e-3 }),
-          status::not_converged, { 10, 20, 39, 76, 149, 293, 580, 1152, 2294, 4577 }, true },
+        { .name = "x^-(1 + 1/64) [1, inf)",
+            .run = run_observed([](double x) { return 1.0 / (x * root64(x)); }, 1.0, dinf),
+            .expected = status::not_converged,
+            .counts = { 10, 21, 43, 86, 172, 342, 682, 1361, 2717, 5428 },
+            .best = true },
+        { .name = "1e-250 x^-(1 + 1/64) [1, inf) 1e-3",
+            .run = run_observed([](double x) { return 1e-250 / (x * root64(x)); }, 1.0, dinf, { .rel_tol = 1e-3 }),
+            .expected = status::not_converged,
+            .counts = { 10, 20, 39, 76, 149, 293, 580, 1152, 2294, 4577 },
+            .best = true },
         // The tail rule's second clause at level 4.
-        { "x^-2 sqrt((x - X1)(x - X2)) / x [1, inf)", run_observed(level_k_tail, 1.0, dinf), status::ok,
-          { 10, 18, 33, 63, 121 }, false },
+        { .name = "x^-2 sqrt((x - X1)(x - X2)) / x [1, inf)",
+            .run = run_observed(level_k_tail, 1.0, dinf),
+            .expected = status::ok,
+            .counts = { 10, 18, 33, 63, 121 },
+            .best = false },
         // A singular end other than 0: the spacing near 1.
-        { "(x - 1)^-0.5 / x^2 [1, inf)", run_observed([](double x) { return 1.0 / (root_or_nan(x - 1.0) * x * x); },
-                                                      1.0, dinf),
-          status::not_converged, { 10, 18, 34, 65, 125, 244, 482, 956, 1903, 3796 }, true },
+        { .name = "(x - 1)^-0.5 / x^2 [1, inf)",
+            .run = run_observed([](double x) { return 1.0 / (root_or_nan(x - 1.0) * x * x); }, 1.0, dinf),
+            .expected = status::not_converged,
+            .counts = { 10, 18, 34, 65, 125, 244, 482, 956, 1903, 3796 },
+            .best = true },
         // (-inf, b]: the side toward -inf first.
-        { "1/(1 + x^2)^2 (-inf, 0]",
-          run_observed([](double x) { return 1.0 / ((1.0 + x * x) * (1.0 + x * x)); }, -dinf, 0.0), status::ok,
-          { 13, 20, 34, 62, 117 }, false },
-        { "(-x)^-1.5 (-inf, -1]", run_observed([](double x) { return 1.0 / (-x * root_of(-x)); }, -dinf, -1.0),
-          status::ok, { 10, 19, 37, 72, 141 }, false },
-        { "1/(1 + (x - 3)^2) (-inf, -2]",
-          run_observed([](double x) { return 1.0 / (1.0 + (x - 3.0) * (x - 3.0)); }, -dinf, -2.0), status::ok,
-          { 10, 19, 36, 68, 132 }, false },
+        { .name = "1/(1 + x^2)^2 (-inf, 0]",
+            .run = run_observed([](double x) { return 1.0 / ((1.0 + x * x) * (1.0 + x * x)); }, -dinf, 0.0),
+            .expected = status::ok,
+            .counts = { 13, 20, 34, 62, 117 },
+            .best = false },
+        { .name = "(-x)^-1.5 (-inf, -1]",
+            .run = run_observed([](double x) { return 1.0 / (-x * root_of(-x)); }, -dinf, -1.0),
+            .expected = status::ok,
+            .counts = { 10, 19, 37, 72, 141 },
+            .best = false },
+        { .name = "1/(1 + (x - 3)^2) (-inf, -2]",
+            .run = run_observed([](double x) { return 1.0 / (1.0 + (x - 3.0) * (x - 3.0)); }, -dinf, -2.0),
+            .expected = status::ok,
+            .counts = { 10, 19, 36, 68, 132 },
+            .best = false },
         // The line.
-        { "1/(1 + x^2)", run_observed(+runge, -dinf, dinf), status::ok, { 13, 21, 37, 69, 133 }, false },
-        { "(1 + x^2)^-1.5", run_observed([](double x) { return 1.0 / ((1.0 + x * x) * root_of(1.0 + x * x)); }, -dinf,
-                                         dinf),
-          status::ok, { 13, 21, 35, 63, 117 }, false },
-        { "1/(1 + x^2)^3 rel 0",
-          run_observed([](double x) { return 1.0 / ((1.0 + x * x) * (1.0 + x * x) * (1.0 + x * x)); }, -dinf, dinf,
-                       { .rel_tol = 0.0 }),
-          status::ok, { 13, 19, 29, 49, 89 }, false },
+        { .name = "1/(1 + x^2)",
+            .run = run_observed(+runge, -dinf, dinf),
+            .expected = status::ok,
+            .counts = { 13, 21, 37, 69, 133 },
+            .best = false },
+        { .name = "(1 + x^2)^-1.5",
+            .run = run_observed([](double x) { return 1.0 / ((1.0 + x * x) * root_of(1.0 + x * x)); }, -dinf, dinf),
+            .expected = status::ok,
+            .counts = { 13, 21, 35, 63, 117 },
+            .best = false },
+        { .name = "1/(1 + x^2)^3 rel 0",
+            .run = run_observed([](double x) { return 1.0 / ((1.0 + x * x) * (1.0 + x * x) * (1.0 + x * x)); },
+                -dinf,
+                dinf,
+                { .rel_tol = 0.0 }),
+            .expected = status::ok,
+            .counts = { 13, 19, 29, 49, 89 },
+            .best = false },
         // The cap, with no best: the estimate unbounded.
-        { "1/x [0, inf)", run_observed([](double x) { return 1.0 / x; }, 0.0, dinf), status::not_converged,
-          { 13, 27, 55, 109, 219, 438, 876, 1752, 3505, 7011 }, false },
-        { "1/x [1, inf)", run_observed([](double x) { return 1.0 / x; }, 1.0, dinf), status::not_converged,
-          { 10, 21, 43, 86, 172, 342, 682, 1361, 2718, 5431 }, false },
-        { "1 [0, inf)", run_observed([](double) { return 1.0; }, 0.0, dinf), status::not_converged,
-          { 13, 21, 36, 64, 120, 230, 450, 889, 1766, 3519 }, false },
+        { .name = "1/x [0, inf)",
+            .run = run_observed([](double x) { return 1.0 / x; }, 0.0, dinf),
+            .expected = status::not_converged,
+            .counts = { 13, 27, 55, 109, 219, 438, 876, 1752, 3505, 7011 },
+            .best = false },
+        { .name = "1/x [1, inf)",
+            .run = run_observed([](double x) { return 1.0 / x; }, 1.0, dinf),
+            .expected = status::not_converged,
+            .counts = { 10, 21, 43, 86, 172, 342, 682, 1361, 2718, 5431 },
+            .best = false },
+        { .name = "1 [0, inf)",
+            .run = run_observed([](double) { return 1.0; }, 0.0, dinf),
+            .expected = status::not_converged,
+            .counts = { 13, 21, 36, 64, 120, 230, 450, 889, 1766, 3519 },
+            .best = false },
         // An interior step: the cap with an honest best (the constant-evaluation case).
-        { "the step at 2 [0, inf)", run_observed(+step_at_2, 0.0, dinf), status::not_converged,
-          { 13, 18, 27, 45, 81, 152, 292, 570, 1125, 2233 }, true },
+        { .name = "the step at 2 [0, inf)",
+            .run = run_observed(+step_at_2, 0.0, dinf),
+            .expected = status::not_converged,
+            .counts = { 13, 18, 27, 45, 81, 152, 292, 570, 1125, 2233 },
+            .best = true },
         // Level 0: a value not finite toward infinity, pending, then non_finite (its last term above the threshold).
-        { "sqrt(10 - x) / (1 + x)^2 [0, inf)",
-          run_observed([](double x) { return root_or_nan(10.0 - x) / ((1.0 + x) * (1.0 + x)); }, 0.0, dinf),
-          status::non_finite, {}, false },
+        { .name = "sqrt(10 - x) / (1 + x)^2 [0, inf)",
+            .run = run_observed([](double x) { return root_or_nan(10.0 - x) / ((1.0 + x) * (1.0 + x)); }, 0.0, dinf),
+            .expected = status::non_finite,
+            .counts = {},
+            .best = false },
         // No point strictly inside: a + 1 rounds onto a.
-        { "on [-1e17, inf)", run_observed(+runge, -1e17, dinf), status::not_converged, { 0 }, false },
-    };
+        { .name = "on [-1e17, inf)",
+            .run = run_observed(+runge, -1e17, dinf),
+            .expected = status::not_converged,
+            .counts = { 0 },
+            .best = false },
+    });
     for (Case const &c : cases) {
         INFO(c.name);
         auto const &r = c.run.result;
@@ -355,9 +483,11 @@ TEST_CASE("quadrature: infinite: evaluation counts in double")
     // The failure at level 0 evaluated 9 points (the centre, 2 toward infinity, 6 toward 0), and reported none.
     int n = 0;
     auto const shifted = qd::integrate<tanh_sinh>(
-        Counted{ [](double x) { return root_or_nan(10.0 - x) / ((1.0 + x) * (1.0 + x)); }, &n }, 0.0, dinf);
+        Counted{ .fn = [](double x) { return root_or_nan(10.0 - x) / ((1.0 + x) * (1.0 + x)); }, .count = &n },
+        0.0,
+        dinf);
     CHECK(status_of(shifted) == status::non_finite);
-    CHECK(n == 9);
+    CHECK(n == 9); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
     // The steps as reported: level 0 without a current, ready from level 4, exhausted only at the cap.
     Run const &cap = cases[14].run;
     REQUIRE(cap.steps.size() == 10);
@@ -397,7 +527,7 @@ TEST_CASE("quadrature: infinite: evaluation counts in double")
 TEST_CASE("quadrature: infinite: how the sides end")
 {
     using state = qd::detail::TanhSinhState<double>;
-    using mapping = qd::detail::mapping;
+    using qd::detail::mapping;
     auto const e_minus_x = [](double x) { return std::exp(-x); };
 
     SUBCASE("toward infinity: pruning, the table's end, the tail rule, the underflow rule")
@@ -431,7 +561,7 @@ TEST_CASE("quadrature: infinite: how the sides end")
         REQUIRE(k50.has_value());
         CHECK(error_of(k50->value, "3.04140932017133780436126081660647688443776415689605120000000e+64")
               <= k50->abs_error);
-        qd::Failure<double> const invalid{ qd::error::non_finite, std::nullopt };
+        qd::Failure<double> const invalid{ .reason = qd::error::non_finite, .best = std::nullopt };
         CHECK(qd::integrate<tanh_sinh>(power(51), 0.0, dinf) == std::unexpected(invalid));
         CHECK(qd::integrate<tanh_sinh>([](double x) { return root_or_nan(10.0 - x) * std::exp(-x); }, 0.0, dinf)
               == std::unexpected(invalid));
@@ -506,7 +636,7 @@ TEST_CASE("quadrature: infinite: how the sides end")
     }
     SUBCASE("no integral: not_converged without a best")
     {
-        qd::Failure<double> const none{ qd::error::not_converged, std::nullopt };
+        qd::Failure<double> const none{ .reason = qd::error::not_converged, .best = std::nullopt };
         CHECK(qd::integrate<tanh_sinh>([](double x) { return 1.0 / x; }, 0.0, dinf) == std::unexpected(none));
         CHECK(qd::integrate<tanh_sinh>([](double x) { return 1.0 / x; }, 1.0, dinf) == std::unexpected(none));
         CHECK(qd::integrate<tanh_sinh>([](double) { return 1.0; }, 0.0, dinf) == std::unexpected(none));
@@ -560,8 +690,8 @@ namespace {
     constexpr auto upper_result = qd::integrate<tanh_sinh>(reciprocal_square, 1.0, dinf);
     constexpr auto lower_result = qd::integrate<tanh_sinh>(reciprocal_square, -dinf, -1.0);
 } // namespace
-static_assert(line_result && nxx::math::abs(line_result->value - 3.141592653589793) <= line_result->abs_error
-              && line_result->abs_error <= 1.5e-8 * 3.1416);
+static_assert(line_result && nxx::math::abs(line_result->value - std::numbers::pi) <= line_result->abs_error
+              && line_result->abs_error <= 1.5e-8 * std::numbers::pi);
 static_assert(half_line_result && nxx::math::abs(half_line_result->value - 1.0) <= half_line_result->abs_error
               && half_line_result->abs_error <= 1.5e-8);
 static_assert(!cap_result && cap_result.error().reason == qd::error::not_converged && cap_result.error().best
@@ -577,9 +707,9 @@ static_assert(qd::integrate<tanh_sinh>(runge, dinf, -dinf) == qd::integrate<tanh
                                                                        i.value = -i.value;
                                                                        return i;
                                                                    }));
-static_assert(qd::integrate<tanh_sinh>(runge, dinf, dinf) == qd::Integral<double>{ 0.0, 0.0 });
+static_assert(qd::integrate<tanh_sinh>(runge, dinf, dinf) == qd::Integral<double>{ .value = 0.0, .abs_error = 0.0 });
 static_assert(qd::integrate<qd::Romberg>(runge, 0.0, dinf)
-              == std::unexpected(qd::Failure<double>{ qd::error::non_finite, std::nullopt }));
+              == std::unexpected(qd::Failure<double>{ .reason = qd::error::non_finite, .best = std::nullopt }));
 
 TEST_CASE("quadrature: infinite: constant evaluation")
 {

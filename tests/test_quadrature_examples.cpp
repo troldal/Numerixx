@@ -28,9 +28,10 @@ TEST_CASE("quadrature: the examples of the header comments")
     // evaluations) already meets the default request, so no bisection follows. Its accuracy is asserted in
     // test_quadrature_kronrod.cpp ("K01 e^x" and the smooth cases); here the count, and the honesty check.
     int count = 0;
-    auto const r = qd::integrate(Counted<decltype(fn)>{ fn, &count }, 0.0, 1.0); // e - 1, 150 evaluations
+    auto const r =
+        qd::integrate(Counted<decltype(fn)>{ .fn = fn, .count = &count }, 0.0, 1.0); // e - 1, 150 evaluations
     REQUIRE(r.has_value());
-    CHECK(count == 150);
+    CHECK(count == 150); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
     CHECK(error_of(r->value, e_minus_1) <= r->abs_error);
     if (r) use(r->value, r->abs_error);
     CHECK(used == std::vector{ r->value, r->abs_error });

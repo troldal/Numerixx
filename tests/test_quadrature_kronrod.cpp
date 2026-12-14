@@ -16,13 +16,16 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -65,12 +68,13 @@ namespace {
     template<typename T>
     SeriesBound series_bound(std::array<T, 9> const &computed, double x, double u)
     {
-        SeriesBound r{ 0, 0, 0, 0, 0 };
+        SeriesBound r{ .e = 0, .de = 0, .d2e = 0, .error_e = 0, .error_de = 0 };
         double partial = 0.0;
         double partial_d = 0.0;
         for (std::size_t k = 0; k <= 8; ++k) {
             int const n = static_cast<int>(k);
-            RunningBound const b = n == 0 ? RunningBound{ 1.0, 0.0, 0.0, 0.0 } : running_bound(n, x, u);
+            RunningBound const b =
+                n == 0 ? RunningBound{ .p = 1.0, .dp = 0.0, .error_p = 0.0, .error_dp = 0.0 } : running_bound(n, x, u);
             double const a = static_cast<double>(exact_coefficient(k));
             double const da = static_cast<double>(bin100(abs(bin100(wide(computed[k]) - exact_coefficient(k)))));
             // P_k'' from the Legendre equation, (1 - x^2) P'' = 2x P' - k (k + 1) P.
@@ -98,20 +102,20 @@ namespace {
     Model kronrod_model(qd::detail::Kronrod<T> const &rule, std::size_t i)
     {
         double const u = eps_of<T>() / 2.0;
-        double const x = static_cast<double>(wide(rule.x[i]));
+        auto const x = static_cast<double>(wide(rule.x[i]));
         std::array<T, 9> const coefficients = qd::detail::stieltjes<T>();
         SeriesBound const e = series_bound(coefficients, x, u);
         RunningBound const p = running_bound(7, x, u);
         double const c = 0.25;
         if (i % 2 == 1) {
-            double const residual =
+            auto const residual =
                 static_cast<double>(wide(T(qd::detail::legendre_series(coefficients, rule.x[i]).p)));
             double const dx = (std::abs(residual) + e.error_e) / std::abs(e.de);
             double const w = c / (p.p * e.de);
             double const slope = std::abs(w) * std::abs(p.dp / p.p + e.d2e / e.de);
             double const relative = p.error_p / std::abs(p.p) + e.error_de / std::abs(e.de) + 3 * u;
             double const weight = slope * dx + std::abs(w) * relative;
-            return { dx, weight };
+            return { .x = dx, .w = weight };
         }
         Model const g = model_of(7, rule.x[i]);
         double const d2p = (2.0 * x * p.dp - 56.0 * p.p) / ((1.0 - x) * (1.0 + x));
@@ -120,7 +124,7 @@ namespace {
         double const weight = g.w + slope * g.x
                               + std::abs(h) * (p.error_dp / std::abs(p.dp) + e.error_e / std::abs(e.e) + 3 * u)
                               + u * std::abs(static_cast<double>(wide(rule.wk[i])));
-        return { g.x, weight };
+        return { .x = g.x, .w = weight };
     }
 
     // The computed pair's actual errors against Boost's table, in units of T's eps: the sum of |dw_K| over the 15
@@ -183,23 +187,23 @@ namespace {
     //   (4 eps + rho) L1 (the running sum's O(n eps^2) terms over at most the cap's 64 b updates stay below eps L1).
     struct Smooth
     {
-        double log_max_24; // log max |f^(24)| on [a, b], or -inf for a polynomial of degree at most 23
-        double max_f;
-        double max_df;
-        double rho;
-        double l1;
+        double log_max_24 = 0; // log max |f^(24)| on [a, b], or -inf for a polynomial of degree at most 23
+        double max_f = 0;
+        double max_df = 0;
+        double rho = 0;
+        double l1 = 0;
     };
 
     // 1 / (1 + x^2) on [0, 1] = pi / 4: |f^(24)| <= 24! (f = Im 1 / (x - i), |x - i| >= 1), |f'| <= 0.65, three
     // roundings whose relative errors add (rho = 2 eps), L1 = pi / 4.
     Smooth runge_smooth(double eps)
-    { return Smooth{ std::lgamma(25.0), 1.0, 0.65, 2.0 * eps, 0.7854 }; }
+    { return Smooth{ .log_max_24 = std::lgamma(25.0), .max_f = 1.0, .max_df = 0.65, .rho = 2.0 * eps, .l1 = 0.7854 }; } // NOLINT(concurrency-mt-unsafe)
 
     double kronrod_bound(Smooth const &s, double a, double b, double eps, RuleErrors const &rule)
     {
         double const width = std::abs(b - a);
         double const truncation = std::exp(std::log(2.0 * width) + 24.0 * std::log(width / 20.0) + s.log_max_24
-                                           - 23.0 * std::log(2.0) - std::lgamma(25.0));
+                                           - 23.0 * std::numbers::ln2 - std::lgamma(25.0)); // NOLINT(concurrency-mt-unsafe)
         double const weights = rule.sum_dw * eps * s.max_f * width / 2.0;
         double const nodes = s.max_df * width
                              * (width / 20.0 * rule.max_dx * eps
@@ -209,10 +213,11 @@ namespace {
 
     // A run with its evaluations counted.
     template<typename M = gk15, typename T, typename F>
-    std::pair<std::expected<qd::Integral<T>, qd::Failure<T>>, int> counted(F fn, T a, T b, qd::Criteria<T> c = {})
+    std::pair<std::expected<qd::Integral<T>, qd::Failure<T>>, int>
+        counted(F const &fn, T const &a, T const &b, qd::Criteria<T> const &c = {})
     {
         int n = 0;
-        auto const r = qd::integrate<M>(Counted<F>{ fn, &n }, a, b, c);
+        auto const r = qd::integrate<M>(Counted<std::decay_t<F>>{ fn, &n }, a, b, c);
         return { r, n };
     }
 
@@ -256,7 +261,7 @@ static_assert(kronrod_exists<15> && !kronrod_exists<21> && !kronrod_exists<7>);
 static_assert(nxx::math::abs(qd::integrate(square, 0.0, 3.0).value().value - 9.0) <= 14.0 * 9.0 * deps);
 static_assert(nxx::math::abs(qd::integrate(runge, 0.0, 1.0).value().value - 0.78539816339744831) <= 6.0 * deps);
 static_assert(qd::integrate([](double) { return std::numeric_limits<double>::quiet_NaN(); }, 0.0, 1.0)
-              == std::unexpected(qd::Failure<double>{ qd::error::non_finite, std::nullopt }));
+              == std::unexpected(qd::Failure<double>{ .reason = qd::error::non_finite, .best = std::nullopt }));
 // float and long double, the other compile-time tables, within the same bound in their eps.
 namespace {
     constexpr auto square_f = [](float x) { return x * x; };
@@ -286,7 +291,8 @@ static_assert(review_scales && review_scales->value > 0.0
 namespace {
     constexpr auto review_overflow = qd::integrate(
         [n = 0](double) mutable {
-            if (++n > 15 || n == 1) return 0.0;
+            ++n;
+        if (n > 15 || n == 1) return 0.0;
             constexpr auto const &rule = qd::detail::gauss_kronrod_table<double>;
             double const scale = 50.0 * (rule.wk[static_cast<std::size_t>(n / 2)] / 2.0);
             double const term = n == 2 || n == 15 ? std::numeric_limits<double>::max() / 2.0 : 0x1p968;
@@ -294,7 +300,8 @@ namespace {
         },
         0.0, 500.0);
 } // namespace
-static_assert(review_overflow == std::unexpected(qd::Failure<double>{ qd::error::non_finite, std::nullopt }));
+static_assert(
+    review_overflow == std::unexpected(qd::Failure<double>{ .reason = qd::error::non_finite, .best = std::nullopt }));
 
 TEST_CASE("quadrature: kronrod: the rule against Boost.Math")
 {
@@ -317,7 +324,7 @@ TEST_CASE("quadrature: kronrod: the rule against Boost.Math")
 TEST_CASE("quadrature: kronrod: accuracy on smooth cases")
 {
     // Within kronrod_bound, and, separately, the honesty check.
-    auto const check = []<typename T>(T, auto fn, double a, double b, Smooth const &s, bin100 const &ref,
+    auto const check = []<typename T>(T const &, auto fn, double a, double b, Smooth const &s, bin100 const &ref,
                                       qd::Criteria<T> const &c) {
         auto const r = qd::integrate(fn, T(a), T(b), c);
         REQUIRE(r.has_value());
@@ -326,7 +333,7 @@ TEST_CASE("quadrature: kronrod: accuracy on smooth cases")
         CHECK(error <= static_cast<double>(wide(r->abs_error))); // the honesty check
     };
     // e^x on [0, 1]: |f^(24)| = |f| = |f'| <= e; std::exp within 2 ulps (rho = 2 eps).
-    Smooth const exp_case{ 1.0, 2.7183, 2.7183, 2.0 * deps, 1.7183 };
+    Smooth const exp_case{ .log_max_24 = 1.0, .max_f = 2.7183, .max_df = 2.7183, .rho = 2.0 * deps, .l1 = 1.7183 }; // NOLINT(modernize-use-std-numbers): a bound rounded up, not e
     auto const exp_fn = [](double x) { return std::exp(x); };
     for (double const rel : { 1.5e-8, 1e-14, 0.0 })
         check(0.0, exp_fn, 0.0, 1.0, exp_case, bin100(e_minus_1), { .rel_tol = rel });
@@ -336,7 +343,7 @@ TEST_CASE("quadrature: kronrod: accuracy on smooth cases")
     // truncation term, 1.4e-38, makes the bound loose (the error measured in cpp_bin_float_50 is 5.5e-45, 2.6e6 times
     // below it: the panels the run ends with are narrower than the mesh's tenth), and x^20 on [0, 1] = 1/21, exact for
     // K15 (degree <= 23), so the rounding alone: |f| <= 1, |f'| <= 20, 19 products (rho = 10 eps), L1 = 1/21.
-    auto const mp_case = []<typename T>(T) {
+    auto const mp_case = []<typename T>(T const &) {
         double const eps = eps_of<T>();
         auto const fn = [](T const &x) { return T(T(1) / T(T(1) + T(x * x))); };
         auto const r = qd::integrate(fn, T(0), T(1));
@@ -350,7 +357,11 @@ TEST_CASE("quadrature: kronrod: accuracy on smooth cases")
         };
         auto const p = qd::integrate(power, T(0), T(1));
         REQUIRE(p.has_value());
-        Smooth const polynomial{ -std::numeric_limits<double>::infinity(), 1.0, 20.0, 10.0 * eps, 1.0 / 21 };
+        Smooth const polynomial{ .log_max_24 = -std::numeric_limits<double>::infinity(),
+            .max_f = 1.0,
+            .max_df = 20.0,
+            .rho = 10.0 * eps,
+            .l1 = 1.0 / 21 };
         CHECK(error_of(p->value, bin100(1) / 21) <= kronrod_bound(polynomial, 0.0, 1.0, eps, measure_kronrod<T>()));
         CHECK(error_of(p->value, bin100(1) / 21) <= static_cast<double>(wide(p->abs_error))); // the honesty check
     };
@@ -364,73 +375,163 @@ TEST_CASE("quadrature: kronrod: Kahaner's 21")
     // At the default criteria, every one ends ok with its estimate covering its error (the honesty check). The
     // non-smooth ones (a step, sqrt x, x^1.5, 1/sqrt x, log x) also within rel_tol |ref|. References: closed forms, or
     // mpmath at 60 digits split at the features (8, 12, 13, 17, 18); the constants as the doubles fn uses (0.3, pi).
-    double const pi = 3.141592653589793;
+    double const pi = std::numbers::pi;
     auto const sech = [](double u) { return std::abs(u) > 710.0 ? 0.0 : 1.0 / std::cosh(u); };
     struct Case
     {
-        char const *name;
+        char const *name = nullptr;
         std::function<double(double)> fn;
-        double a;
-        double b;
-        char const *ref;
-        bool smooth;
+        double a = 0;
+        double b = 0;
+        char const *ref = nullptr;
+        bool smooth = false;
     };
-    Case const cases[] = {
-        { "K01 e^x", [](double x) { return std::exp(x); }, 0.0, 1.0, e_minus_1, true },
-        { "K02 step at 0.3", [](double x) { return x >= 0.3 ? 1.0 : 0.0; }, 0.0, 1.0,
-          "0.700000000000000011102230246251565404236316681", false },
-        { "K03 sqrt x", root, 0.0, 1.0, "0.666666666666666666666666666666666666666666667", false },
-        { "K04 23/25 cosh x - cos x", [](double x) { return 23.0 / 25 * std::cosh(x) - std::cos(x); }, -1.0, 1.0,
-          "0.479428226688801667358577961835307500641394964", true },
-        { "K05 1/(x^4 + x^2 + 0.9)", [](double x) { return 1.0 / (x * x * x * x + x * x + 0.9); }, -1.0, 1.0,
-          "1.58223296372967290254422882158697662278341583", true },
-        { "K06 x^1.5", [](double x) { return x * std::sqrt(x); }, 0.0, 1.0, "0.4", false },
-        { "K07 1/sqrt x", [](double x) { return 1.0 / std::sqrt(x); }, 0.0, 1.0, "2", false },
-        { "K08 1/(1 + x^4)", [](double x) { return 1.0 / (1.0 + x * x * x * x); }, 0.0, 1.0,
-          "0.866972987339911037573995163882870713652175367", true },
-        { "K09 2/(2 + sin 10 pi x)", [pi](double x) { return 2.0 / (2.0 + std::sin(10.0 * pi * x)); }, 0.0, 1.0,
-          "1.15470053837925153504879037285971226033032707", true },
-        { "K10 1/(1 + x)", [](double x) { return 1.0 / (1.0 + x); }, 0.0, 1.0,
-          "0.693147180559945309417232121458176568075500134", true },
-        { "K11 1/(1 + e^x)", [](double x) { return 1.0 / (1.0 + std::exp(x)); }, 0.0, 1.0,
-          "0.379885493041722475368236626490320926160220049", true },
-        { "K12 x/(e^x - 1)", [](double x) { return x != 0.0 ? x / std::expm1(x) : 1.0; }, 0.0, 1.0,
-          "0.777504634112248276417586545425710507192477296", true },
-        { "K13 sin(100 pi x)/(pi x)", [pi](double x) { return std::sin(100.0 * pi * x) / (pi * x); }, 0.1, 1.0,
-          "0.00909863753916684327023835633605198863744240186", true },
-        { "K14 sqrt(50) e^(-50 pi x^2)", [pi](double x) { return std::sqrt(50.0) * std::exp(-50.0 * pi * x * x); },
-          0.0, 10.0, "0.500000000000000009745429581298438901331102966", true },
-        { "K15 25 e^(-25 x)", [](double x) { return 25.0 * std::exp(-25.0 * x); }, 0.0, 10.0, "1", true },
-        { "K16 50/(pi (2500 x^2 + 1))", [pi](double x) { return 50.0 / (pi * (2500.0 * x * x + 1.0)); }, 0.0, 10.0,
-          "0.499363381076456764102291181350590803222697435", true },
-        { "K17 50 sinc^2(50 pi x)",
-          [pi](double x) {
-              double const s = std::sin(50.0 * pi * x) / (50.0 * pi * x);
-              return 50.0 * s * s;
-          },
-          0.01, 1.0, "0.11213930374163741832311858996970147464243012", true },
-        { "K18 cos(cos x + 3 sin x + ...)",
-          [](double x) {
-              return std::cos(std::cos(x) + 3.0 * std::sin(x) + 2.0 * std::cos(2.0 * x) + 3.0 * std::sin(2.0 * x)
-                              + 3.0 * std::cos(3.0 * x));
-          },
-          0.0, pi, "0.83867634269442966550584383486134618746223133", true },
-        { "K19 log x", [](double x) { return std::log(x); }, 0.0, 1.0, "-1", false },
-        { "K20 1/(1.005 + x^2)", [](double x) { return 1.0 / (1.005 + x * x); }, -1.0, 1.0,
-          "1.56439644406904990893786151733458442945248431", true },
-        { "K21 sum sech(20^i (x - i/5))",
-          [sech](double x) {
-              double s = 0.0;
-              double scale = 1.0;
-              for (int i = 1; i <= 3; ++i) {
-                  scale *= 20.0;
-                  s += sech(scale * (x - 2.0 * i / 10));
-              }
-              return s;
-          },
-          0.0, 1.0, "0.163494943018637226588196396112688150878648606", true },
-    };
-    double const rel_tol = qd::Criteria<double>{}.rel_tol;
+    auto const cases = std::to_array<Case>({
+        { .name = "K01 e^x",
+            .fn = [](double x) { return std::exp(x); },
+            .a = 0.0,
+            .b = 1.0,
+            .ref = e_minus_1,
+            .smooth = true },
+        { .name = "K02 step at 0.3",
+            .fn = [](double x) { return x >= 0.3 ? 1.0 : 0.0; },
+            .a = 0.0,
+            .b = 1.0,
+            .ref = "0.700000000000000011102230246251565404236316681",
+            .smooth = false },
+        { .name = "K03 sqrt x",
+            .fn = root,
+            .a = 0.0,
+            .b = 1.0,
+            .ref = "0.666666666666666666666666666666666666666666667",
+            .smooth = false },
+        { .name = "K04 23/25 cosh x - cos x",
+            .fn = [](double x) { return 23.0 / 25 * std::cosh(x) - std::cos(x); },
+            .a = -1.0,
+            .b = 1.0,
+            .ref = "0.479428226688801667358577961835307500641394964",
+            .smooth = true },
+        { .name = "K05 1/(x^4 + x^2 + 0.9)",
+            .fn = [](double x) { return 1.0 / (x * x * x * x + x * x + 0.9); },
+            .a = -1.0,
+            .b = 1.0,
+            .ref = "1.58223296372967290254422882158697662278341583",
+            .smooth = true },
+        { .name = "K06 x^1.5",
+            .fn = [](double x) { return x * std::sqrt(x); },
+            .a = 0.0,
+            .b = 1.0,
+            .ref = "0.4",
+            .smooth = false },
+        { .name = "K07 1/sqrt x",
+            .fn = [](double x) { return 1.0 / std::sqrt(x); },
+            .a = 0.0,
+            .b = 1.0,
+            .ref = "2",
+            .smooth = false },
+        { .name = "K08 1/(1 + x^4)",
+            .fn = [](double x) { return 1.0 / (1.0 + x * x * x * x); },
+            .a = 0.0,
+            .b = 1.0,
+            .ref = "0.866972987339911037573995163882870713652175367",
+            .smooth = true },
+        { .name = "K09 2/(2 + sin 10 pi x)",
+            .fn = [pi](double x) { return 2.0 / (2.0 + std::sin(10.0 * pi * x)); },
+            .a = 0.0,
+            .b = 1.0,
+            .ref = "1.15470053837925153504879037285971226033032707",
+            .smooth = true },
+        { .name = "K10 1/(1 + x)",
+            .fn = [](double x) { return 1.0 / (1.0 + x); },
+            .a = 0.0,
+            .b = 1.0,
+            .ref = "0.693147180559945309417232121458176568075500134",
+            .smooth = true },
+        { .name = "K11 1/(1 + e^x)",
+            .fn = [](double x) { return 1.0 / (1.0 + std::exp(x)); },
+            .a = 0.0,
+            .b = 1.0,
+            .ref = "0.379885493041722475368236626490320926160220049",
+            .smooth = true },
+        { .name = "K12 x/(e^x - 1)",
+            .fn = [](double x) { return x != 0.0 ? x / std::expm1(x) : 1.0; },
+            .a = 0.0,
+            .b = 1.0,
+            .ref = "0.777504634112248276417586545425710507192477296",
+            .smooth = true },
+        { .name = "K13 sin(100 pi x)/(pi x)",
+            .fn = [pi](double x) { return std::sin(100.0 * pi * x) / (pi * x); },
+            .a = 0.1,
+            .b = 1.0,
+            .ref = "0.00909863753916684327023835633605198863744240186",
+            .smooth = true },
+        { .name = "K14 sqrt(50) e^(-50 pi x^2)",
+            .fn = [pi](double x) { return std::sqrt(50.0) * std::exp(-50.0 * pi * x * x); },
+            .a = 0.0,
+            .b = 10.0,
+            .ref = "0.500000000000000009745429581298438901331102966",
+            .smooth = true },
+        { .name = "K15 25 e^(-25 x)",
+            .fn = [](double x) { return 25.0 * std::exp(-25.0 * x); },
+            .a = 0.0,
+            .b = 10.0,
+            .ref = "1",
+            .smooth = true },
+        { .name = "K16 50/(pi (2500 x^2 + 1))",
+            .fn = [pi](double x) { return 50.0 / (pi * (2500.0 * x * x + 1.0)); },
+            .a = 0.0,
+            .b = 10.0,
+            .ref = "0.499363381076456764102291181350590803222697435",
+            .smooth = true },
+        { .name = "K17 50 sinc^2(50 pi x)",
+            .fn =
+                [pi](double x) {
+                    double const s = std::sin(50.0 * pi * x) / (50.0 * pi * x);
+                    return 50.0 * s * s;
+                },
+            .a = 0.01,
+            .b = 1.0,
+            .ref = "0.11213930374163741832311858996970147464243012",
+            .smooth = true },
+        { .name = "K18 cos(cos x + 3 sin x + ...)",
+            .fn =
+                [](double x) {
+                    return std::cos(std::cos(x) + 3.0 * std::sin(x) + 2.0 * std::cos(2.0 * x) + 3.0 * std::sin(2.0 * x)
+                                    + 3.0 * std::cos(3.0 * x));
+                },
+            .a = 0.0,
+            .b = pi,
+            .ref = "0.83867634269442966550584383486134618746223133",
+            .smooth = true },
+        { .name = "K19 log x",
+            .fn = [](double x) { return std::log(x); },
+            .a = 0.0,
+            .b = 1.0,
+            .ref = "-1",
+            .smooth = false },
+        { .name = "K20 1/(1.005 + x^2)",
+            .fn = [](double x) { return 1.0 / (1.005 + x * x); },
+            .a = -1.0,
+            .b = 1.0,
+            .ref = "1.56439644406904990893786151733458442945248431",
+            .smooth = true },
+        { .name = "K21 sum sech(20^i (x - i/5))",
+            .fn =
+                [sech](double x) {
+                    double s = 0.0;
+                    double scale = 1.0;
+                    for (int i = 1; i <= 3; ++i) {
+                        scale *= 20.0;
+                        s += sech(scale * (x - 2.0 * i / 10));
+                    }
+                    return s;
+                },
+            .a = 0.0,
+            .b = 1.0,
+            .ref = "0.163494943018637226588196396112688150878648606",
+            .smooth = true },
+    });
+    double const rel_tol = qd::Criteria<double>{}.rel_tol; // cppcheck-suppress legacyUninitvar ; false positive: a default member initialiser
     for (Case const &c : cases) {
         INFO(c.name);
         auto const r = qd::integrate(c.fn, c.a, c.b);
@@ -451,10 +552,10 @@ TEST_CASE("quadrature: kronrod: evaluation counts and exits in double")
     enum class status { ok, not_converged, non_finite };
     struct Case
     {
-        char const *name;
+        char const *name = nullptr;
         std::pair<std::expected<qd::Integral<double>, qd::Failure<double>>, int> run;
-        status expected;
-        int evaluations;
+        status expected{};
+        int evaluations = 0;
     };
     auto const kink = [](double x) { return x < 0.37 ? 0.37 - x : x - 0.37; };
     auto const power_75 = [](double x) { return 1.0 / (root(x) * root(root(x))); };
@@ -476,45 +577,82 @@ TEST_CASE("quadrature: kronrod: evaluation counts and exits in double")
         return std::abs(x - 0.48753003597833966) < 7.857561861803385e-05 ? nan : 1.0 / (1e-4 + (x - 0.42) * (x - 0.42));
     };
     auto const comb = [](double x) { return std::abs(x * 127.0 - std::floor(x * 127.0) - 0.5); };
-    Case const cases[] = {
-        { "1/(1+x^2) [0,1] (the mesh alone)", counted(runge, 0.0, 1.0), status::ok, 150 },
-        { "1/(1+x^2) [0,1] 1e-14", counted(runge, 0.0, 1.0, { .rel_tol = 1e-14 }), status::ok, 150 },
-        { "|x - 0.37| [0,1]", counted(kink, 0.0, 1.0), status::ok, 360 },
-        { "|x - 0.37| [0,1] rel 0 (the 2F test)", counted(kink, 0.0, 1.0, { .rel_tol = 0.0 }), status::ok, 660 },
+    auto const cases = std::to_array<Case>({
+        { .name = "1/(1+x^2) [0,1] (the mesh alone)",
+            .run = counted(runge, 0.0, 1.0),
+            .expected = status::ok,
+            .evaluations = 150 },
+        { .name = "1/(1+x^2) [0,1] 1e-14",
+            .run = counted(runge, 0.0, 1.0, { .rel_tol = 1e-14 }),
+            .expected = status::ok,
+            .evaluations = 150 },
+        { .name = "|x - 0.37| [0,1]", .run = counted(kink, 0.0, 1.0), .expected = status::ok, .evaluations = 360 },
+        { .name = "|x - 0.37| [0,1] rel 0 (the 2F test)",
+            .run = counted(kink, 0.0, 1.0, { .rel_tol = 0.0 }),
+            .expected = status::ok,
+            .evaluations = 660 },
         // D14: the centre of the mesh panel [-0.2, 0.2] of [-1, 3] is exactly 0: one descent split.
-        { "1/sqrt|x| [-1,3]", counted([](double x) { return 1.0 / root(std::abs(x)); }, -1.0, 3.0), status::ok, 2550 },
-        { "sqrt(x - 0.5) [0,1] (the bounded descent)", counted([](double x) { return root(x - 0.5); }, 0.0, 1.0),
-          status::non_finite, 105 },
-        { "sqrt x [0,1]", counted(root, 0.0, 1.0), status::ok, 360 },
-        { "x^-0.75 [0,1]", counted(power_75, 0.0, 1.0), status::ok, 2790 },
-        { "x^-0.875 [0,1]", counted(power_875, 0.0, 1.0), status::ok, 5520 },
-        { "x^-0.875 [0,1] 1e-12", counted(power_875, 0.0, 1.0, { .rel_tol = 1e-12 }), status::ok, 10710 },
-        { "x^-(127/128) [0,1] (the heap empty)", counted(power_127, 0.0, 1.0), status::not_converged, 92130 },
+        { .name = "1/sqrt|x| [-1,3]",
+            .run = counted([](double x) { return 1.0 / root(std::abs(x)); }, -1.0, 3.0),
+            .expected = status::ok,
+            .evaluations = 2550 },
+        { .name = "sqrt(x - 0.5) [0,1] (the bounded descent)",
+            .run = counted([](double x) { return root(x - 0.5); }, 0.0, 1.0),
+            .expected = status::non_finite,
+            .evaluations = 105 },
+        { .name = "sqrt x [0,1]", .run = counted(root, 0.0, 1.0), .expected = status::ok, .evaluations = 360 },
+        { .name = "x^-0.75 [0,1]", .run = counted(power_75, 0.0, 1.0), .expected = status::ok, .evaluations = 2790 },
+        { .name = "x^-0.875 [0,1]", .run = counted(power_875, 0.0, 1.0), .expected = status::ok, .evaluations = 5520 },
+        { .name = "x^-0.875 [0,1] 1e-12",
+            .run = counted(power_875, 0.0, 1.0, { .rel_tol = 1e-12 }),
+            .expected = status::ok,
+            .evaluations = 10710 },
+        { .name = "x^-(127/128) [0,1] (the heap empty)",
+            .run = counted(power_127, 0.0, 1.0),
+            .expected = status::not_converged,
+            .evaluations = 92130 },
         // Stagnation: 32 bisections without a new minimum of the excess, counted from the mesh's.
-        { "1/x^2 [0,1] (stagnation)", counted([](double x) { return 1.0 / (x * x); }, 0.0, 1.0), status::not_converged,
-          1110 },
-        { "1/(x - 0.5)^2 [0,1] (stagnation)",
-          counted([](double x) { return 1.0 / ((x - 0.5) * (x - 0.5)); }, 0.0, 1.0), status::not_converged, 1110 },
-        { "an undone NaN region, 1e-10 (the taint)", counted(holed, 0.0, 1.0, { .rel_tol = 1e-10 }),
-          status::not_converged, 630 },
+        { .name = "1/x^2 [0,1] (stagnation)",
+            .run = counted([](double x) { return 1.0 / (x * x); }, 0.0, 1.0),
+            .expected = status::not_converged,
+            .evaluations = 1110 },
+        { .name = "1/(x - 0.5)^2 [0,1] (stagnation)",
+            .run = counted([](double x) { return 1.0 / ((x - 0.5) * (x - 0.5)); }, 0.0, 1.0),
+            .expected = status::not_converged,
+            .evaluations = 1110 },
+        { .name = "an undone NaN region, 1e-10 (the taint)",
+            .run = counted(holed, 0.0, 1.0, { .rel_tol = 1e-10 }),
+            .expected = status::not_converged,
+            .evaluations = 630 },
         // The cap: 3,392 bisections in double, 150 + 30 3,392 evaluations.
-        { "a comb of 254 kinks, rel 0 (the cap)", counted(comb, 0.0, 1.0, { .rel_tol = 0.0 }), status::not_converged,
-          101910 },
+        { .name = "a comb of 254 kinks, rel 0 (the cap)",
+            .run = counted(comb, 0.0, 1.0, { .rel_tol = 0.0 }),
+            .expected = status::not_converged,
+            .evaluations = 101910 },
         // The check per panel beyond L1's: max on |x - 2.5| < 0.25, 0 elsewhere, on [0, 50]: the mesh panel [0, 5]
         // samples it at its centre only, where the 15-point term is finite (L1 = 0.52 max) and the 7-point one
         // overflows.
-        { "max on |x - 2.5| < 0.25, [0,50] (G overflows)",
-          counted([](double x) { return std::abs(x - 2.5) < 0.25 ? dmax : 0.0; }, 0.0, 50.0), status::non_finite, 15 },
+        { .name = "max on |x - 2.5| < 0.25, [0,50] (G overflows)",
+            .run = counted([](double x) { return std::abs(x - 2.5) < 0.25 ? dmax : 0.0; }, 0.0, 50.0),
+            .expected = status::non_finite,
+            .evaluations = 15 },
         // The independent review of 2098416, finding 1: three scales whose largest two vanish from the current panels.
-        { "review F1, rel 0", counted(three_scales(1e100, 1.0, 1e-100), 0.0, 1.0, { .rel_tol = 0.0 }), status::ok,
-          210 },
-        { "review F1, default", counted(three_scales(1e30, 1e10, 1.0), 0.0, 1.0), status::ok, 210 },
-    };
+        { .name = "review F1, rel 0",
+            .run = counted(three_scales(1e100, 1.0, 1e-100), 0.0, 1.0, { .rel_tol = 0.0 }),
+            .expected = status::ok,
+            .evaluations = 210 },
+        { .name = "review F1, default",
+            .run = counted(three_scales(1e30, 1e10, 1.0), 0.0, 1.0),
+            .expected = status::ok,
+            .evaluations = 210 },
+    });
     for (Case const &c : cases) {
         INFO(c.name);
         auto const &r = c.run.first;
-        status const got = r ? status::ok : (r.error().reason == qd::error::not_converged ? status::not_converged
-                                                                                          : status::non_finite);
+        status const got = [&r] {
+            if (r) return status::ok;
+            return r.error().reason == qd::error::not_converged ? status::not_converged : status::non_finite;
+        }();
         CHECK(got == c.expected);
         CHECK(c.run.second == c.evaluations);
         // A failure carries its best estimate exactly when it is not_converged.
@@ -599,7 +737,9 @@ TEST_CASE("quadrature: kronrod: constant evaluation")
 {
     // The run-time twins of the static_asserts, and their tolerances against kronrod_bound.
     RuleErrors const rule = measure_kronrod<double>();
-    Smooth const square_case{ -std::numeric_limits<double>::infinity(), 9.0, 6.0, deps / 2, 9.0 };
+    Smooth const square_case{
+        .log_max_24 = -std::numeric_limits<double>::infinity(), .max_f = 9.0, .max_df = 6.0, .rho = deps / 2, .l1 = 9.0
+    };
     CHECK(14.0 * 9.0 * deps <= kronrod_bound(square_case, 0.0, 3.0, deps, rule));
     CHECK(6.0 * deps <= kronrod_bound(runge_smooth(deps), 0.0, 1.0, deps, rule));
     // The bisection loop: the same result at run time as in constant evaluation, bit for bit; and the review's case.
@@ -612,7 +752,11 @@ TEST_CASE("quadrature: kronrod: constant evaluation")
     CHECK(std::abs(qd::integrate(square_f, 0.0f, 3.0f)->value - 9.0f)
           <= 14.0f * 9.0f * std::numeric_limits<float>::epsilon());
     RuleErrors const rule_f = measure_kronrod<float>();
-    Smooth const square_float{ -std::numeric_limits<double>::infinity(), 9.0, 6.0, eps_of<float>() / 2, 9.0 };
+    Smooth const square_float{ .log_max_24 = -std::numeric_limits<double>::infinity(),
+        .max_f = 9.0,
+        .max_df = 6.0,
+        .rho = eps_of<float>() / 2,
+        .l1 = 9.0 };
     CHECK(14.0 * 9.0 * eps_of<float>() <= kronrod_bound(square_float, 0.0, 3.0, eps_of<float>(), rule_f));
 }
 
@@ -680,7 +824,7 @@ namespace {
     template<typename M>
     constexpr bool constant_edges()
     {
-        qd::Failure<double> const invalid{ qd::error::non_finite, std::nullopt };
+        qd::Failure<double> const invalid{ .reason = qd::error::non_finite, .best = std::nullopt };
         auto const zero = qd::integrate<M>(zero_fn, -dmax, dmax);
         auto const one = qd::integrate<M>(wrapped_one, Wrapped(0), Wrapped(1));
         return zero && zero->value == 0.0 && zero->abs_error == floors<M> * 50.0 * dmin
@@ -688,7 +832,7 @@ namespace {
                && qd::integrate<M>(inf_fn, 0.0, 1.0) == std::unexpected(invalid)
                && qd::integrate<M>(max_fn, 0.0, 3.0) == std::unexpected(invalid)
                && qd::integrate<M>(large_fn, 0.0, 1.0) == std::unexpected(invalid)
-               && qd::integrate<M>(square, 2.0, 2.0) == qd::Integral<double>{ 0.0, 0.0 } && one
+               && qd::integrate<M>(square, 2.0, 2.0) == qd::Integral<double>{ .value = 0.0, .abs_error = 0.0 } && one
                && nxx::math::abs(one->value.v - 1.0) <= 4.0 * deps;
     }
 
@@ -700,12 +844,12 @@ static_assert(constant_edges<tanh_sinh>());
 
 TEST_CASE_TEMPLATE("quadrature: estimating methods: edges", M, qd::Romberg, gk15, tanh_sinh)
 {
-    qd::Failure<double> const invalid{ qd::error::non_finite, std::nullopt };
+    qd::Failure<double> const invalid{ .reason = qd::error::non_finite, .best = std::nullopt };
 
     // a == b: {0, 0}, fn not called; NaN ends and invalid tolerances: non_finite, fn not called; an infinite end
     // likewise for a method that does not take one (PHASE4_API.md A: TanhSinh's are in test_quadrature_infinite.cpp).
     int n = 0;
-    auto const c = Counted{ square, &n };
+    auto const c = Counted{ square, &n }; // NOLINT(modernize-use-designated-initializers): clang deduces no function pointer from a designator
     auto const same = qd::integrate<M>(c, 2.0, 2.0);
     REQUIRE(same.has_value());
     CHECK(same->value == 0.0); // defined as 0 (A3), not computed
@@ -846,7 +990,7 @@ TEST_CASE_TEMPLATE("quadrature: estimating methods: edges", M, qd::Romberg, gk15
         CHECK(qd::integrate<M>([](double x) { return 1e308 * std::sin(x); }, 0.0, 6.283185307179586)
               == std::unexpected(invalid));
         int calls = 0;
-        auto const none = qd::integrate<M>(Counted{ square, &calls }, 1.0, std::nextafter(1.0, 2.0));
+        auto const none = qd::integrate<M>(Counted{ square, &calls }, 1.0, std::nextafter(1.0, 2.0)); // NOLINT(modernize-use-designated-initializers): clang deduces no function pointer from a designator
         CHECK(none == std::unexpected(qd::Failure<double>{ qd::error::not_converged, std::nullopt }));
         CHECK(calls == 0);
     }

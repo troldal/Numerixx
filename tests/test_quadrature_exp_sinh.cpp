@@ -22,6 +22,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <compare>
 #include <cstddef>
@@ -37,7 +38,7 @@ namespace {
     namespace ref = exp_sinh_reference;
 
     double node_t(int level, int i)
-    { return level == 0 ? i : (2.0 * i + 1.0) / static_cast<double>(1 << level); }
+    { return level == 0 ? i : (2.0 * i + 1.0) / static_cast<double>(1 << level); } // NOLINT(bugprone-signed-bitwise)
 
     constexpr auto inward_size = [](auto const &level) { return level.inward; };
     constexpr auto outward_size = [](auto const &level) { return level.outward; };
@@ -71,7 +72,13 @@ namespace {
         double const x = u < 0.5 ? series + a / std::tanh(u) : 0.5 + ((2.0 + a) + (1.5 + a) * r) / (1.0 - r);
         double const w_infinity = dc + 3.0 + a;
         double const w_end = dc + 2.5 + a;
-        return { 1.5 + a, 2.0 + a, dc + 0.5, x, w_end, w_infinity, 0.5 + (w_infinity + w_end * r) / (1.0 + r) };
+        return { .q = 1.5 + a,
+            .e = 2.0 + a,
+            .f = dc + 0.5,
+            .x = x,
+            .w_end = w_end,
+            .w_infinity = w_infinity,
+            .w_line = 0.5 + (w_infinity + w_end * r) / (1.0 + r) };
     }
 
     // The relative error of v against a reference value, in eps.
@@ -94,24 +101,24 @@ namespace {
                 qd::detail::with_exp_sinh_level<T>(node.level, [&](qd::detail::ExpSinhLevel<T> const &level) {
                     REQUIRE(node.i < level.inward);
                     CHECK((node.i < level.outward) == node.outward);
-                    T const q = level.q(node.i);
-                    T const f = level.f(node.i);
+                    T const& q = level.q(node.i);
+                    T const& f = level.f(node.i);
                     T const w_end = T(f * q);
-                    std::pair<double, double> const errors[] = { { relative(q, node.q), b.q },
-                        { relative(f, node.f), b.f }, { relative(w_end, node.w_end), b.w_end } };
+                    auto const errors = std::to_array<std::pair<double, double>>({ { relative(q, node.q), b.q },
+                        { relative(f, node.f), b.f }, { relative(w_end, node.w_end), b.w_end } });
                     double largest = 0.0;
                     for (auto const &[error, bound] : errors) {
                         CHECK(error <= bound);
                         largest = std::max(largest, error / bound);
                     }
                     if (!node.outward || node.i >= level.outward) return largest;
-                    T const e = level.e(node.i);
+                    T const& e = level.e(node.i);
                     T const w_infinity = T(f * e);
                     T const w_line = T(T(w_infinity + w_end) / T(2));
-                    std::pair<double, double> const far[] = { { relative(e, node.e), b.e },
+                    auto const far = std::to_array<std::pair<double, double>>({ { relative(e, node.e), b.e },
                         { relative(level.x(node.i), node.x), b.x },
                         { relative(w_infinity, node.w_infinity), b.w_infinity },
-                        { relative(w_line, node.w_line), b.w_line } };
+                        { relative(w_line, node.w_line), b.w_line } });
                     for (auto const &[error, bound] : far) {
                         CHECK(error <= bound);
                         largest = std::max(largest, error / bound);
@@ -138,7 +145,7 @@ namespace {
     {
         for (int level = 0; level < qd::detail::tanh_sinh_levels; ++level) {
             INFO("level " << level);
-            std::size_t const k = static_cast<std::size_t>(level);
+            auto const k = static_cast<std::size_t>(level);
             int const n_in = qd::detail::with_exp_sinh_level<T>(level, inward_size);
             int const n_out = qd::detail::with_exp_sinh_level<T>(level, outward_size);
             CHECK(n_in == inward[k]);
@@ -152,7 +159,7 @@ namespace {
     // the heap: a double piece's four columns, 32 KB, and its twin's would crowd Emscripten's 64 KB stack), bit for
     // bit.
     template<typename T, int L, int... P>
-    bool same_level(std::integer_sequence<int, P...>)
+    bool same_level(std::integer_sequence<int, P...> /*sequence*/)
     {
         static_assert(nxx::real<Boxed<T>> && !qd::detail::tabled<Boxed<T>>);
         auto const same = []<int Q>(std::integral_constant<int, Q>) {
@@ -169,7 +176,7 @@ namespace {
     }
 
     template<typename T, int... L>
-    bool same_tables(std::integer_sequence<int, L...>)
+    bool same_tables(std::integer_sequence<int, L...> /*sequence*/)
     { return (same_level<T, L>(std::make_integer_sequence<int, qd::detail::level_pieces<T>(L)>{}) && ...); }
 
     // A type whose exponents reach further below 0 than above (max() = 2^100 with double's min()), for the latent fix
@@ -178,13 +185,13 @@ namespace {
     struct Narrow
     {
         double v;
-        constexpr Narrow(int i) : v(i) {}
-        constexpr Narrow(double x) : v(x) {}
-        friend constexpr Narrow operator+(Narrow x, Narrow y) { return Narrow(x.v + y.v); }
-        friend constexpr Narrow operator-(Narrow x, Narrow y) { return Narrow(x.v - y.v); }
-        friend constexpr Narrow operator*(Narrow x, Narrow y) { return Narrow(x.v * y.v); }
-        friend constexpr Narrow operator/(Narrow x, Narrow y) { return Narrow(x.v / y.v); }
-        friend constexpr Narrow operator-(Narrow x) { return Narrow(-x.v); }
+        constexpr Narrow(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr Narrow(double x) : v(x) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        friend constexpr Narrow operator+(Narrow x, Narrow y) { return { x.v + y.v }; }
+        friend constexpr Narrow operator-(Narrow x, Narrow y) { return { x.v - y.v }; }
+        friend constexpr Narrow operator*(Narrow x, Narrow y) { return { x.v * y.v }; }
+        friend constexpr Narrow operator/(Narrow x, Narrow y) { return { x.v / y.v }; }
+        friend constexpr Narrow operator-(Narrow x) { return { -x.v }; }
         friend constexpr bool operator==(Narrow, Narrow) = default;
         friend constexpr auto operator<=>(Narrow x, Narrow y) { return x.v <=> y.v; }
     };

@@ -92,7 +92,7 @@ namespace quadrature_check {
     struct Counted
     {
         F fn;
-        int *count;
+        int *count = nullptr;
         template<typename T>
         auto operator()(T const &x) const
         {
@@ -107,9 +107,9 @@ namespace quadrature_check {
     struct Confined
     {
         F fn;
-        double lo;
-        double hi;
-        int *outside;
+        double lo = 0;
+        double hi = 0;
+        int *outside = nullptr;
         bool open = false;
         double operator()(double x) const
         {
@@ -286,8 +286,8 @@ namespace quadrature_check {
     {
         double v;
         Wrapped() = delete;
-        constexpr Wrapped(int i) : v(i) {}
-        constexpr Wrapped(double d) : v(d) {}
+        constexpr Wrapped(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor
+        constexpr Wrapped(double d) : v(d) {} // cppcheck-suppress noExplicitConstructor
         friend constexpr Wrapped operator+(Wrapped x, Wrapped y) { return Wrapped(x.v + y.v); }
         friend constexpr Wrapped operator-(Wrapped x, Wrapped y) { return Wrapped(x.v - y.v); }
         friend constexpr Wrapped operator*(Wrapped x, Wrapped y) { return Wrapped(x.v * y.v); }
@@ -304,8 +304,8 @@ namespace quadrature_check {
     struct Boxed
     {
         B v;
-        constexpr Boxed(int i) : v(static_cast<B>(i)) {}
-        constexpr Boxed(B x) : v(x) {}
+        constexpr Boxed(int i) : v(static_cast<B>(i)) {} // cppcheck-suppress noExplicitConstructor
+        constexpr Boxed(B x) : v(x) {} // cppcheck-suppress noExplicitConstructor
         friend constexpr Boxed operator+(Boxed x, Boxed y) { return Boxed(x.v + y.v); }
         friend constexpr Boxed operator-(Boxed x, Boxed y) { return Boxed(x.v - y.v); }
         friend constexpr Boxed operator*(Boxed x, Boxed y) { return Boxed(x.v * y.v); }

@@ -28,18 +28,18 @@ namespace {
     {
         double v;
         static constexpr double top = 1099511627776.0; // 2^40
-        constexpr Capped(int i) : v(static_cast<double>(i)) {}
-        constexpr Capped(double x) : v(x) {}
+        constexpr Capped(int i) : v(static_cast<double>(i)) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr Capped(double x) : v(x) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
         static constexpr Capped checked(double x)
         {
             if (x > top || x < -top) capped_overflow();
-            return Capped(x);
+            return { x };
         }
         friend constexpr Capped operator+(Capped x, Capped y) { return checked(x.v + y.v); }
         friend constexpr Capped operator-(Capped x, Capped y) { return checked(x.v - y.v); }
         friend constexpr Capped operator*(Capped x, Capped y) { return checked(x.v * y.v); }
         friend constexpr Capped operator/(Capped x, Capped y) { return checked(x.v / y.v); }
-        friend constexpr Capped operator-(Capped x) { return Capped(-x.v); }
+        friend constexpr Capped operator-(Capped x) { return { -x.v }; }
         friend constexpr bool operator==(Capped, Capped) = default;
         friend constexpr auto operator<=>(Capped x, Capped y) { return x.v <=> y.v; }
     };
@@ -49,8 +49,8 @@ namespace {
 template<>
 struct std::numeric_limits<Capped> : std::numeric_limits<double>
 {
-    static constexpr Capped max() noexcept { return Capped(Capped::top); }
-    static constexpr Capped infinity() noexcept { return Capped(std::numeric_limits<double>::infinity()); }
+    static constexpr Capped max() noexcept { return { Capped::top }; }
+    static constexpr Capped infinity() noexcept { return { std::numeric_limits<double>::infinity() }; }
 };
 
 namespace {
@@ -88,7 +88,7 @@ TEST_CASE("quadrature: infinite: a type whose max() is small against 1 / eps")
         ++calls;
         return capped_boost(capped_boost(1 / (1 + x)) / (1 + x));
     };
-    qd::Failure<capped_boost> const none{ qd::error::not_converged, std::nullopt };
+    qd::Failure<capped_boost> const none{ .reason = qd::error::not_converged, .best = std::nullopt };
     CHECK(qd::integrate<qd::TanhSinh>(counted, top, inf) == std::unexpected(none));
     CHECK(qd::integrate<qd::TanhSinh>(counted, -inf, capped_boost(-top)) == std::unexpected(none));
     CHECK(calls == 0);

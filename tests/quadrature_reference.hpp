@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include <algorithm>
+#include <iterator>
 #include <span>
 
 namespace quadrature_reference {
@@ -515,7 +517,7 @@ namespace quadrature_reference {
     // A reference rule: N and its non-negative half.
     struct Reference
     {
-        int n;
+        int n = 0;
         std::span<char const *const> x;
         std::span<char const *const> w;
     };
@@ -531,9 +533,8 @@ namespace quadrature_reference {
     // The reference for n, or nullptr.
     constexpr Reference const *reference_for(int n)
     {
-        for (Reference const &r : references)
-            if (r.n == n) return &r;
-        return nullptr;
+        auto const *const r = std::ranges::find(references, n, &Reference::n);
+        return r != std::ranges::end(references) ? r : nullptr;
     }
 
 } // namespace quadrature_reference

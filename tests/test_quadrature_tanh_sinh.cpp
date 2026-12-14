@@ -19,12 +19,14 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <limits>
+#include <numbers>
 #include <span>
 #include <utility>
 #include <vector>
@@ -38,7 +40,7 @@ namespace {
     // x = k / 2^s, exact in every type tested (the script keeps k within the type's digits).
     template<typename T>
     T dyadic(long long k, int s)
-    { return T(T(k) / T(1LL << s)); }
+    { return T(T(k) / T(1LL << s)); } // NOLINT(bugprone-signed-bitwise)
 
     // exp() at the script's points of its domain, in ulps, within the derived 1.48 (the test allows 1.5); 0 at and
     // below x_min, and normal just above it.
@@ -65,7 +67,7 @@ namespace {
     constexpr qd::detail::ExpConstants<double> exp_double = qd::detail::exp_constants<double>();
 
     double node_t(int level, int i)
-    { return level == 0 ? i : (2.0 * i + 1.0) / static_cast<double>(1 << level); }
+    { return level == 0 ? i : (2.0 * i + 1.0) / static_cast<double>(1 << level); } // NOLINT(bugprone-signed-bitwise)
 
     constexpr auto level_size = [](auto const &level) { return level.size; };
 
@@ -101,7 +103,7 @@ namespace {
 
     // The compile-time pieces of a tabled type equal those generated at run time, bit for bit.
     template<typename T, int L, int... P>
-    bool same_level(std::integer_sequence<int, P...>)
+    bool same_level(std::integer_sequence<int, P...> /*sequence*/)
     {
         static_assert(nxx::real<Boxed<T>> && !qd::detail::tabled<Boxed<T>>);
         auto const same = []<int Q>(std::integral_constant<int, Q>) {
@@ -116,7 +118,7 @@ namespace {
     }
 
     template<typename T, int... L>
-    bool same_tables(std::integer_sequence<int, L...>)
+    bool same_tables(std::integer_sequence<int, L...> /*sequence*/)
     { return (same_level<T, L>(std::make_integer_sequence<int, qd::detail::level_pieces<T>(L)>{}) && ...); }
 
 } // namespace
@@ -179,7 +181,7 @@ TEST_CASE("quadrature: tanh_sinh: the tables against mpmath")
     // is 2 sinh t < m ln 2 (the script's counts; no node lies within 4e-5 of that boundary, relative, against x_min's
     // 4 eps). In total float 2,289, double 3,361, long double (80-bit and binary128) 4,781, cpp_bin_float_50 10,814,
     // cpp_dec_float_50 9,655.
-    auto const counts = []<typename T>(T, std::span<int const> expected) {
+    auto const counts = []<typename T>(T const &, std::span<int const> expected) {
         for (int level = 0; level < qd::detail::tanh_sinh_levels; ++level) {
             INFO("level " << level);
             int const n = qd::detail::with_tanh_sinh_level<T>(level, level_size);
@@ -217,8 +219,8 @@ namespace {
     // Each step an observer received, with the evaluations counted so far.
     struct Seen
     {
-        std::vector<qd::Step<double>> steps{};
-        std::vector<int> counts{};
+        std::vector<qd::Step<double>> steps{}; // NOLINT(readability-redundant-member-init): the {} quiets -Wmissing-field-initializers
+        std::vector<int> counts{}; // NOLINT(readability-redundant-member-init): the {} quiets -Wmissing-field-initializers
     };
 
     // The observer: it writes to a Seen and reads the evaluation count, both owned by run_observed(). Kept apart from
@@ -243,7 +245,8 @@ namespace {
     {
         int n = 0;
         Seen seen;
-        auto const r = qd::integrate<tanh_sinh>(qd::observer(Recorder{ &n, &seen }), Counted<F>{ fn, &n }, a, b, c);
+        auto const r = qd::integrate<tanh_sinh>(
+            qd::observer(Recorder{ .evaluations = &n, .seen = &seen }), Counted<F>{ fn, &n }, a, b, c);
         return { r, seen };
     }
 
@@ -325,20 +328,24 @@ TEST_CASE("quadrature: tanh_sinh: accuracy on smooth and endpoint cases")
     // honesty check, and the error within the request rel_tol |ref|. References are closed forms.
     struct Case
     {
-        char const *name;
-        int fn;
-        char const *ref;
+        char const *name = nullptr;
+        int fn = 0;
+        char const *ref = nullptr;
     };
-    Case const cases[] = {
-        { "e^x", 0, e_minus_1 },
-        { "sqrt x", 1, "0.6666666666666666666666666666666666666666666666666666666666666666666667" },
-        { "x^1.5", 2, "0.4" },
-        { "1 / sqrt x", 3, "2" },
-        { "log x", 4, "-1" },
-        { "x^-0.9", 5, "10" },
-        { "sqrt(x) log x", 6, "-0.4444444444444444444444444444444444444444444444444444444444444444444444" },
-    };
-    auto const check = []<typename T>(T, Case const &c, T const &rel_tol) {
+    auto const cases = std::to_array<Case>({
+        { .name = "e^x", .fn = 0, .ref = e_minus_1 },
+        { .name = "sqrt x",
+            .fn = 1,
+            .ref = "0.6666666666666666666666666666666666666666666666666666666666666666666667" },
+        { .name = "x^1.5", .fn = 2, .ref = "0.4" },
+        { .name = "1 / sqrt x", .fn = 3, .ref = "2" },
+        { .name = "log x", .fn = 4, .ref = "-1" },
+        { .name = "x^-0.9", .fn = 5, .ref = "10" },
+        { .name = "sqrt(x) log x",
+            .fn = 6,
+            .ref = "-0.4444444444444444444444444444444444444444444444444444444444444444444444" },
+    });
+    auto const check = []<typename T>(T const &, Case const &c, T const &rel_tol) {
         auto const fn = [&c](T const &x) -> T {
             using std::exp, std::log, std::pow, std::sqrt;
             switch (c.fn) {
@@ -430,73 +437,150 @@ TEST_CASE("quadrature: tanh_sinh: evaluation counts in double")
     double const nan = dnan;
     struct Case
     {
-        char const *name;
+        char const *name = nullptr;
         std::pair<std::expected<qd::Integral<double>, qd::Failure<double>>, int> run;
-        status expected;
-        int evaluations;
-        bool best;
+        status expected{};
+        int evaluations = 0;
+        bool best = false;
     };
-    Case const cases[] = {
+    auto const cases = std::to_array<Case>({
         // The minimum cost: level 4, 121 evaluations, at every tolerance down to rel 0 (the 2F test).
-        { "e^x by Taylor [0,1]", run_counted(taylor_exp, 0.0, 1.0), status::ok, 121, false },
-        { "e^x by Taylor [0,1] rel 0 (the 2F test)", run_counted(taylor_exp, 0.0, 1.0, { .rel_tol = 0.0 }), status::ok,
-          121, false },
-        { "1/(1+x^2) [0,1]", run_counted(+ts_runge, 0.0, 1.0), status::ok, 121, false },
-        { "x^2 [0,3]", run_counted(+ts_square, 0.0, 3.0), status::ok, 105, false },
-        { "1/sqrt x [0,1]", run_counted([](double x) { return 1.0 / root_of(x); }, 0.0, 1.0), status::ok, 131, false },
-        { "x^-0.875 [0,1]", run_counted(power_875, 0.0, 1.0), status::ok, 151, false },
-        { "x^-0.875 [0,1] 1e-12", run_counted(power_875, 0.0, 1.0, { .rel_tol = 1e-12 }), status::ok, 151, false },
-        { "a peak of width 1e-2 at 0.42",
-          run_counted([](double x) { return 1.0 / (1e-4 + (x - 0.42) * (x - 0.42)); }, 0.0, 1.0), status::ok, 3602,
-          false },
+        { .name = "e^x by Taylor [0,1]",
+            .run = run_counted(taylor_exp, 0.0, 1.0),
+            .expected = status::ok,
+            .evaluations = 121,
+            .best = false },
+        { .name = "e^x by Taylor [0,1] rel 0 (the 2F test)",
+            .run = run_counted(taylor_exp, 0.0, 1.0, { .rel_tol = 0.0 }),
+            .expected = status::ok,
+            .evaluations = 121,
+            .best = false },
+        { .name = "1/(1+x^2) [0,1]",
+            .run = run_counted(+ts_runge, 0.0, 1.0),
+            .expected = status::ok,
+            .evaluations = 121,
+            .best = false },
+        { .name = "x^2 [0,3]",
+            .run = run_counted(+ts_square, 0.0, 3.0),
+            .expected = status::ok,
+            .evaluations = 105,
+            .best = false },
+        { .name = "1/sqrt x [0,1]",
+            .run = run_counted([](double x) { return 1.0 / root_of(x); }, 0.0, 1.0),
+            .expected = status::ok,
+            .evaluations = 131,
+            .best = false },
+        { .name = "x^-0.875 [0,1]",
+            .run = run_counted(power_875, 0.0, 1.0),
+            .expected = status::ok,
+            .evaluations = 151,
+            .best = false },
+        { .name = "x^-0.875 [0,1] 1e-12",
+            .run = run_counted(power_875, 0.0, 1.0, { .rel_tol = 1e-12 }),
+            .expected = status::ok,
+            .evaluations = 151,
+            .best = false },
+        { .name = "a peak of width 1e-2 at 0.42",
+            .run = run_counted([](double x) { return 1.0 / (1e-4 + (x - 0.42) * (x - 0.42)); }, 0.0, 1.0),
+            .expected = status::ok,
+            .evaluations = 3602,
+            .best = false },
         // The cap, 10 levels, with no stagnation rule: unbounded estimates, no best.
-        { "1/x [0,1] (the cap, the table's end)", run_counted(+ts_reciprocal, 0.0, 1.0), status::not_converged, 5159,
-          false },
-        { "1/x^2 [0,1] (the cap, a value not finite)", run_counted([](double x) { return 1.0 / (x * x); }, 0.0, 1.0),
-          status::not_converged, 3022, false },
+        { .name = "1/x [0,1] (the cap, the table's end)",
+            .run = run_counted(+ts_reciprocal, 0.0, 1.0),
+            .expected = status::not_converged,
+            .evaluations = 5159,
+            .best = false },
+        { .name = "1/x^2 [0,1] (the cap, a value not finite)",
+            .run = run_counted([](double x) { return 1.0 / (x * x); }, 0.0, 1.0),
+            .expected = status::not_converged,
+            .evaluations = 3022,
+            .best = false },
         // The table's end with the geometric end term (D1) refuses x^-(127/128) at 1e-4, with an honest best (below).
-        { "x^-(127/128) [0,1] 1e-4", run_counted(power_127, 0.0, 1.0, { .rel_tol = 1e-4 }), status::not_converged,
-          5159, true },
+        { .name = "x^-(127/128) [0,1] 1e-4",
+            .run = run_counted(power_127, 0.0, 1.0, { .rel_tol = 1e-4 }),
+            .expected = status::not_converged,
+            .evaluations = 5159,
+            .best = true },
         // The rounding cut and its sliver (D3).
-        { "1 on [1, 1 + 1e-9]", run_counted([](double) { return 1.0; }, 1.0, 1.0 + 1e-9), status::ok, 89, false },
-        { "1 on [1000, 1001] rel 0", run_counted([](double) { return 1.0; }, 1000.0, 1001.0, { .rel_tol = 0.0 }),
-          status::ok, 109, false },
-        { "1e300 on [0, 3 denorm_min]", run_counted([](double) { return 1e300; }, 0.0, 3.0 * dmin), status::ok, 27,
-          false },
-        { "(1 - x)^-0.875 [0,1] (the power-law end term)",
-          run_counted([](double x) { return power_875(1.0 - x); }, 0.0, 1.0), status::not_converged, 3690, true },
+        { .name = "1 on [1, 1 + 1e-9]",
+            .run = run_counted([](double) { return 1.0; }, 1.0, 1.0 + 1e-9),
+            .expected = status::ok,
+            .evaluations = 89,
+            .best = false },
+        { .name = "1 on [1000, 1001] rel 0",
+            .run = run_counted([](double) { return 1.0; }, 1000.0, 1001.0, { .rel_tol = 0.0 }),
+            .expected = status::ok,
+            .evaluations = 109,
+            .best = false },
+        { .name = "1e300 on [0, 3 denorm_min]",
+            .run = run_counted([](double) { return 1e300; }, 0.0, 3.0 * dmin),
+            .expected = status::ok,
+            .evaluations = 27,
+            .best = false },
+        { .name = "(1 - x)^-0.875 [0,1] (the power-law end term)",
+            .run = run_counted([](double x) { return power_875(1.0 - x); }, 0.0, 1.0),
+            .expected = status::not_converged,
+            .evaluations = 3690,
+            .best = true },
         // Values that are not finite (PHASE3_API.md D).
-        { "sqrt(x - 0.5) [0,1]", run_counted([nan](double x) { return x >= 0.5 ? root_of(x - 0.5) : nan; }, 0.0, 1.0),
-          status::non_finite, 5, false },
-        { "sqrt(x - 0.01) [0,1]",
-          run_counted([nan](double x) { return x >= 0.01 ? root_of(x - 0.01) : nan; }, 0.0, 1.0), status::non_finite,
-          6, false },
-        { "NaN on |x - 0.3| < 0.05",
-          run_counted([nan](double x) { return std::abs(x - 0.3) < 0.05 ? nan : 1.0; }, 0.0, 1.0), status::non_finite,
-          15, false },
+        { .name = "sqrt(x - 0.5) [0,1]",
+            .run = run_counted([nan](double x) { return x >= 0.5 ? root_of(x - 0.5) : nan; }, 0.0, 1.0),
+            .expected = status::non_finite,
+            .evaluations = 5,
+            .best = false },
+        { .name = "sqrt(x - 0.01) [0,1]",
+            .run = run_counted([nan](double x) { return x >= 0.01 ? root_of(x - 0.01) : nan; }, 0.0, 1.0),
+            .expected = status::non_finite,
+            .evaluations = 6,
+            .best = false },
+        { .name = "NaN on |x - 0.3| < 0.05",
+            .run = run_counted([nan](double x) { return std::abs(x - 0.3) < 0.05 ? nan : 1.0; }, 0.0, 1.0),
+            .expected = status::non_finite,
+            .evaluations = 15,
+            .best = false },
         // A NaN region of width 0.02 between the nodes: no sampling sees it.
-        { "NaN on |x - 0.3| < 0.01 (missed)",
-          run_counted([nan](double x) { return std::abs(x - 0.3) < 0.01 ? nan : 1.0; }, 0.0, 1.0), status::ok, 121,
-          false },
-        { "1/sqrt x, NaN below 1e-300 (a tail)",
-          run_counted([nan](double x) { return x < 1e-300 ? nan : 1.0 / root_of(x); }, 0.0, 1.0), status::ok, 131,
-          false },
+        { .name = "NaN on |x - 0.3| < 0.01 (missed)",
+            .run = run_counted([nan](double x) { return std::abs(x - 0.3) < 0.01 ? nan : 1.0; }, 0.0, 1.0),
+            .expected = status::ok,
+            .evaluations = 121,
+            .best = false },
+        { .name = "1/sqrt x, NaN below 1e-300 (a tail)",
+            .run = run_counted([nan](double x) { return x < 1e-300 ? nan : 1.0 / root_of(x); }, 0.0, 1.0),
+            .expected = status::ok,
+            .evaluations = 131,
+            .best = false },
         // Noise that never resolves, at rel 0: the cap, with an honest best.
-        { "e^x (1 + 1e-10 h(x)) rel 0",
-          run_counted([](double x) { return taylor_exp(x) * (1.0 + 1e-10 * noise_of(x)); }, 0.0, 1.0,
-                      { .rel_tol = 0.0 }),
-          status::not_converged, 3711, true },
+        { .name = "e^x (1 + 1e-10 h(x)) rel 0",
+            .run = run_counted(
+                [](double x) { return taylor_exp(x) * (1.0 + 1e-10 * noise_of(x)); }, 0.0, 1.0, { .rel_tol = 0.0 }),
+            .expected = status::not_converged,
+            .evaluations = 3711,
+            .best = true },
         // Interior features: honest failures (use the default).
-        { "the step at 0.3 (Kahaner 2)", run_counted([](double x) { return x >= 0.3 ? 1.0 : 0.0; }, 0.0, 1.0),
-          status::not_converged, 2066, true },
-        { "|x - 0.37|", run_counted([](double x) { return std::abs(x - 0.37); }, 0.0, 1.0), status::not_converged, 3718,
-          true },
+        { .name = "the step at 0.3 (Kahaner 2)",
+            .run = run_counted([](double x) { return x >= 0.3 ? 1.0 : 0.0; }, 0.0, 1.0),
+            .expected = status::not_converged,
+            .evaluations = 2066,
+            .best = true },
+        { .name = "|x - 0.37|",
+            .run = run_counted([](double x) { return std::abs(x - 0.37); }, 0.0, 1.0),
+            .expected = status::not_converged,
+            .evaluations = 3718,
+            .best = true },
         // No point of double strictly inside.
-        { "1 on [1, nextafter(1)]", run_counted([](double) { return 1.0; }, 1.0, std::nextafter(1.0, 2.0)),
-          status::not_converged, 0, false },
+        { .name = "1 on [1, nextafter(1)]",
+            .run = run_counted([](double) { return 1.0; }, 1.0, std::nextafter(1.0, 2.0)),
+            .expected = status::not_converged,
+            .evaluations = 0,
+            .best = false },
         // A term that overflows ends the run at once: the centre's, (10 / 2) 1e308.
-        { "1e308 on [0, 10]", run_counted([](double) { return 1e308; }, 0.0, 10.0), status::non_finite, 1, false },
-    };
+        { .name = "1e308 on [0, 10]",
+            .run = run_counted([](double) { return 1e308; }, 0.0, 10.0),
+            .expected = status::non_finite,
+            .evaluations = 1,
+            .best = false },
+    });
     for (Case const &c : cases) {
         INFO(c.name);
         auto const &r = c.run.first;
@@ -578,7 +662,7 @@ TEST_CASE("quadrature: tanh_sinh: values not finite")
 {
     // In the tail (comp < eps beyond every kept point) a value that is not finite cuts the side, as for 1/x^2 at the
     // points nearest 0; elsewhere it is non_finite, with no best, whatever the type.
-    qd::Failure<double> const invalid{ qd::error::non_finite, std::nullopt };
+    qd::Failure<double> const invalid{ .reason = qd::error::non_finite, .best = std::nullopt };
     CHECK(qd::integrate<tanh_sinh>([](double x) { return std::sqrt(x - 0.5); }, 0.0, 1.0) == std::unexpected(invalid));
     CHECK(qd::integrate<tanh_sinh>([](double x) { return std::log(x - 0.25); }, 0.0, 1.0) == std::unexpected(invalid));
     auto const tail = qd::integrate<tanh_sinh>([](double x) { return x < 1e-300 ? dinf : std::log(x); }, 0.0, 1.0);
@@ -608,9 +692,10 @@ static_assert(ts_square_result && nxx::math::abs(ts_square_result->value - 9.0) 
 static_assert(ts_runge_result
               && nxx::math::abs(ts_runge_result->value - 0.78539816339744831) <= ts_runge_result->abs_error
               && ts_runge_result->abs_error <= 1.5e-8 * 0.7854);
-static_assert(ts_reciprocal_result == std::unexpected(qd::Failure<double>{ qd::error::not_converged, std::nullopt }));
+static_assert(ts_reciprocal_result
+              == std::unexpected(qd::Failure<double>{ .reason = qd::error::not_converged, .best = std::nullopt }));
 static_assert(qd::integrate<tanh_sinh>([](double) { return std::numeric_limits<double>::quiet_NaN(); }, 0.0, 1.0)
-              == std::unexpected(qd::Failure<double>{ qd::error::non_finite, std::nullopt }));
+              == std::unexpected(qd::Failure<double>{ .reason = qd::error::non_finite, .best = std::nullopt }));
 static_assert(ts_square_float && nxx::math::abs(ts_square_float->value - 9.0f) <= ts_square_float->abs_error);
 static_assert(ts_square_long && nxx::math::abs(ts_square_long->value - 9.0L) <= ts_square_long->abs_error);
 
@@ -646,7 +731,7 @@ TEST_CASE("quadrature: tanh_sinh: the substitution for a singularity at an end o
     auto const half = qd::integrate<tanh_sinh>([](double u) { return 1.0 / root_of(u * (2.0 - u)); }, 0.0, 1.0);
     REQUIRE(half.has_value());
     CHECK(error_of(2.0 * half->value, pi) <= 2.0 * half->abs_error);
-    CHECK(error_of(2.0 * half->value, pi) <= 1.5e-8 * 3.1416);
+    CHECK(error_of(2.0 * half->value, pi) <= 1.5e-8 * std::numbers::pi);
 }
 
 TEST_CASE("quadrature: tanh_sinh: the fallback to the default")
@@ -663,10 +748,10 @@ TEST_CASE("quadrature: tanh_sinh: the fallback to the default")
     auto const log_of = [](double x) { return std::log(x); };
     int calls = 0;
     int alone = 0;
-    auto const logarithm = with_fallback(Counted{ log_of, &calls }, 0.0, 1.0);
-    (void)qd::integrate<tanh_sinh>(Counted{ log_of, &alone }, 0.0, 1.0);
+    auto const logarithm = with_fallback(Counted{ .fn = log_of, .count = &calls }, 0.0, 1.0);
+    (void)qd::integrate<tanh_sinh>(Counted{ .fn = log_of, .count = &alone }, 0.0, 1.0); // NOLINT(bugprone-unused-return-value): called for its effect on fn
     REQUIRE(logarithm.has_value());
-    CHECK(calls == alone);
+    CHECK(calls == alone); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
     CHECK(error_of(logarithm->value, "-1") <= logarithm->abs_error);
     // x^-0.99 at 1e-4: TanhSinh fails honestly, and the default's ok (99.47 +- 0.0099, an error of 0.53) contradicts
     // TanhSinh's best (99.92 +- 0.099), so TanhSinh's failure stands; or_else alone returned that false success.

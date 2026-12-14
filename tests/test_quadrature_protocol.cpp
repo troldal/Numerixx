@@ -86,7 +86,7 @@ namespace {
         struct State
         {
             T a, b, h, sum, abs_sum, previous;
-            int level;
+            int level = 0;
             qd::Step<T> step;
         };
 
@@ -94,7 +94,7 @@ namespace {
         template<nxx::real T>
         static constexpr bool exact_step(T const &width, int k)
         {
-            T const n = T(1 << k);
+            T const n = T(1 << k); // NOLINT(bugprone-signed-bitwise)
             T const h = T(width / n);
             return h > T(0) && T(h * n) == width;
         }
@@ -113,7 +113,7 @@ namespace {
         }
 
         template<nxx::real T, typename F>
-        constexpr std::expected<State<T>, qd::Failure<T>> start(F &fn, T const &a, T const &b) const
+        constexpr std::expected<State<T>, qd::Failure<T>> start(F &fn, T const &a, T const &b) const // cppcheck-suppress functionStatic
         {
             qd::Failure<T> const invalid{ qd::error::non_finite, std::nullopt };
             T const width = T(b - a);
@@ -131,10 +131,10 @@ namespace {
         }
 
         template<nxx::real T, typename F>
-        constexpr std::expected<void, qd::Failure<T>> advance(F &fn, State<T> &s) const
+        constexpr std::expected<void, qd::Failure<T>> advance(F &fn, State<T> &s) const // cppcheck-suppress functionStatic
         {
             ++s.level;
-            int const n = 1 << s.level;
+            int const n = 1 << s.level; // NOLINT(bugprone-signed-bitwise)
             s.h = T(T(s.b - s.a) / T(n));
             for (int i = 1; i < n; i += 2) {
                 T x = T(s.a + T(T(i) * s.h));
@@ -150,7 +150,7 @@ namespace {
         }
 
         template<nxx::real T>
-        constexpr std::expected<void, qd::Failure<T>> settle(State<T> &) const
+        constexpr std::expected<void, qd::Failure<T>> settle(State<T> & /*s*/) const // cppcheck-suppress functionStatic
         { return {}; }
     };
     static_assert(qd::iterative_method<Trapezoid, double>);
@@ -162,17 +162,20 @@ namespace {
         constexpr MoveOnly() = default;
         MoveOnly(MoveOnly const &) = delete;
         constexpr MoveOnly(MoveOnly &&) = default;
+        MoveOnly &operator=(MoveOnly const &) = delete;
+        constexpr MoveOnly &operator=(MoveOnly &&) = default;
+        constexpr ~MoveOnly() = default;
 
         template<nxx::real T, typename F>
-        constexpr std::expected<qd::state_t<qd::Romberg, T, F>, qd::Failure<T>> start(F &fn, T const &a, T const &b) const
+        constexpr std::expected<qd::state_t<qd::Romberg, T, F>, qd::Failure<T>> start(F &fn, T const &a, T const &b) const // cppcheck-suppress functionStatic
         { return qd::Romberg{}.start(fn, a, b); }
 
         template<typename F, typename S>
-        constexpr auto advance(F &fn, S &s) const -> decltype(qd::Romberg{}.advance(fn, s))
+        constexpr auto advance(F &fn, S &s) const -> decltype(qd::Romberg{}.advance(fn, s)) // cppcheck-suppress functionStatic
         { return qd::Romberg{}.advance(fn, s); }
 
         template<typename S>
-        constexpr auto settle(S &s) const -> decltype(qd::Romberg{}.settle(s))
+        constexpr auto settle(S &s) const -> decltype(qd::Romberg{}.settle(s)) // cppcheck-suppress functionStatic
         { return qd::Romberg{}.settle(s); }
     };
     static_assert(qd::iterative_method<MoveOnly, double> && !std::copy_constructible<MoveOnly>);
@@ -185,31 +188,36 @@ namespace {
     };
 
     constexpr std::expected<OneStep, qd::Failure<double>> one_step(double fa, double const &a, double const &b)
-    { return OneStep{ qd::Step<double>{ .current = qd::Integral<double>{ (b - a) * fa, 0.0 }, .exhausted = true } }; }
+    {
+        return OneStep{ qd::Step<double>{
+            .current = qd::Integral<double>{ .value = (b - a) * fa, .abs_error = 0.0 }, .exhausted = true } };
+    }
 
     struct PointerOnly
     {
-        constexpr std::expected<OneStep, qd::Failure<double>> start(double (*fn)(double const &), double const &a,
+        constexpr std::expected<OneStep, qd::Failure<double>> start(double (*fn)(double const &), double const &a, // cppcheck-suppress functionStatic // NOLINT(readability-convert-member-functions-to-static)
             double const &b) const
         { return one_step(fn(a), a, b); }
 
-        constexpr std::expected<void, qd::Failure<double>> advance(double (*)(double const &), OneStep &) const
+        constexpr std::expected<void, qd::Failure<double>> advance(double (* /*fn*/)(double const &), // cppcheck-suppress functionStatic // NOLINT(readability-convert-member-functions-to-static)
+            OneStep & /*s*/) const
         { return {}; }
 
-        constexpr std::expected<void, qd::Failure<double>> settle(OneStep &) const
+        constexpr std::expected<void, qd::Failure<double>> settle(OneStep & /*s*/) const // cppcheck-suppress functionStatic // NOLINT(readability-convert-member-functions-to-static)
         { return {}; }
     };
 
     struct ReferenceOnly
     {
-        constexpr std::expected<OneStep, qd::Failure<double>> start(double (&fn)(double const &), double const &a,
+        constexpr std::expected<OneStep, qd::Failure<double>> start(double (&fn)(double const &), double const &a, // cppcheck-suppress [functionStatic, constParameterReference] ; fn names a function // NOLINT(readability-convert-member-functions-to-static)
             double const &b) const
         { return one_step(fn(a), a, b); }
 
-        constexpr std::expected<void, qd::Failure<double>> advance(double (&)(double const &), OneStep &) const
+        constexpr std::expected<void, qd::Failure<double>> advance(double (& /*fn*/)(double const &), // cppcheck-suppress functionStatic // NOLINT(readability-convert-member-functions-to-static)
+            OneStep & /*s*/) const
         { return {}; }
 
-        constexpr std::expected<void, qd::Failure<double>> settle(OneStep &) const
+        constexpr std::expected<void, qd::Failure<double>> settle(OneStep & /*s*/) const // cppcheck-suppress functionStatic // NOLINT(readability-convert-member-functions-to-static)
         { return {}; }
     };
 
@@ -225,7 +233,7 @@ namespace {
         Seen *seen = nullptr;
 
         template<nxx::real T, typename F>
-        constexpr std::expected<qd::Integral<T>, qd::Failure<T>> estimate(F &, T const &a, T const &b,
+        constexpr std::expected<qd::Integral<T>, qd::Failure<T>> estimate(F & /*fn*/, T const &a, T const &b,
             qd::Criteria<T> const &c) const
         {
             *seen = Seen{ a, b, c.abs_tol, c.rel_tol, seen->calls + 1 };
@@ -236,12 +244,12 @@ namespace {
     // An estimating method that takes infinite ends (PHASE4_API.md A): the spy, opted in.
     struct UnboundedSpy
     {
-        static constexpr bool infinite_ends = true;
+        static constexpr bool infinite_ends = true; // cppcheck-suppress unusedStructMember ; read by takes_infinite_ends
 
         Seen *seen = nullptr;
 
         template<nxx::real T, typename F>
-        constexpr std::expected<qd::Integral<T>, qd::Failure<T>> estimate(F &, T const &a, T const &b,
+        constexpr std::expected<qd::Integral<T>, qd::Failure<T>> estimate(F & /*fn*/, T const &a, T const &b,
             qd::Criteria<T> const &c) const
         {
             *seen = Seen{ a, b, c.abs_tol, c.rel_tol, seen->calls + 1 };
@@ -256,14 +264,15 @@ namespace {
         R result;
 
         template<typename F>
-        constexpr R estimate(F &, double const &, double const &, qd::Criteria<double> const &) const
+        constexpr R
+            estimate(F & /*fn*/, double const & /*a*/, double const & /*b*/, qd::Criteria<double> const & /*c*/) const
         { return result; }
     };
 
     struct NaNRule
     {
         template<typename F>
-        constexpr std::expected<double, qd::error> apply(F &, double const &, double const &) const
+        constexpr std::expected<double, qd::error> apply(F & /*fn*/, double const & /*a*/, double const & /*b*/) const // cppcheck-suppress functionStatic
         { return std::numeric_limits<double>::quiet_NaN(); }
     };
 
@@ -271,14 +280,14 @@ namespace {
     struct WrongReturn
     {
         template<nxx::real T, typename F>
-        constexpr T apply(F &, T const &, T const &) const
+        [[nodiscard]] constexpr T apply(F & /*fn*/, T const & /*a*/, T const & /*b*/) const // cppcheck-suppress functionStatic
         { return T(0); }
     };
 
     struct NotConst
     {
         template<nxx::real T, typename F>
-        constexpr std::expected<T, qd::error> apply(F &, T const &, T const &)
+        constexpr std::expected<T, qd::error> apply(F & /*fn*/, T const & /*a*/, T const & /*b*/) // cppcheck-suppress functionStatic
         { return T(0); }
     };
 
@@ -293,24 +302,25 @@ namespace {
         };
 
         template<typename F>
-        constexpr std::expected<State, qd::Failure<double>> start(F &, double const &, double const &) const
+        constexpr std::expected<State, qd::Failure<double>>
+            start(F & /*fn*/, double const & /*a*/, double const & /*b*/) const // cppcheck-suppress functionStatic
         { return State{}; }
 
         template<typename F>
         requires AdvanceByValue
-        constexpr std::expected<void, qd::Failure<double>> advance(F &, State) const
+        constexpr std::expected<void, qd::Failure<double>> advance(F & /*fn*/, State /*s*/) const
         { return {}; }
 
         template<typename F>
         requires(!AdvanceByValue)
-        constexpr std::expected<void, qd::Failure<double>> advance(F &, State &) const
+        constexpr std::expected<void, qd::Failure<double>> advance(F & /*fn*/, State & /*s*/) const
         { return {}; }
 
-        constexpr std::expected<void, qd::Failure<double>> settle(State const &) const
+        constexpr std::expected<void, qd::Failure<double>> settle(State const & /*s*/) const
         requires SettleByConstReference
         { return {}; }
 
-        constexpr std::expected<void, qd::Failure<double>> settle(State &) const
+        constexpr std::expected<void, qd::Failure<double>> settle(State & /*s*/) const // cppcheck-suppress functionStatic
         requires(!SettleByConstReference)
         { return {}; }
     };
@@ -323,11 +333,12 @@ namespace {
         };
 
         template<typename F>
-        constexpr std::expected<State, qd::Failure<double>> start(F &, double const &, double const &) const
+        constexpr std::expected<State, qd::Failure<double>>
+            start(F & /*fn*/, double const & /*a*/, double const & /*b*/) const // cppcheck-suppress functionStatic
         { return State{}; }
 
         template<typename F>
-        constexpr std::expected<void, qd::Failure<double>> advance(F &, State &) const
+        constexpr std::expected<void, qd::Failure<double>> advance(F & /*fn*/, State & /*s*/) const // cppcheck-suppress functionStatic
         { return {}; }
     };
 
@@ -339,7 +350,7 @@ namespace {
         std::array<qd::Step<double>, 4> steps;
         int settle_at = -1;
         qd::Step<double> settled{};
-        std::optional<qd::Failure<double>> fail_start{};
+        std::optional<qd::Failure<double>> fail_start{}; // NOLINT(readability-redundant-member-init): the {} quiets -Wmissing-field-initializers
         int fail_advance_at = -1;
         int fail_settle_at = -1;
         int *settles = nullptr;  // counted where given
@@ -347,24 +358,27 @@ namespace {
 
         struct State
         {
-            int i;
+            int i = 0;
             qd::Step<double> step;
         };
 
-        static constexpr qd::Failure<double> scripted_failure{ qd::error::not_converged, qd::Integral<double>{ 7, 1 } };
+        static constexpr qd::Failure<double> scripted_failure{ .reason = qd::error::not_converged,
+            .best = qd::Integral<double>{ .value = 7, .abs_error = 1 } };
 
         template<typename F>
-        constexpr std::expected<State, qd::Failure<double>> start(F &, double const &, double const &) const
+        constexpr std::expected<State, qd::Failure<double>>
+            start(F & /*fn*/, double const & /*a*/, double const & /*b*/) const
         {
             if (fail_start) return std::unexpected(*fail_start);
-            return State{ 0, steps[0] };
+            return State{ .i = 0, .step = steps[0] };
         }
 
         template<typename F>
-        constexpr std::expected<void, qd::Failure<double>> advance(F &, State &s) const
+        constexpr std::expected<void, qd::Failure<double>> advance(F & /*fn*/, State &s) const
         {
             // The loop never advances an exhausted step: a call there would be reported as non_finite.
-            if (s.step.exhausted) return std::unexpected(qd::Failure<double>{ qd::error::non_finite, std::nullopt });
+            if (s.step.exhausted)
+                return std::unexpected(qd::Failure<double>{ .reason = qd::error::non_finite, .best = std::nullopt });
             if (advances != nullptr) ++*advances;
             if (s.i == fail_advance_at) return std::unexpected(scripted_failure);
             ++s.i;
@@ -383,9 +397,9 @@ namespace {
     static_assert(qd::iterative_method<Scripted, double>);
 
     constexpr double cubic(double x) { return x * x * x - x; }
-    constexpr double one(double) { return 1.0; }
+    constexpr double one(double /*x*/) { return 1.0; }
     constexpr double runge(double x) { return 1.0 / (1.0 + x * x); }
-    constexpr double unit(double const &) { return 1.0; }
+    constexpr double unit(double const & /*x*/) { return 1.0; }
     constexpr auto quiet = [](qd::Step<double> const &) {};
     constexpr auto generic_square = [](auto const &x) { return x * x; };
 
@@ -400,12 +414,12 @@ namespace {
     concept braced_method = requires { qd::integrate<M>(square, 0.0, 1.0, { 3 }); };
 
     // The scripted steps (meets rel_tol 1e-2 on 2, or not).
-    constexpr qd::Integral<double> two{ 2.0, 1e-3 };
-    constexpr qd::Integral<double> wide_two{ 2.0, 1.0 };
+    constexpr qd::Integral<double> two{ .value = 2.0, .abs_error = 1e-3 };
+    constexpr qd::Integral<double> wide_two{ .value = 2.0, .abs_error = 1.0 };
     constexpr qd::Step<double> pass{ .current = two };
     constexpr qd::Step<double> miss{ .current = wide_two };
     constexpr qd::Criteria<double> loose{ .rel_tol = 1e-2 };
-    constexpr qd::Failure<double> non_finite{ qd::error::non_finite, std::nullopt };
+    constexpr qd::Failure<double> non_finite{ .reason = qd::error::non_finite, .best = std::nullopt };
 
     template<typename R>
     constexpr R negated(R r)
@@ -460,7 +474,7 @@ static_assert(qd::integrate(MoveOnly{}, qd::observer(quiet), runge, 1.0, 0.0, { 
 // integrate() agree on a method that takes fn only as such: one that takes the pointer is both a method and
 // accepted, and one that takes a reference to the function is neither. (The rule is exact: (2 - 0) 1.)
 static_assert(qd::iterative_method<PointerOnly, double> && integrable_unit<PointerOnly>);
-static_assert(qd::integrate<PointerOnly>(unit, 0.0, 2.0) == qd::Integral<double>{ 2.0, 0.0 });
+static_assert(qd::integrate<PointerOnly>(unit, 0.0, 2.0) == qd::Integral<double>{ .value = 2.0, .abs_error = 0.0 });
 static_assert(!qd::iterative_method<ReferenceOnly, double> && !integrable_unit<ReferenceOnly>);
 // Today's calls with a generic lambda as fn still resolve: no overload calls an argument on trial.
 static_assert(qd::integrate<qd::Romberg>(generic_square, 0.0, 1.0, { .rel_tol = 1e-12 }).has_value());
@@ -503,7 +517,7 @@ static_assert(qd::integrate<qd::TanhSinh>(runge, dinf, -dinf)
 TEST_CASE("quadrature: protocol: reversed ends give exactly the negated result")
 {
     auto const peak = [](double x) { return 1.0 / ((x - 0.3) * (x - 0.3) + 1e-4); };
-    for (double tol : { 1e-6, 1e-10, 0.0 }) {
+    for (double const tol : { 1e-6, 1e-10, 0.0 }) {
         qd::Criteria<double> const c{ .rel_tol = tol };
         CHECK(qd::integrate<qd::Romberg>(runge, 1.25, 0.0, c) == negated(qd::integrate<qd::Romberg>(runge, 0.0, 1.25, c)));
         CHECK(qd::integrate<qd::Romberg>(peak, 1.0, -0.5, c) == negated(qd::integrate<qd::Romberg>(peak, -0.5, 1.0, c)));
@@ -553,43 +567,51 @@ TEST_CASE("quadrature: protocol: an estimating method receives the ends in order
 
     // A method that opts in to infinite ends receives them in order (b - a and a/2 + b/2 are its to avoid), the
     // result negated for reversed ends; a NaN end and the same infinity twice never reach it.
-    CHECK(qd::integrate(UnboundedSpy{ &seen }, square, dinf, 0.0) == qd::Integral<double>{ -1.0, 0.0 });
+    CHECK(qd::integrate(UnboundedSpy{ .seen = &seen }, square, dinf, 0.0) == qd::Integral<double>{ -1.0, 0.0 });
     CHECK(seen.calls == 1);
     CHECK(seen.a == 0.0);
     CHECK(seen.b == dinf);
-    CHECK(qd::integrate(UnboundedSpy{ &seen }, square, dinf, -dinf) == qd::Integral<double>{ -1.0, 0.0 });
+    CHECK(qd::integrate(UnboundedSpy{ .seen = &seen }, square, dinf, -dinf) == qd::Integral<double>{ -1.0, 0.0 });
     CHECK(seen.calls == 2);
     CHECK(seen.a == -dinf);
     CHECK(seen.b == dinf);
-    CHECK(qd::integrate(UnboundedSpy{ &seen }, square, -dinf, 1.0) == qd::Integral<double>{ 1.0, 0.0 });
+    CHECK(qd::integrate(UnboundedSpy{ .seen = &seen }, square, -dinf, 1.0) == qd::Integral<double>{ 1.0, 0.0 });
     CHECK(seen.calls == 3);
     CHECK(seen.a == -dinf);
     CHECK(seen.b == 1.0);
-    CHECK(qd::integrate(UnboundedSpy{ &seen }, square, dnan, dinf) == std::unexpected(non_finite));
-    CHECK(qd::integrate(UnboundedSpy{ &seen }, square, -dinf, -dinf) == qd::Integral<double>{ 0.0, 0.0 });
+    CHECK(qd::integrate(UnboundedSpy{ .seen = &seen }, square, dnan, dinf) == std::unexpected(non_finite));
+    CHECK(qd::integrate(UnboundedSpy{ .seen = &seen }, square, -dinf, -dinf) == qd::Integral<double>{ 0.0, 0.0 });
     CHECK(seen.calls == 3);
 }
 
 // --- The checked results ----------------------------------------------------------------------------------------------
 
 using broken = std::expected<qd::Integral<double>, qd::Failure<double>>;
-static_assert(qd::integrate(Returning<broken>{ qd::Integral<double>{ dnan, 0.0 } }, one, 0.0, 1.0)
+static_assert(qd::integrate(Returning<broken>{ qd::Integral<double>{ .value = dnan, .abs_error = 0.0 } }, one, 0.0, 1.0)
               == std::unexpected(non_finite));
-static_assert(qd::integrate(Returning<broken>{ qd::Integral<double>{ 1.0, -1.0 } }, one, 0.0, 1.0)
+static_assert(qd::integrate(Returning<broken>{ qd::Integral<double>{ .value = 1.0, .abs_error = -1.0 } }, one, 0.0, 1.0)
               == std::unexpected(non_finite));
-static_assert(qd::integrate(Returning<broken>{ qd::Integral<double>{ 1.0, dinf } }, one, 0.0, 1.0)
+static_assert(qd::integrate(Returning<broken>{ qd::Integral<double>{ .value = 1.0, .abs_error = dinf } }, one, 0.0, 1.0)
               == std::unexpected(non_finite));
 // A best only with not_converged, and only a sound one.
-static_assert(qd::integrate(Returning<broken>{ std::unexpected(qd::Failure<double>{ qd::error::non_finite, two }) }, one,
-                  0.0, 1.0)
+static_assert(qd::integrate(Returning<broken>{ std::unexpected(
+                                qd::Failure<double>{ .reason = qd::error::non_finite, .best = two }) },
+                  one,
+                  0.0,
+                  1.0)
+              == std::unexpected(non_finite));
+static_assert(qd::integrate(Returning<broken>{ std::unexpected(qd::Failure<double>{ .reason = qd::error::not_converged,
+                                .best = qd::Integral<double>{ .value = dnan, .abs_error = 0.0 } }) },
+                  one,
+                  0.0,
+                  1.0)
               == std::unexpected(non_finite));
 static_assert(qd::integrate(Returning<broken>{ std::unexpected(
-                                qd::Failure<double>{ qd::error::not_converged, qd::Integral<double>{ dnan, 0.0 } }) },
-                  one, 0.0, 1.0)
-              == std::unexpected(non_finite));
-static_assert(qd::integrate(Returning<broken>{ std::unexpected(qd::Failure<double>{ qd::error::not_converged, two }) }, one,
-                  0.0, 1.0)
-              == std::unexpected(qd::Failure<double>{ qd::error::not_converged, two }));
+                                qd::Failure<double>{ .reason = qd::error::not_converged, .best = two }) },
+                  one,
+                  0.0,
+                  1.0)
+              == std::unexpected(qd::Failure<double>{ .reason = qd::error::not_converged, .best = two }));
 static_assert(qd::integrate(NaNRule{}, one, 0.0, 1.0) == std::unexpected(qd::error::non_finite));
 
 TEST_CASE("quadrature: protocol: a result that breaks the contract is non_finite")
@@ -607,32 +629,64 @@ TEST_CASE("quadrature: protocol: a result that breaks the contract is non_finite
 
 // Each branch, by the scripted method, in constant evaluation (the run-time twins are in the test case below).
 // Not ready: it goes on; ready and passing: success.
-static_assert(qd::integrate(Scripted{ { qd::Step<double>{ .current = two, .ready = false }, pass, miss, miss } }, one, 0.0,
-                  1.0, loose)
-              == two);
+static_assert(
+    qd::integrate(Scripted{ .steps = { qd::Step<double>{ .current = two, .ready = false }, pass, miss, miss } },
+        one,
+        0.0,
+        1.0,
+        loose)
+    == two);
 // Ready with no current, not exhausted: it goes on.
-static_assert(qd::integrate(Scripted{ { qd::Step<double>{}, pass, miss, miss } }, one, 0.0, 1.0, loose) == two);
+static_assert(
+    qd::integrate(Scripted{ .steps = { qd::Step<double>{}, pass, miss, miss } }, one, 0.0, 1.0, loose) == two);
 // Passing but untrusted: not_converged with it as the best.
-static_assert(qd::integrate(Scripted{ { qd::Step<double>{ .current = two, .trusted = false }, miss, miss, miss } }, one,
-                  0.0, 1.0, loose)
-              == std::unexpected(qd::Failure<double>{ qd::error::not_converged, two }));
+static_assert(
+    qd::integrate(Scripted{ .steps = { qd::Step<double>{ .current = two, .trusted = false }, miss, miss, miss } },
+        one,
+        0.0,
+        1.0,
+        loose)
+    == std::unexpected(qd::Failure<double>{ .reason = qd::error::not_converged, .best = two }));
 // Exhausted and failing: not_converged with the best; without one where current is empty; exhausted before ready.
-static_assert(qd::integrate(Scripted{ { miss, qd::Step<double>{ .current = wide_two, .exhausted = true }, miss, miss } },
-                  one, 0.0, 1.0, loose)
-              == std::unexpected(qd::Failure<double>{ qd::error::not_converged, wide_two }));
-static_assert(qd::integrate(Scripted{ { miss, qd::Step<double>{ .exhausted = true }, miss, miss } }, one, 0.0, 1.0, loose)
-              == std::unexpected(qd::Failure<double>{ qd::error::not_converged, std::nullopt }));
-static_assert(qd::integrate(Scripted{ { qd::Step<double>{ .current = two, .ready = false, .exhausted = true }, miss, miss,
-                                  miss } },
-                  one, 0.0, 1.0, loose)
-              == std::unexpected(qd::Failure<double>{ qd::error::not_converged, two }));
+static_assert(
+    qd::integrate(Scripted{ .steps = { miss, qd::Step<double>{ .current = wide_two, .exhausted = true }, miss, miss } },
+        one,
+        0.0,
+        1.0,
+        loose)
+    == std::unexpected(qd::Failure<double>{ .reason = qd::error::not_converged, .best = wide_two }));
+static_assert(qd::integrate(Scripted{ .steps = { miss, qd::Step<double>{ .exhausted = true }, miss, miss } },
+                  one,
+                  0.0,
+                  1.0,
+                  loose)
+              == std::unexpected(qd::Failure<double>{ .reason = qd::error::not_converged, .best = std::nullopt }));
+static_assert(
+    qd::integrate(
+        Scripted{
+            .steps = { qd::Step<double>{ .current = two, .ready = false, .exhausted = true }, miss, miss, miss } },
+        one,
+        0.0,
+        1.0,
+        loose)
+    == std::unexpected(qd::Failure<double>{ .reason = qd::error::not_converged, .best = two }));
 // Passing before settle and failing after: it goes on from the settled step, here to a success at the next step.
-static_assert(qd::integrate(Scripted{ { pass, pass, miss, miss }, 0, miss }, one, 0.0, 1.0, loose) == two);
+static_assert(qd::integrate(Scripted{ .steps = { pass, pass, miss, miss }, .settle_at = 0, .settled = miss },
+                  one,
+                  0.0,
+                  1.0,
+                  loose)
+              == two);
 // Passing, then failing after settle while exhausted (Phase 2's double settle): not_converged with the settled best.
-static_assert(qd::integrate(Scripted{ { qd::Step<double>{ .current = two, .exhausted = true }, miss, miss, miss }, 0,
-                                  qd::Step<double>{ .current = wide_two, .exhausted = true } },
-                  one, 0.0, 1.0, loose)
-              == std::unexpected(qd::Failure<double>{ qd::error::not_converged, wide_two }));
+static_assert(
+    qd::integrate(Scripted{ .steps = { qd::Step<double>{ .current = two, .exhausted = true }, miss, miss, miss },
+                      .settle_at = 0,
+                      .settled = qd::Step<double>{ .current = wide_two, .exhausted = true } },
+        one,
+        0.0,
+        1.0,
+        loose)
+    == std::unexpected(qd::Failure<double>{ .reason = qd::error::not_converged, .best = wide_two }));
 // A Failure from start, advance or settle is returned as it is.
 static_assert(qd::integrate(Scripted{ .steps = { pass, miss, miss, miss }, .fail_start = Scripted::scripted_failure },
                   one, 0.0, 1.0, loose)
@@ -643,23 +697,46 @@ static_assert(qd::integrate(Scripted{ .steps = { miss, pass, miss, miss }, .fail
               == std::unexpected(Scripted::scripted_failure));
 // A step that cannot be tested is non_finite, before any arithmetic on it (a NaN would not be a constant expression):
 // a current that is not finite, an attainable error that is infinite, NaN or negative.
-static_assert(qd::integrate(Scripted{ { qd::Step<double>{ .current = qd::Integral<double>{ dnan, 0.0 } }, miss, miss,
-                                  miss } },
-                  one, 0.0, 1.0, { .rel_tol = 0.0 })
-              == std::unexpected(non_finite));
-static_assert(qd::integrate(Scripted{ { qd::Step<double>{ .current = two, .attainable = dinf }, miss, miss, miss } }, one,
-                  0.0, 1.0, loose)
-              == std::unexpected(non_finite));
-static_assert(qd::integrate(Scripted{ { qd::Step<double>{ .current = two, .attainable = dnan }, miss, miss, miss } }, one,
-                  0.0, 1.0, loose)
-              == std::unexpected(non_finite));
-static_assert(qd::integrate(Scripted{ { qd::Step<double>{ .current = two, .attainable = -1.0 }, miss, miss, miss } }, one,
-                  0.0, 1.0, loose)
-              == std::unexpected(non_finite));
+static_assert(
+    qd::integrate(
+        Scripted{ .steps = { qd::Step<double>{ .current = qd::Integral<double>{ .value = dnan, .abs_error = 0.0 } },
+                      miss,
+                      miss,
+                      miss } },
+        one,
+        0.0,
+        1.0,
+        { .rel_tol = 0.0 })
+    == std::unexpected(non_finite));
+static_assert(
+    qd::integrate(Scripted{ .steps = { qd::Step<double>{ .current = two, .attainable = dinf }, miss, miss, miss } },
+        one,
+        0.0,
+        1.0,
+        loose)
+    == std::unexpected(non_finite));
+static_assert(
+    qd::integrate(Scripted{ .steps = { qd::Step<double>{ .current = two, .attainable = dnan }, miss, miss, miss } },
+        one,
+        0.0,
+        1.0,
+        loose)
+    == std::unexpected(non_finite));
+static_assert(
+    qd::integrate(Scripted{ .steps = { qd::Step<double>{ .current = two, .attainable = -1.0 }, miss, miss, miss } },
+        one,
+        0.0,
+        1.0,
+        loose)
+    == std::unexpected(non_finite));
 // The attainable error lets a ready step stop: an estimate of 1 meets max(0, 1e-2 * 2, attainable 1).
-static_assert(qd::integrate(Scripted{ { qd::Step<double>{ .current = wide_two, .attainable = 1.0 }, miss, miss, miss } },
-                  one, 0.0, 1.0, loose)
-              == wide_two);
+static_assert(
+    qd::integrate(Scripted{ .steps = { qd::Step<double>{ .current = wide_two, .attainable = 1.0 }, miss, miss, miss } },
+        one,
+        0.0,
+        1.0,
+        loose)
+    == wide_two);
 
 TEST_CASE("quadrature: protocol: the loop's branches")
 {
@@ -676,19 +753,19 @@ TEST_CASE("quadrature: protocol: the loop's branches")
               0.0, 1.0, loose)
           == two);
     CHECK(settles == 1);
-    CHECK(advances == 1);
+    CHECK(advances == 1); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
 
     reset();
     CHECK(qd::integrate(counted(Scripted{ { miss, qd::Step<double>{ .exhausted = true }, miss, miss } }), one, 0.0, 1.0,
               loose)
           == std::unexpected(qd::Failure<double>{ qd::error::not_converged, std::nullopt }));
-    CHECK(advances == 1); // never advanced from the exhausted step
+    CHECK(advances == 1); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter // never advanced from the exhausted step
 
     // Passing before settle and failing after it: settle, go on, then pass and settle again.
     reset();
     CHECK(qd::integrate(counted(Scripted{ { pass, pass, miss, miss }, 0, miss }), one, 0.0, 1.0, loose) == two);
     CHECK(settles == 2);
-    CHECK(advances == 1);
+    CHECK(advances == 1); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
 
     // Phase 2's double settle: passing, failing after settle, exhausted: settled twice, the settled best returned.
     reset();
@@ -697,7 +774,7 @@ TEST_CASE("quadrature: protocol: the loop's branches")
               one, 0.0, 1.0, loose)
           == std::unexpected(qd::Failure<double>{ qd::error::not_converged, wide_two }));
     CHECK(settles == 2);
-    CHECK(advances == 0);
+    CHECK(advances == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
 
     // The same branches with an observer: the same decisions, settle forwarded, a report per start and advance.
     reset();
@@ -715,7 +792,7 @@ TEST_CASE("quadrature: protocol: the loop's branches")
               qd::observer(count_reports), one, 0.0, 1.0, loose)
           == std::unexpected(qd::Failure<double>{ qd::error::not_converged, wide_two }));
     CHECK(settles == 2);
-    CHECK(reports == 1);
+    CHECK(reports == 1); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
 }
 
 TEST_CASE("quadrature: protocol: the loop's branches at run time")
@@ -785,7 +862,7 @@ TEST_CASE("quadrature: protocol: an observer reports each step and changes nothi
     SUBCASE("Romberg: a step per level, level k at 2^k + 1 evaluations, the last step the result")
     {
         int count = 0;
-        auto const e = Counted<double (*)(double)>{ [](double x) { return std::exp(x); }, &count };
+        auto const e = Counted<double (*)(double)>{ .fn = [](double x) { return std::exp(x); }, .count = &count };
         std::vector<std::pair<int, qd::Step<double>>> steps;
         auto const record = [&](qd::Step<double> const &s) { steps.emplace_back(count, s); };
         auto const r = qd::integrate<qd::Romberg>(qd::observer(record), e, 0.0, 1.0, { .rel_tol = 1e-12 });
@@ -793,7 +870,7 @@ TEST_CASE("quadrature: protocol: an observer reports each step and changes nothi
         count = 0;
         REQUIRE(r.has_value());
         CHECK(r == qd::integrate<qd::Romberg>(e, 0.0, 1.0, { .rel_tol = 1e-12 }));
-        CHECK(count == total);
+        CHECK(count == total); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
         REQUIRE(!steps.empty());
         for (std::size_t i = 0; i < steps.size(); ++i) {
             CAPTURE(i);
@@ -806,8 +883,9 @@ TEST_CASE("quadrature: protocol: an observer reports each step and changes nothi
     SUBCASE("Gauss-Kronrod: the mesh, then 30 evaluations per bisection; a mesh-only run's step is the result")
     {
         int count = 0;
-        auto const peak = Counted<double (*)(double)>{ [](double x) { return 1.0 / ((x - 0.3) * (x - 0.3) + 1e-6); },
-            &count };
+        auto const peak =
+            Counted<double (*)(double)>{ .fn = [](double x) { return 1.0 / ((x - 0.3) * (x - 0.3) + 1e-6); },
+                .count = &count };
         std::vector<int> evaluations;
         auto const record = [&](qd::Step<double> const &) { evaluations.push_back(count); };
         auto const r = qd::integrate<gk15>(qd::observer(record), peak, 0.0, 1.0, { .rel_tol = 1e-10 });
@@ -843,12 +921,13 @@ TEST_CASE("quadrature: protocol: an observer reports each step and changes nothi
 
         int calls = 0;
         auto counting = [&calls, n = 0](qd::Step<double> const &) mutable { calls = ++n; };
-        (void)qd::integrate(qd::Romberg{}, qd::observer(counting), runge, 0.0, 1.0, { .rel_tol = 1e-10 });
+        (void)qd::integrate(qd::Romberg{}, qd::observer(counting), runge, 0.0, 1.0, { .rel_tol = 1e-10 }); // NOLINT(bugprone-unused-return-value): called for its effect on fn
         CHECK(calls == static_cast<int>(recorder.steps.size()));
     }
     SUBCASE("a method that cannot be copied is observed, and reports Romberg's steps")
     {
-        std::vector<qd::Step<double>> steps, romberg;
+        std::vector<qd::Step<double>> steps;
+    std::vector<qd::Step<double>> romberg;
         auto const keep = [&steps](qd::Step<double> const &s) { steps.push_back(s); };
         auto const keep_romberg = [&romberg](qd::Step<double> const &s) { romberg.push_back(s); };
         MoveOnly const m;
@@ -884,7 +963,8 @@ static_assert(qd::integrate<Midpoint>(square, 0.0, dinf) == std::unexpected(qd::
 // The trapezoidal rule on x^3 - x over [-1, 2] errs by exactly (h^2 / 12) (f'(2) - f'(-1)) = 3 h^2 / 4
 // (Euler-Maclaurin ends after one term: f''' is constant). Its change between levels is 9 h^2 / 4, at most
 // 1e-6 * 9/4 first at level 12 (h = 3 / 4096), where every node, product and sum is exact in double: 9/4 + 27 / 2^26.
-static_assert(*qd::integrate<Trapezoid>(cubic, -1.0, 2.0, { .rel_tol = 1e-6 }) == qd::Integral<double>{ 2.25 + 27.0 / 67108864.0, 81.0 / 67108864.0 });
+static_assert(*qd::integrate<Trapezoid>(cubic, -1.0, 2.0, { .rel_tol = 1e-6 })
+              == qd::Integral<double>{ .value = 2.25 + 27.0 / 67108864.0, .abs_error = 81.0 / 67108864.0 });
 
 TEST_CASE("quadrature: protocol: methods of one's own")
 {
@@ -893,11 +973,12 @@ TEST_CASE("quadrature: protocol: methods of one's own")
     SUBCASE("a fixed rule evaluates fn only inside the interval")
     {
         int outside = 0;
-        auto const quarter = Confined{ [](double) { return 0.25; }, -dmax, dmax, &outside };
+        auto const quarter =
+            Confined{ .fn = [](double) { return 0.25; }, .lo = -dmax, .hi = dmax, .outside = &outside };
         CHECK(qd::integrate(Midpoint{}, quarter, -dmax, dmax) == std::unexpected(qd::error::non_finite));
-        auto const linear = Confined{ [](double x) { return x; }, 0.0, 1.0, &outside };
+        auto const linear = Confined{ .fn = [](double x) { return x; }, .lo = 0.0, .hi = 1.0, .outside = &outside };
         CHECK(qd::integrate(Midpoint{ .panels = 7 }, linear, 1.0, 0.0).has_value());
-        CHECK(outside == 0);
+        CHECK(outside == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
     }
     SUBCASE("an iterative method: e^x over [0, 1]")
     {
@@ -919,13 +1000,14 @@ TEST_CASE("quadrature: protocol: methods of one's own")
         // 1.5 D would round to 2 D and sample 14 D. So the method reports exhausted at level 2, before it is ready:
         // not_converged, with the level-2 sum of the constant 1, exactly 12 D, as the best, and fn never outside.
         int outside = 0;
-        auto const constant = Confined{ [](double) { return 1.0; }, 0.0, 12.0 * dmin, &outside };
+        auto const constant =
+            Confined{ .fn = [](double) { return 1.0; }, .lo = 0.0, .hi = 12.0 * dmin, .outside = &outside };
         auto const r = qd::integrate(Trapezoid{}, constant, 0.0, 12.0 * dmin);
         REQUIRE(!r.has_value());
         CHECK(r.error().reason == qd::error::not_converged);
         REQUIRE(r.error().best.has_value());
         CHECK(r.error().best->value == 12.0 * dmin);
-        CHECK(outside == 0);
+        CHECK(outside == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
     }
     SUBCASE("a combinator over a library method")
     {
@@ -953,7 +1035,7 @@ TEST_CASE("quadrature: protocol: methods of one's own")
         auto const r = qd::integrate(SquareAtLowerEnd<gk15>{}, inv_sqrt50, bin50(0), bin50(1), { .rel_tol = 1e-40 });
         REQUIRE(r.has_value());
         CHECK(error_of(r->value, "2") <= 8.0 * eps_of<bin50>());
-        auto const cos_sqrt_et = [](bin50_et const &x) -> bin50_et { return bin50_et(cos(x) / sqrt(x)); };
+        auto const cos_sqrt_et = [](bin50_et const &x) -> bin50_et { return { cos(x) / sqrt(x) }; };
         auto const c = qd::integrate(SquareAtLowerEnd<gk15>{}, cos_sqrt_et, bin50_et(0), bin50_et(1), { .rel_tol = 1e-30 });
         REQUIRE(c.has_value());
         CHECK(error_of(c->value, "1.809048475800544162949576733665114291615983641191003479196640074902159") <= c->abs_error);

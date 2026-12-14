@@ -17,10 +17,13 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <cmath>
 #include <format>
 #include <functional>
 #include <limits>
+#include <numbers>
+#include <type_traits>
 #include <utility>
 
 using namespace quadrature_check;
@@ -29,20 +32,20 @@ namespace {
 
     // |B_2m| / (2m)! for 2m = 2, 4, ..., 34 (mpmath, 20 digits): the Bernoulli numbers of the bound, up to the cap's
     // level 16.
-    constexpr double bernoulli_over_factorial[] = {
+    constexpr auto bernoulli_over_factorial = std::to_array<double>({
         8.3333333333333333333e-2,  1.3888888888888888889e-3,  3.3068783068783068783e-5,  8.2671957671957671958e-7,
         2.0876756987868098979e-8,  5.2841901386874931848e-10, 1.3382536530684678833e-11, 3.3896802963225828668e-13,
         8.5860620562778445641e-15, 2.174868698558061873e-16,  5.5090028283602295152e-18, 1.3954464685812523341e-19,
         3.5347070396294674717e-21, 8.9535174270375468504e-23, 2.2679524523376830603e-24, 5.7447906688722024453e-26,
         1.4551724756148649019e-27,
-    };
+    });
 
     // The level k at which a run stopped, from its evaluations 2^k + 1.
     int level_of(int evaluations)
     {
         int k = 0;
-        while ((1 << k) + 1 < evaluations) ++k;
-        REQUIRE((1 << k) + 1 == evaluations);
+        while ((1 << k) + 1 < evaluations) ++k; // NOLINT(bugprone-signed-bitwise)
+        REQUIRE((1 << k) + 1 == evaluations); // NOLINT(bugprone-signed-bitwise)
         return k;
     }
 
@@ -50,16 +53,17 @@ namespace {
     // max |f^(2k+2)| = exp(log_max_derivative); 0 for a polynomial of degree below 2k + 2 (log = -inf).
     double truncation(int k, double width, double log_max_derivative)
     {
-        double const m = static_cast<double>(k);
-        double const bound = std::exp((2.0 * m + 3.0) * std::log(width) - m * (m + 1.0) * std::log(2.0)
-                                      + std::log(bernoulli_over_factorial[k]) + log_max_derivative);
+        auto const m = static_cast<double>(k);
+        double const bound =
+            std::exp((2.0 * m + 3.0) * std::log(width) - m * (m + 1.0) * std::numbers::ln2
+                     + std::log(bernoulli_over_factorial[static_cast<std::size_t>(k)]) + log_max_derivative);
         REQUIRE(std::isfinite(bound)); // a bound that overflowed would pass every check
         return bound;
     }
 
     // log max |f^(2k+2)| for 1 / (1 + x^2): at most log (2k + 2)! (f = Im 1 / (x - i), |x - i| >= 1).
     double runge_derivative(int k)
-    { return std::lgamma(2.0 * k + 3.0); }
+    { return std::lgamma(2.0 * k + 3.0); } // NOLINT(concurrency-mt-unsafe)
 
     // Romberg's rounding: 14 eps L1 of its own, and fn's rho L1 through weights whose absolute values sum below 1.97.
     double rounding(double eps, double rho, double l1)
@@ -71,14 +75,15 @@ namespace {
 
     // A run with its evaluations counted.
     template<typename T, typename F>
-    std::pair<std::expected<qd::Integral<T>, qd::Failure<T>>, int> counted(F fn, T a, T b, qd::Criteria<T> c = {})
+    std::pair<std::expected<qd::Integral<T>, qd::Failure<T>>, int>
+        counted(F const &fn, T const &a, T const &b, qd::Criteria<T> const &c = {})
     {
         int n = 0;
-        auto const r = qd::integrate<qd::Romberg>(Counted<F>{ fn, &n }, a, b, c);
+        auto const r = qd::integrate<qd::Romberg>(Counted<std::decay_t<F>>{ fn, &n }, a, b, c);
         return { r, n };
     }
 
-    constexpr double pi = 3.141592653589793;
+    constexpr double pi = std::numbers::pi;
     constexpr double no_derivative = -std::numeric_limits<double>::infinity(); // the truncation of a low polynomial
     constexpr auto runge = [](double x) { return 1.0 / (1.0 + x * x); };
     constexpr auto kink = [](double x) { return x < 0.2 ? 0.2 - x : x - 0.2; };
@@ -120,7 +125,8 @@ static_assert(
     nxx::math::abs(qd::integrate<qd::Romberg>([](long double x) { return x * x; }, 0.0L, 3.0L).value().value - 9.0L)
     <= 14.0L * std::numeric_limits<long double>::epsilon() * 9.0L);
 // The defaults, and the overload's constraint: only Romberg takes criteria, and both ends deduce T.
-static_assert(qd::Criteria<double>{} == qd::Criteria<double>{ 0.0, nxx::math::root_epsilon<2, double>() });
+static_assert(
+    qd::Criteria<double>{} == qd::Criteria<double>{ .abs_tol = 0.0, .rel_tol = nxx::math::root_epsilon<2, double>() });
 static_assert(qd::Criteria<double>{}.rel_tol > 1.49e-8 && qd::Criteria<double>{}.rel_tol < 1.50e-8);
 template<typename A, typename B>
 concept romberg_integrable = requires(A a, B b) { qd::integrate<qd::Romberg>(square, a, b); };
@@ -131,41 +137,88 @@ TEST_CASE("quadrature: romberg: evaluation counts in double")
     // The prototype's counts (docs/quadrature/design.md), for fn of + - * / and sqrt.
     struct Case
     {
-        char const *name;
+        char const *name = nullptr;
         std::pair<std::expected<qd::Integral<double>, qd::Failure<double>>, int> run;
-        bool ok;
-        int evaluations;
+        bool ok = false;
+        int evaluations = 0;
     };
     auto const sqrt_fn = [](double x) { return std::sqrt(x); };
-    Case const cases[] = {
-        { "1/(1+x^2) [0,1]", counted(runge, 0.0, 1.0), true, 33 },
-        { "1/(1+x^2) [0,1] 1e-14", counted(runge, 0.0, 1.0, { .rel_tol = 1e-14 }), true, 257 },
-        { "1/(1+x^2) [0,1] rel 0", counted(runge, 0.0, 1.0, { .rel_tol = 0.0 }), true, 257 },
-        { "1/(1+x^2) [1,0]", counted(runge, 1.0, 0.0), true, 33 },
-        { "1/(1+x^2) rel 1e300", counted(runge, 0.0, 1.0, { .rel_tol = 1e300 }), true, 17 },
-        { "1/(1+x^2) abs 1e300", counted(runge, 0.0, 1.0, { .abs_tol = 1e300 }), true, 17 },
-        { "x^2 [0,3]", counted(square, 0.0, 3.0), true, 17 },
-        { "x^2 [0,3] 1e-14", counted(square, 0.0, 3.0, { .rel_tol = 1e-14 }), true, 17 },
-        { "x^2 [3,0]", counted(square, 3.0, 0.0), true, 17 },
-        { "x^3 [-1,1]", counted(cube, -1.0, 1.0), true, 17 },
-        { "|x-1/5| [0,1]", counted(kink, 0.0, 1.0), true, 16385 },
-        { "|x-1/5| [0,1] 1e-14", counted(kink, 0.0, 1.0, { .rel_tol = 1e-14 }), false, 65537 },
-        { "sqrt x [0,1]", counted(sqrt_fn, 0.0, 1.0), true, 65537 },
-        { "sqrt x [0,1] 1e-14", counted(sqrt_fn, 0.0, 1.0, { .rel_tol = 1e-14 }), false, 65537 },
-        { "1e308 [0,1e-10]", counted([](double) { return 1e308; }, 0.0, 1e-10), true, 17 },
-        { "1e-310 [0,1e10]", counted([](double) { return 1e-310; }, 0.0, 1e10), true, 17 },
-        { "0 [-max,max]", counted([](double) { return 0.0; }, -dmax, dmax), true, 17 },
-        { "1e-300 [-max,max]", counted([](double) { return 1e-300; }, -dmax, dmax), true, 17 },
-        { "1e300 [0,3dmin]", counted([](double) { return 1e300; }, 0.0, 3.0 * dmin), true, 17 },
-        { "zero samples [0,1]", counted(zero_samples, 0.0, 1.0), true, 17 },
-        { "nan inside", counted([](double x) { return x == 0.5 ? dnan : x; }, 0.0, 1.0), false, 3 },
-        { "inf at an end", counted([](double x) { return x == 1.0 ? dinf : x; }, 0.0, 1.0), false, 2 },
-        { "estimate overflows", counted(estimate_overflow, 0.0, 1.0), false, 3 },
-        { "denorm_min [-max,max]", counted([](double) { return dmin; }, -dmax, dmax), true, 17 },
-        { "0 inside [D,3D], 1e300 outside",
-          counted([](double x) { return x < dmin || x > 3.0 * dmin ? 1e300 : 0.0; }, dmin, 3.0 * dmin), true, 17 },
-        { "R(2,2) overflows", counted(diagonal_overflow, 0.0, 1.0), false, 5 },
-    };
+    auto const cases = std::to_array<Case>({
+        { .name = "1/(1+x^2) [0,1]", .run = counted(runge, 0.0, 1.0), .ok = true, .evaluations = 33 },
+        { .name = "1/(1+x^2) [0,1] 1e-14",
+            .run = counted(runge, 0.0, 1.0, { .rel_tol = 1e-14 }),
+            .ok = true,
+            .evaluations = 257 },
+        { .name = "1/(1+x^2) [0,1] rel 0",
+            .run = counted(runge, 0.0, 1.0, { .rel_tol = 0.0 }),
+            .ok = true,
+            .evaluations = 257 },
+        { .name = "1/(1+x^2) [1,0]", .run = counted(runge, 1.0, 0.0), .ok = true, .evaluations = 33 },
+        { .name = "1/(1+x^2) rel 1e300",
+            .run = counted(runge, 0.0, 1.0, { .rel_tol = 1e300 }),
+            .ok = true,
+            .evaluations = 17 },
+        { .name = "1/(1+x^2) abs 1e300",
+            .run = counted(runge, 0.0, 1.0, { .abs_tol = 1e300 }),
+            .ok = true,
+            .evaluations = 17 },
+        { .name = "x^2 [0,3]", .run = counted(square, 0.0, 3.0), .ok = true, .evaluations = 17 },
+        { .name = "x^2 [0,3] 1e-14",
+            .run = counted(square, 0.0, 3.0, { .rel_tol = 1e-14 }),
+            .ok = true,
+            .evaluations = 17 },
+        { .name = "x^2 [3,0]", .run = counted(square, 3.0, 0.0), .ok = true, .evaluations = 17 },
+        { .name = "x^3 [-1,1]", .run = counted(cube, -1.0, 1.0), .ok = true, .evaluations = 17 },
+        { .name = "|x-1/5| [0,1]", .run = counted(kink, 0.0, 1.0), .ok = true, .evaluations = 16385 },
+        { .name = "|x-1/5| [0,1] 1e-14",
+            .run = counted(kink, 0.0, 1.0, { .rel_tol = 1e-14 }),
+            .ok = false,
+            .evaluations = 65537 },
+        { .name = "sqrt x [0,1]", .run = counted(sqrt_fn, 0.0, 1.0), .ok = true, .evaluations = 65537 },
+        { .name = "sqrt x [0,1] 1e-14",
+            .run = counted(sqrt_fn, 0.0, 1.0, { .rel_tol = 1e-14 }),
+            .ok = false,
+            .evaluations = 65537 },
+        { .name = "1e308 [0,1e-10]",
+            .run = counted([](double) { return 1e308; }, 0.0, 1e-10),
+            .ok = true,
+            .evaluations = 17 },
+        { .name = "1e-310 [0,1e10]",
+            .run = counted([](double) { return 1e-310; }, 0.0, 1e10),
+            .ok = true,
+            .evaluations = 17 },
+        { .name = "0 [-max,max]",
+            .run = counted([](double) { return 0.0; }, -dmax, dmax),
+            .ok = true,
+            .evaluations = 17 },
+        { .name = "1e-300 [-max,max]",
+            .run = counted([](double) { return 1e-300; }, -dmax, dmax),
+            .ok = true,
+            .evaluations = 17 },
+        { .name = "1e300 [0,3dmin]",
+            .run = counted([](double) { return 1e300; }, 0.0, 3.0 * dmin),
+            .ok = true,
+            .evaluations = 17 },
+        { .name = "zero samples [0,1]", .run = counted(zero_samples, 0.0, 1.0), .ok = true, .evaluations = 17 },
+        { .name = "nan inside",
+            .run = counted([](double x) { return x == 0.5 ? dnan : x; }, 0.0, 1.0),
+            .ok = false,
+            .evaluations = 3 },
+        { .name = "inf at an end",
+            .run = counted([](double x) { return x == 1.0 ? dinf : x; }, 0.0, 1.0),
+            .ok = false,
+            .evaluations = 2 },
+        { .name = "estimate overflows", .run = counted(estimate_overflow, 0.0, 1.0), .ok = false, .evaluations = 3 },
+        { .name = "denorm_min [-max,max]",
+            .run = counted([](double) { return dmin; }, -dmax, dmax),
+            .ok = true,
+            .evaluations = 17 },
+        { .name = "0 inside [D,3D], 1e300 outside",
+            .run = counted([](double x) { return x < dmin || x > 3.0 * dmin ? 1e300 : 0.0; }, dmin, 3.0 * dmin),
+            .ok = true,
+            .evaluations = 17 },
+        { .name = "R(2,2) overflows", .run = counted(diagonal_overflow, 0.0, 1.0), .ok = false, .evaluations = 5 },
+    });
     for (Case const &c : cases) {
         INFO(c.name);
         CHECK(c.run.first.has_value() == c.ok);
@@ -182,58 +235,146 @@ TEST_CASE("quadrature: romberg: accuracy in double")
     // about 100 times the errors measured (7.7e-17 and 3.1e-17): a worst-case bound on rounding, not a sharp one.
     struct Case
     {
-        char const *name;
+        char const *name = nullptr;
         std::function<double(double)> fn;
-        double a;
-        double b;
+        double a = 0;
+        double b = 0;
         qd::Criteria<double> criteria;
-        char const *ref;
+        char const *ref = nullptr;
         std::function<double(int)> log_derivative;
-        double rho;
-        double l1;
+        double rho = 0;
+        double l1 = 0;
     };
     auto const exp_fn = [](double x) { return std::exp(x); };
     auto const e_derivative = [](int) { return 1.0; };                  // log e
     auto const flat = [](int) { return no_derivative; };                // a polynomial of degree below 2k + 2
-    auto const sin2_derivative = [](int k) { return (2.0 * k + 1.0) * std::log(2.0); }; // (1 - cos 2x) / 2
-    Case const cases[] = {
+    auto const sin2_derivative = [](int k) { return (2.0 * k + 1.0) * std::numbers::ln2; }; // (1 - cos 2x) / 2
+    auto const cases = std::to_array<Case>({
         // 1 / (1 + x^2) = pi / 4: rho = 2 eps (three roundings).
-        { "1/(1+x^2)", runge, 0.0, 1.0, {}, pi_over_4, runge_derivative, 2.0 * deps, 0.7854 },
-        { "1/(1+x^2) 1e-14", runge, 0.0, 1.0, { .rel_tol = 1e-14 }, pi_over_4, runge_derivative, 2.0 * deps, 0.7854 },
+        { .name = "1/(1+x^2)",
+            .fn = runge,
+            .a = 0.0,
+            .b = 1.0,
+            .criteria = {},
+            .ref = pi_over_4,
+            .log_derivative = runge_derivative,
+            .rho = 2.0 * deps,
+            .l1 = 0.7854 },
+        { .name = "1/(1+x^2) 1e-14",
+            .fn = runge,
+            .a = 0.0,
+            .b = 1.0,
+            .criteria = { .rel_tol = 1e-14 },
+            .ref = pi_over_4,
+            .log_derivative = runge_derivative,
+            .rho = 2.0 * deps,
+            .l1 = 0.7854 },
         // e^x = e - 1: std::exp within 2 ulps. At k = 4 the bound is 5.4e-14 (the prototype's error: 3.3e-14).
-        { "e^x", exp_fn, 0.0, 1.0, {}, e_minus_1, e_derivative, 2.0 * deps, 1.7183 },
-        { "e^x 1e-14", exp_fn, 0.0, 1.0, { .rel_tol = 1e-14 }, e_minus_1, e_derivative, 2.0 * deps, 1.7183 },
+        { .name = "e^x",
+            .fn = exp_fn,
+            .a = 0.0,
+            .b = 1.0,
+            .criteria = {},
+            .ref = e_minus_1,
+            .log_derivative = e_derivative,
+            .rho = 2.0 * deps,
+            .l1 = 1.7183 },
+        { .name = "e^x 1e-14",
+            .fn = exp_fn,
+            .a = 0.0,
+            .b = 1.0,
+            .criteria = { .rel_tol = 1e-14 },
+            .ref = e_minus_1,
+            .log_derivative = e_derivative,
+            .rho = 2.0 * deps,
+            .l1 = 1.7183 },
         // sin on [0, fl(pi)] = 1 - cos(fl(pi)) = 2 - 7.5e-33; std::sin within 2 ulps.
-        { "sin", [](double x) { return std::sin(x); }, 0.0, pi, {}, "1.999999999999999999999999999999992501201",
-          [](int) { return 0.0; }, 2.0 * deps, 2.0 },
+        { .name = "sin",
+            .fn = [](double x) { return std::sin(x); },
+            .a = 0.0,
+            .b = pi,
+            .criteria = {},
+            .ref = "1.999999999999999999999999999999992501201",
+            .log_derivative = [](int) { return 0.0; },
+            .rho = 2.0 * deps,
+            .l1 = 2.0 },
         // sin^2 on [0, 2 fl(pi)] = pi to 1e-33; rho = 3 eps (a libm sin and a product). 1.x returned 0 here after 2
         // levels (the samples at 0, pi and 2 pi vanish); the minimum of 4 levels prevents it.
-        { "sin^2",
-          [](double x) {
-              double const s = std::sin(x);
-              return s * s;
-          },
-          0.0, 2.0 * pi, {}, "3.141592653589793238462643383279502884197", sin2_derivative, 3.0 * deps, pi },
-        { "sin^2 1e-14",
-          [](double x) {
-              double const s = std::sin(x);
-              return s * s;
-          },
-          0.0, 2.0 * pi, { .rel_tol = 1e-14 }, "3.141592653589793238462643383279502884197", sin2_derivative,
-          3.0 * deps, pi },
+        { .name = "sin^2",
+            .fn =
+                [](double x) {
+                    double const s = std::sin(x);
+                    return s * s;
+                },
+            .a = 0.0,
+            .b = 2.0 * pi,
+            .criteria = {},
+            .ref = "3.141592653589793238462643383279502884197",
+            .log_derivative = sin2_derivative,
+            .rho = 3.0 * deps,
+            .l1 = pi },
+        { .name = "sin^2 1e-14",
+            .fn =
+                [](double x) {
+                    double const s = std::sin(x);
+                    return s * s;
+                },
+            .a = 0.0,
+            .b = 2.0 * pi,
+            .criteria = { .rel_tol = 1e-14 },
+            .ref = "3.141592653589793238462643383279502884197",
+            .log_derivative = sin2_derivative,
+            .rho = 3.0 * deps,
+            .l1 = pi },
         // Polynomials of degree below 2k + 2, integrated exactly by R(k, k): the rounding alone.
-        { "x^2", square, 0.0, 3.0, {}, "9", flat, deps / 2, 9.0 },
-        { "x^3", cube, -1.0, 1.0, { .rel_tol = 1e-14 }, "0", flat, deps, 0.5 },
-        { "x^3 abs 0", cube, -1.0, 1.0, { .abs_tol = 0.0, .rel_tol = 0.0 }, "0", flat, deps, 0.5 },
+        { .name = "x^2",
+            .fn = square,
+            .a = 0.0,
+            .b = 3.0,
+            .criteria = {},
+            .ref = "9",
+            .log_derivative = flat,
+            .rho = deps / 2,
+            .l1 = 9.0 },
+        { .name = "x^3",
+            .fn = cube,
+            .a = -1.0,
+            .b = 1.0,
+            .criteria = { .rel_tol = 1e-14 },
+            .ref = "0",
+            .log_derivative = flat,
+            .rho = deps,
+            .l1 = 0.5 },
+        { .name = "x^3 abs 0",
+            .fn = cube,
+            .a = -1.0,
+            .b = 1.0,
+            .criteria = { .abs_tol = 0.0, .rel_tol = 0.0 },
+            .ref = "0",
+            .log_derivative = flat,
+            .rho = deps,
+            .l1 = 0.5 },
         // Reversed ends: the negated integral, at the same level.
-        { "e^x reversed", exp_fn, 1.0, 0.0, {},
-          "-1.718281828459045235360287471352662497757247093699959574966967627724077", e_derivative, 2.0 * deps,
-          1.7183 },
+        { .name = "e^x reversed",
+            .fn = exp_fn,
+            .a = 1.0,
+            .b = 0.0,
+            .criteria = {},
+            .ref = "-1.718281828459045235360287471352662497757247093699959574966967627724077",
+            .log_derivative = e_derivative,
+            .rho = 2.0 * deps,
+            .l1 = 1.7183 },
         // 1e-300 e^x: the bound scaled by 1e-300 (log e - 300 log 10); rho = 3 eps.
-        { "1e-300 e^x", [](double x) { return 1e-300 * std::exp(x); }, 0.0, 1.0, {},
-          "1.71828182845904527841886960948e-300", [](int) { return 1.0 - 300.0 * std::log(10.0); }, 3.0 * deps,
-          1.72e-300 },
-    };
+        { .name = "1e-300 e^x",
+            .fn = [](double x) { return 1e-300 * std::exp(x); },
+            .a = 0.0,
+            .b = 1.0,
+            .criteria = {},
+            .ref = "1.71828182845904527841886960948e-300",
+            .log_derivative = [](int) { return 1.0 - 300.0 * std::numbers::ln10; },
+            .rho = 3.0 * deps,
+            .l1 = 1.72e-300 },
+    });
     for (Case const &c : cases) {
         INFO(c.name);
         auto const [r, n] = counted(c.fn, c.a, c.b, c.criteria);
@@ -261,20 +402,20 @@ TEST_CASE("quadrature: romberg: the estimate covers the error (honesty check, no
     // digits (mpmath).
     struct Case
     {
-        char const *name;
+        char const *name = nullptr;
         std::expected<qd::Integral<double>, qd::Failure<double>> r;
-        char const *ref;
+        char const *ref = nullptr;
     };
-    Case const cases[] = {
-        { "cos 1000x", qd::integrate<qd::Romberg>([](double x) { return std::cos(1000.0 * x); }, 0.0, 1.0),
-          "0.0008268795405320025602558874291092181412127" },
-        { "peak",
-          qd::integrate<qd::Romberg>([](double x) { return std::exp(-1e4 * (x - 0.5) * (x - 0.5)); }, 0.0, 1.0),
-          "0.01772453850905516027298167483341145182798" },
-        { "kink", qd::integrate<qd::Romberg>(kink, 0.0, 1.0), "0.34" },
-        { "sqrt", qd::integrate<qd::Romberg>([](double x) { return std::sqrt(x); }, 0.0, 1.0),
-          "0.6666666666666666666666666666666666666667" },
-    };
+    auto const cases = std::to_array<Case>({
+        { .name = "cos 1000x", .r = qd::integrate<qd::Romberg>([](double x) { return std::cos(1000.0 * x); }, 0.0, 1.0),
+          .ref = "0.0008268795405320025602558874291092181412127" },
+        { .name = "peak",
+          .r = qd::integrate<qd::Romberg>([](double x) { return std::exp(-1e4 * (x - 0.5) * (x - 0.5)); }, 0.0, 1.0),
+          .ref = "0.01772453850905516027298167483341145182798" },
+        { .name = "kink", .r = qd::integrate<qd::Romberg>(kink, 0.0, 1.0), .ref = "0.34" },
+        { .name = "sqrt", .r = qd::integrate<qd::Romberg>([](double x) { return std::sqrt(x); }, 0.0, 1.0),
+          .ref = "0.6666666666666666666666666666666666666667" },
+    });
     for (Case const &c : cases) {
         INFO(c.name);
         REQUIRE(c.r.has_value());
@@ -286,7 +427,7 @@ TEST_CASE("quadrature: romberg: other types")
 {
     // 1 / (1 + x^2) on [0, 1] with the default criteria, sqrt(eps) of each type, within the bound at the level the
     // run stopped at (fn's rho = 2 eps, L1 = pi / 4), and x^2 on [0, 3] within its rounding.
-    auto const check = []<typename T>(T) {
+    auto const check = []<typename T>(T const &) {
         double const eps = eps_of<T>();
         auto const fn = [](T const &x) { return T(T(1) / T(T(1) + T(x * x))); };
         auto const [r, n] = counted(fn, T(0), T(1));
@@ -318,7 +459,7 @@ TEST_CASE("quadrature: romberg: edges")
 {
     // Romberg's own edges; those of both methods with an estimate are in test_quadrature_kronrod.cpp
     // ("quadrature: estimating methods: edges").
-    qd::Failure<double> const invalid{ qd::error::non_finite, std::nullopt };
+    qd::Failure<double> const invalid{ .reason = qd::error::non_finite, .best = std::nullopt };
 
     // fn not finite at an end, and inside: non_finite with no best estimate.
     for (auto const &r : { qd::integrate<qd::Romberg>([](double x) { return 1.0 / std::sqrt(x); }, 0.0, 1.0),
