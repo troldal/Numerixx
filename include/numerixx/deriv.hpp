@@ -105,6 +105,7 @@ namespace nxx::deriv {
          * @return The member value, unchanged.
          * @since 2.0
          */
+        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): implicit by design
         constexpr operator T() const { return value; }
 
         /**
@@ -2050,7 +2051,7 @@ namespace std {
         {
             // No default: a new enumerator makes the compilers warn here (-Wswitch) until its name is added.
             string_view name = "unknown";
-            switch (e) {
+            switch (e) { // NOLINT(readability-trivial-switch): one case per enumerator, for -Wswitch
             case nxx::deriv::error::non_finite:
                 name = "non_finite";
                 break;
