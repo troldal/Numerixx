@@ -849,7 +849,7 @@ namespace nxx::roots {
         struct Joined
         {
             /** @brief The function. */
-            F *fn;
+            F *fn = nullptr;
 
             /** @brief The derivative callables, f' then f''. */
             std::tuple<Ds *...> derivatives;
@@ -1581,9 +1581,9 @@ namespace nxx::roots {
             /** @brief fn at c. */
             T fc;
             /** @brief fn is exactly 0 at c. */
-            bool zero;
+            bool zero = false;
             /** @brief No point strictly inside (not reached: the stop test meets such a bracket first). */
-            bool stuck;
+            bool stuck = false;
         };
 
         /**
@@ -1661,9 +1661,9 @@ namespace nxx::roots {
             /** @brief The upper end at the start of the iteration. */
             T b0;
             /** @brief The next step of the algorithm. */
-            int stage;
+            int stage = 0;
             /** @brief The first iteration, which uses Newton-Quadratic without e. */
-            bool first;
+            bool first = false;
             /** @brief The report. */
             Step<T> step;
         };
@@ -1770,7 +1770,7 @@ namespace nxx::roots {
             /** @brief The bracket's width at the last halving. */
             T reference;
             /** @brief Steps since then. */
-            int unhalved;
+            int unhalved = 0;
             /** @brief The report. */
             Step<T> step;
         };
@@ -1857,7 +1857,7 @@ namespace nxx::roots {
             /** @brief fn there. */
             T fm;
             /** @brief 0: the midpoint next; 1: the fit's point next. */
-            int stage;
+            int stage = 0;
             /** @brief The report. */
             Step<T> step;
         };
@@ -2810,7 +2810,7 @@ namespace nxx::roots {
          * @tparam S The state.
          */
         template<typename S>
-        inline constexpr bool is_state_result<std::expected<S, error>> = !std::is_reference_v<S>;
+        inline constexpr bool is_state_result<std::expected<S, error>> = std::negation_v<std::is_reference<S>>;
 
         /**
          * @brief A start's result: std::expected<S, error>, so that the concepts can require that shape without
@@ -2819,6 +2819,22 @@ namespace nxx::roots {
          */
         template<typename R>
         concept state_result = is_state_result<R>;
+
+        /**
+         * @brief Whether M's advance accepts its state as an rvalue, which means it takes the state by value or by
+         * const reference and so would update a copy.
+         *
+         * The method concepts reject such a method: solve() would loop for ever on the copy (PHASE7_API.md, Q17).
+         * A named concept rather than a negated nested requirement, which cppcheck cannot parse.
+         * @tparam M The method.
+         * @tparam T The real type.
+         * @tparam F fn's type.
+         * @tparam S The method's state.
+         */
+        template<typename M, typename T, typename F, typename S>
+        concept advances_a_copy = requires(M const &m, F &fn, S &st, Tolerance<T> const &t) {
+            m.advance(fn, std::move(st), t);
+        };
 
     } // namespace detail
 
@@ -2894,10 +2910,7 @@ namespace nxx::roots {
         } && requires(M const &m, F &fn, bracketing_state_t<M, T, F> &st, Tolerance<T> const &t) {
             { m.advance(fn, st, t) } -> std::same_as<std::expected<void, error>>;
             { std::as_const(st).step } -> std::same_as<Step<T> const &>;
-            // advance updates the state: one taken by value or by const reference would loop for ever on a copy
-            // (PHASE7_API.md, Q17).
-            requires !requires { m.advance(fn, std::move(st), t); };
-        };
+        } && !detail::advances_a_copy<M, T, F, bracketing_state_t<M, T, F>>;
 
     /**
      * @brief The state type of the open method M for an fn of type F: what `m.start(fn, guess, tolerance)` returns
@@ -2954,10 +2967,7 @@ namespace nxx::roots {
     } && requires(M const &m, F &fn, open_state_t<M, T, F> &st, Tolerance<T> const &t) {
         { m.advance(fn, st, t) } -> std::same_as<std::expected<void, error>>;
         { std::as_const(st).step } -> std::same_as<Step<T> const &>;
-        // advance updates the state: one taken by value or by const reference would loop on a copy (PHASE7_API.md,
-        // Q17).
-        requires !requires { m.advance(fn, std::move(st), t); };
-    };
+    } && !detail::advances_a_copy<M, T, F, open_state_t<M, T, F>>;
 
     /**
      * @brief The marker type of an observer, nxx::Observer, by which solve() tells an observer from fn.
@@ -3011,6 +3021,8 @@ namespace nxx::roots {
              * @brief The method, held for the call to solve() that observes it, so that a method that cannot be
              * copied can be observed.
              */
+            // A reference, bound when the aggregate is built, so it cannot have a default initialiser.
+            // cppcheck-suppress uninitMemberVarNoCtor
             M const &method;
 
             /** @brief The observer, called as a non-const callable: a mutable lambda can count its calls. */
@@ -3807,10 +3819,10 @@ namespace nxx::roots {
         struct SearchSide
         {
             /** @brief -1 below x0, +1 above. */
-            int direction;
+            int direction = 0;
 
             /** @brief Whether the side still searches. */
-            bool alive;
+            bool alive = false;
 
             /** @brief The side's last point where fn was finite, with fn(x0)'s sign. */
             T last;
@@ -3819,7 +3831,7 @@ namespace nxx::roots {
             std::optional<T> edge;
 
             /** @brief The probes taken towards the edge. */
-            int probes;
+            int probes = 0;
         };
 
         /**

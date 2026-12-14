@@ -479,10 +479,10 @@ namespace nxx::quadrature {
             T width;
 
             /** @brief Whether b - a is finite, which decides how a term is formed. */
-            bool finite;
+            bool finite = false;
 
             /** @brief Whether |b - a| >= 1, which decides the order of a term's products. */
-            bool wide;
+            bool wide = false;
 
             /** @brief min(a, b), the lower bound of every point. */
             T lo;
@@ -1237,7 +1237,7 @@ namespace nxx::quadrature {
             std::array<T, row_size> row;
 
             /** @brief The level. */
-            int k;
+            int k = 0;
 
             /** @brief The step: {R(k, k), max(estimate, floor)}, the floor attainable, ready from min_level. */
             Step<T> step;
@@ -1435,7 +1435,7 @@ namespace nxx::quadrature {
              * @brief The order of creation, the heap's tie-breaker, so that the order of bisection is deterministic:
              * panels of equal difference leave the heap in it.
              */
-            std::size_t order;
+            std::size_t order = 0;
         };
 
         /**
@@ -1556,7 +1556,7 @@ namespace nxx::quadrature {
             T hi;
 
             /** @brief The bisections below the panel that started the descent. */
-            int level;
+            int level = 0;
         };
 
         /**
@@ -2204,7 +2204,7 @@ namespace nxx::quadrature {
             T x_min;
 
             /** @brief The terms of the Taylor series of expm1 for |r| <= ln 2 / 2: until one is below eps / 8. */
-            int terms;
+            int terms = 0;
 
             /** @brief 2^i: the values the greedy search for k compares against. */
             std::array<T, bits> powers;
@@ -2525,7 +2525,7 @@ namespace nxx::quadrature {
             Column<T, N> w;
 
             /** @brief The nodes held: N, or fewer where the table ends. */
-            std::size_t size;
+            std::size_t size = 0;
         };
 
         /**
@@ -2616,7 +2616,7 @@ namespace nxx::quadrature {
             std::array<std::span<T const>, most> w;
 
             /** @brief The nodes of the level. */
-            int size;
+            int size = 0;
 
             /**
              * @brief @p use applied to piece P of level L, for with_level(): how the generic assembly names this
@@ -2722,10 +2722,10 @@ namespace nxx::quadrature {
             Column<T, N> x;
 
             /** @brief The nodes toward the finite end: N, or fewer where the table ends. */
-            std::size_t inward;
+            std::size_t inward = 0;
 
             /** @brief The nodes toward infinity and on the line, at most inward. */
-            std::size_t outward;
+            std::size_t outward = 0;
         };
 
         /**
@@ -2838,10 +2838,10 @@ namespace nxx::quadrature {
             std::array<Piece, most> pieces;
 
             /** @brief The nodes of the level toward the finite end. */
-            int inward;
+            int inward = 0;
 
             /** @brief The nodes of the level toward infinity and on the line, at most inward. */
-            int outward;
+            int outward = 0;
 
             /**
              * @brief @p use applied to piece P of level L, for with_level(): how the generic assembly names this
@@ -3098,7 +3098,7 @@ namespace nxx::quadrature {
              * @brief Its position, t 2^9: an integer on the finest level's grid, so that nodes of every level compare
              * exactly (detail::position).
              */
-            int position;
+            int position = 0;
 
             /** @brief The point, for its distance to the end in the power-law end term. */
             T point;
@@ -3138,10 +3138,10 @@ namespace nxx::quadrature {
              * @brief The cut, t 2^9; -1 for none: nodes at or beyond it are not sampled, so later levels stop the
              * side's sweep there.
              */
-            int cut;
+            int cut = 0;
 
             /** @brief How the side ended, which decides its end term. */
-            cut_by cause;
+            cut_by cause = cut_by::table;
 
             /** @brief The outermost kept point (position 0: the centre): Te of the end terms. */
             Kept<T> outer;
@@ -3243,7 +3243,7 @@ namespace nxx::quadrature {
             T value;
 
             /** @brief Whether no bound exists. */
-            bool unbounded;
+            bool unbounded = false;
         };
 
         /**
@@ -3461,7 +3461,7 @@ namespace nxx::quadrature {
             std::optional<T> previous;
 
             /** @brief The level. */
-            int k;
+            int k = 0;
 
             /** @brief The step: {V_k, E_k} from level 1 unless unbounded, attainable 2 F_k, ready from min_level. */
             Step<T> step;
@@ -3671,7 +3671,7 @@ namespace nxx::quadrature {
 
                 struct Sample
                 {
-                    int position;
+                    int position = 0;
                     T point;
                     T value;
                     T term;
@@ -4046,7 +4046,7 @@ namespace nxx::quadrature {
 
                 struct Sample
                 {
-                    int position;
+                    int position = 0;
                     T point;
                     T value;
                     T term;
@@ -4318,6 +4318,29 @@ namespace nxx::quadrature {
         concept expected_state = requires { typename R::value_type; }
                                  && std::same_as<R, std::expected<typename R::value_type, Failure<T>>>;
 
+        /**
+         * @brief Whether M's advance accepts its state as an rvalue, which means it takes the state by value or by
+         * const reference and so would update a copy.
+         *
+         * iterative_method rejects such a method: the loop would go on for ever (docs/roots/PHASE7_API.md, Q17). A
+         * named concept rather than a negated nested requirement, which cppcheck cannot parse.
+         * @tparam M The method.
+         * @tparam F fn's type.
+         * @tparam S The method's state.
+         */
+        template<typename M, typename F, typename S>
+        concept advances_a_copy = requires(M const &m, F &fn, S &s) { m.advance(fn, std::move(s)); };
+
+        /**
+         * @brief Whether M's settle accepts its state as an rvalue, and so would refine a copy.
+         *
+         * iterative_method rejects such a method: the refinement would be lost (docs/roots/PHASE7_API.md, Q17).
+         * @tparam M The method.
+         * @tparam S The method's state.
+         */
+        template<typename M, typename S>
+        concept settles_a_copy = requires(M const &m, S &s) { m.settle(std::move(s)); };
+
         /** @brief How an Observer stores its callable: nxx::detail::kept, shared with the other modules. */
         using nxx::detail::kept;
 
@@ -4523,11 +4546,7 @@ namespace nxx::quadrature {
         { m.advance(fn, s) } -> std::same_as<std::expected<void, Failure<T>>>;
         { m.settle(s) } -> std::same_as<std::expected<void, Failure<T>>>;
         { std::as_const(s).step } -> std::same_as<Step<T> const &>;
-        // The state by non-const reference: advance or settle taking it by value or by const reference would work on
-        // a copy, and the loop would go on for ever or skip the refinement (docs/roots/PHASE7_API.md, Q17).
-        requires !requires { m.advance(fn, std::move(s)); };
-        requires !requires { m.settle(std::move(s)); };
-    };
+    } && !detail::advances_a_copy<M, F, state_t<M, T, F>> && !detail::settles_a_copy<M, state_t<M, T, F>>;
 
     /**
      * @brief The marker type of an observer, nxx::Observer, by which integrate() tells an observer from fn.
@@ -4569,6 +4588,8 @@ namespace nxx::quadrature {
              * @brief The method, held for the call to integrate() that observes it, so that a method that cannot be
              * copied can be observed.
              */
+            // A reference, bound when the aggregate is built, so it cannot have a default initialiser.
+            // cppcheck-suppress uninitMemberVarNoCtor
             M const &method;
 
             /** @brief The observer, called as a non-const callable: a mutable lambda can count its calls. */
