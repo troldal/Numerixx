@@ -1,8 +1,9 @@
 // The examples in quadrature.hpp's comments (.planning/milestones/pre-gsd-plan.md, Milestone 4 Phase 5a): each
 // block's calls as written, with its free names defined, and the claims its comments make that the other files do not
-// already assert (those are marked where they are). The blocks with a method of one's own (Midpoint,
-// SquareAtLowerEnd, Trapezoid) are asserted in test_quadrature_protocol.cpp, beside those types. References are closed
-// forms (quadrature_check.hpp); tolerances are justified where they are used.
+// already assert (those are marked where they are). Two calls stand for sentences rather than blocks: an observed
+// Romberg run (Romberg's comment) and TanhSinh on the whole line (TanhSinh's comment). The blocks with a method of
+// one's own (Midpoint, SquareAtLowerEnd, Trapezoid) are asserted in test_quadrature_protocol.cpp, beside those types.
+// References are closed forms (quadrature_check.hpp); tolerances are justified where they are used.
 
 #include "quadrature_check.hpp"
 
@@ -33,15 +34,17 @@ TEST_CASE("quadrature: the examples of the header comments")
     CHECK(error_of(r->value, e_minus_1) <= r->abs_error);
     if (r) use(r->value, r->abs_error);
     CHECK(used == std::vector{ r->value, r->abs_error });
-    // The block's `log`, here log_step (a local named log would shadow GCC's built-in): Romberg reports after level 1
-    // and after each level until it stops, at level 4 or later, so at least four steps.
+    // Romberg's comment, "Its first Step is level 1; it is ready from level 4": observed through log_step (a local
+    // named log would shadow GCC's built-in), it reports after level 1 and after each level until it stops, at level
+    // 4 or later, so at least four steps.
     int steps = 0;
     auto const log_step = [&](qd::Step<double> const &) { ++steps; };
     auto const s = qd::integrate<qd::Romberg>(qd::observer([&](qd::Step<double> const &step) { log_step(step); }),
                                               [](double x) { return std::exp(x); }, 0.0, 1.0);
     REQUIRE(s.has_value());
     CHECK(steps >= 4);
-    // sqrt(pi): asserted in test_quadrature_infinite.cpp; here the call as written.
+    // TanhSinh's comment, x = sinh u on the whole line: e^(-x^2), sqrt(pi), asserted in test_quadrature_infinite.cpp;
+    // here the call and the honesty check.
     auto const g = qd::integrate<qd::TanhSinh>([](double x) { return std::exp(-x * x); }, -inf, inf); // sqrt(pi)
     REQUIRE(g.has_value());
     char const *const sqrt_pi = "1.772453850905516027298167483341145182797549456122387128213807789852911";
@@ -97,12 +100,13 @@ TEST_CASE("quadrature: the examples of the header comments")
     auto const failed = qd::integrate<qd::TanhSinh>([](double x) { return 1.0 / x; }, 0.0, 1.0);
     if (failed) use(failed->value, failed->abs_error);
     else if (failed.error().best) report(failed.error().best->value, failed.error().best->abs_error);
-    // 1/x: not_converged without a best (error's comment), so neither is called.
+    // 1/x: not_converged without a best (TanhSinh's Errors, integrate()'s Preconditions), so neither is called.
     REQUIRE(!failed.has_value());
     CHECK(failed.error() == qd::Failure<double>{ qd::error::not_converged, std::nullopt });
     CHECK(used == std::vector{ r->value, r->abs_error });
     CHECK(reported.empty());
 
-    // The fallback block in integrate()'s comment: asserted in test_quadrature_tanh_sinh.cpp. The observer forms:
-    // test_quadrature_protocol.cpp ("The observer"). The formatters: test_quadrature_romberg.cpp.
+    // The fallback from TanhSinh to the default is the manual's ("Handle failures", "Recover";
+    // docs/sphinx/examples/quadrature_handle_failures.cpp), asserted in test_quadrature_tanh_sinh.cpp. The observer
+    // forms: test_quadrature_protocol.cpp ("The observer"). The formatters: test_quadrature_romberg.cpp.
 }

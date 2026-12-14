@@ -1,44 +1,29 @@
 /**
  * @file
- * @brief Integrals of a real function of one variable, computed from its values: the module nxx::quadrature.
+ * @brief Integrals of a real function of one variable, computed from the function's values.
  *
- * Use it when you need the integral of f from a to b and cannot write down an antiderivative, or f exists only as a
- * program: a callable that returns f(x). integrate(fn, a, b) returns the integral and an estimate of its error by the
- * method that suits most integrands on a finite interval; integrate<M>(fn, a, b) chooses another method M:
- * - `GaussKronrod<15>`, the default: adaptive, it subdivides the interval where fn is hard, so it copes with kinks,
- *   peaks and mild endpoint singularities without being told where they are.
- * - `TanhSinh`: for a singularity at an end (log x, 1 / sqrt x), for many digits in a multiprecision type, and the one
- *   method for an infinite interval.
- * - `Romberg`: extrapolated trapezoidal sums, for teaching and comparison.
- * - `GaussLegendre<N>`: a fixed rule of N points, with no error estimate and no tolerance, so that its result is a
- *   smooth function of the parameters inside fn: the rule for an integral inside a root solve, an optimiser or another
- *   integral.
- *
- * integrate(m, fn, a, b) takes the method as a value instead, for a method with parameters. The methods with an
- * estimate return an Integral (the value and its estimated error) or a Failure (why, and the best estimate reached);
- * GaussLegendre returns a plain number or an error. Every form returns a std::expected. Numerixx itself never throws,
- * except std::bad_alloc where GaussKronrod, or TanhSinh in a type without a compile-time table, cannot allocate; the
- * result's own value() throws std::bad_expected_access on a failure, so test the result and read it with `->` or `*`.
- *
- * A method is a type, so a type of one's own works as the library's do: a fixed_rule, an iterative_method or an
- * estimating_method, whose concepts state the contract. An iterative method (GaussKronrod<15>, TanhSinh, Romberg)
- * computes one step at a time and reports a Step; integrate() runs the loop and decides when the criteria are met, and
- * observer(o) shows each Step to o, to watch a method converge.
+ * integrate(fn, a, b) returns the integral of fn from a to b and an estimate of its error, by adaptive Gauss-Kronrod,
+ * `GaussKronrod<15>`. integrate<M>(fn, a, b) names another method: `TanhSinh`, which also takes an infinite end,
+ * `Romberg`, or the fixed rule `GaussLegendre<N>`, which returns a plain number without an estimate. Criteria sets
+ * the accuracy you ask for. A method with an estimate gives you an Integral (the value and its estimated error) or a
+ * Failure (why, and the best estimate it reached), inside a std::expected: test it before you read it.
  *
  * @code
  * namespace qd = nxx::quadrature;
- * auto const r = qd::integrate([](double x) { return std::exp(x); }, 0.0, 1.0); // e - 1, 150 evaluations
- * if (r) use(r->value, r->abs_error);
- * auto const s = qd::integrate<qd::Romberg>(qd::observer([](qd::Step<double> const &step) { log(step); }),
- *                                           [](double x) { return std::exp(x); }, 0.0, 1.0);
- * auto const g = qd::integrate<qd::TanhSinh>([](double x) { return std::exp(-x * x); }, -inf, inf); // sqrt(pi)
+ * auto const r = qd::integrate([](double x) { return std::exp(x); }, 0.0, 1.0);
+ * if (r) use(r->value, r->abs_error);              // e - 1 to the last digit, estimate 1.9e-14, 150 evaluations
+ * else std::println("no integral: {}", r.error()); // from 0.0 to infinity instead: no integral: non_finite
  * @endcode
  *
- * The ends are oriented: b < a gives the negated integral, and a == b gives 0 without calling fn. An infinite end is
- * for TanhSinh only (a method opts in, see estimating_method); every other method returns error::non_finite. An
- * interval narrow against its position (|a + b| far above |b - a|) rounds each point at which fn is evaluated by about
- * eps |a + b| / 2, so the result errs by about that times the integral of |f'|: fn's conditioning, which no method
- * sees.
+ * A method can also be a type of your own that models fixed_rule, iterative_method or estimating_method. An iterative
+ * method, as GaussKronrod, TanhSinh and Romberg are, reports a Step after each step, and integrate() runs the loop
+ * and decides when to stop, so your method is stopped by the same test as the library's. Pass a method with
+ * parameters as a value, `integrate(m, fn, a, b)`, and put `observer(o)` before fn to see each Step.
+ *
+ * The manual's overview of nxx::quadrature tells the module's story, and its "Working with Numerixx" what every
+ * module shares: real types, results and errors, exceptions and compile time.
+ *
+ * @since 2.0
  */
 
 #pragma once
@@ -64,203 +49,226 @@
 #include <vector>
 
 /**
- * @brief Numerical integration (quadrature): the integral of a real function of one variable over a finite or infinite
- * interval, computed from the function's values at chosen points.
+ * @brief Integrals of real functions of one variable.
+ * @since 2.0
  */
 namespace nxx::quadrature {
 
     /**
-     * @brief Why integrate() returned no result, so that the caller can decide what to try next.
+     * @brief Why integrate() returned no result.
      *
-     * non_finite means that a number was not finite where the method cannot accept one: in the input or in fn's
-     * values. A different tolerance does not help; the interval, the method or the way fn is written must change.
-     * not_converged means that the method ran out of work before its error estimate met the request: the integral may
-     * need another method or a substitution, or it may not exist.
+     * The two values call for different responses. After non_finite a different tolerance does not help: the
+     * interval, the method or the way fn is written must change. After not_converged the integral may need another
+     * method, a substitution or a looser request, or it may not exist; Failure::best then holds the estimate the
+     * method reached, where it has one.
      *
-     * More values may be added, and a listed cause may move to a new value: a switch on it should have a default. It
-     * is formattable: std::format("{}", e) writes the enumerator's name, such as `not_converged`.
+     * More values may be added, and a cause listed here may move to a new value: a switch on it should have a
+     * default. It is formattable: std::format("{}", e) writes the enumerator's name, such as `not_converged`.
+     *
+     * @since 2.0
      */
     enum class error {
         /**
-         * A number was not finite where the method cannot accept one, so no estimate could be formed.
-         *
-         * The causes:
-         * - An end is NaN, or infinite for a method that does not take infinite ends (every method but TanhSinh).
-         * - A tolerance is negative or not finite.
-         * - fn returned a value that is not finite where the method cannot step around it. GaussKronrod: on a panel
-         *   of its initial mesh that no short bisection avoids, such as a region where fn is NaN. TanhSinh: anywhere
-         *   but within eps times the half-width of an end and beyond the points kept towards it, so that 1 / sqrt x
-         *   on [0, 1] is ok, 1/x not_converged and sqrt(x - 0.5) non_finite; towards an infinite end, anywhere its
-         *   tail rule does not apply (beyond the kept points, at a distance above 1/eps, or after a term already
-         *   negligible), so that x^50 e^-x on [0, inf) is ok and x^51 e^-x, whose last term before the overflow is
-         *   not yet negligible, non_finite.
-         * - A sum overflowed.
-         * - A method of one's own returned a result that is not finite, or reported its own failure so.
+         * A number was not finite where the method cannot accept one, so no estimate could be formed: an end, a
+         * tolerance, a value of fn or a sum. integrate() lists the causes under Errors, and each method says where it
+         * steps around a value of fn that is not finite.
          */
         non_finite,
 
         /**
-         * The method ran out of work before its error estimate met the request; Failure::best holds the estimate it
-         * reached, where it has one.
-         *
-         * The ways a method runs out:
-         * - Its cap (for TanhSinh, 10 levels).
-         * - For GaussKronrod, stagnation: its bisections stop lowering the estimate's excess over the floor (fn
-         *   noisier than the request, or a divergent integral).
-         * - For GaussKronrod, every panel final with their errors above the tolerance (a strong endpoint singularity,
-         *   or a piece where fn is not finite that a short bisection did not avoid).
-         *
-         * Romberg and GaussKronrod always give a best; a method of one's own may have none. TanhSinh has none where
-         * the interval has no point of T strictly inside, or where its bound beyond an end is unbounded: the terms grow
-         * towards the end (1/x on [0, 1] or [1, inf), a divergent integral) or converge too slowly for T's range
-         * (x^-0.999 on [0, 1]; substitute x = u^k with fn written in u, since fn(u^k) underflows and gains nothing, or
-         * use a type with a wider exponent range; the default is no better). A best from a divergent integral is a
-         * number with no meaning.
+         * The method ran out of work before its error estimate met the request. Each method lists the ways it runs
+         * out under Errors, and says when the Failure holds a best estimate.
          */
         not_converged
     };
 
     /**
-     * @brief What a method with an error estimate returns on success: the integral, and an estimate of how far it is
-     * from the exact value, to compare with the accuracy you need.
+     * @brief An integral and an estimate of its error.
      *
-     * abs_error estimates |value - exact|; it is not a bound. No method that samples fn at finitely many points can
-     * bound the error: a narrow peak between the points is missed, and an fn that vanishes at every point sampled
-     * gives 0 with the floor as its estimate, whatever its integral. For the library's methods and a != b, abs_error is
-     * never below the rounding floor (see Criteria), so an integral that is exactly 0 reports the floor, not 0; a == b
-     * gives {0, 0}. Read the members by name: members may be added in a later version, which would break a structured
-     * binding.
+     * integrate() returns one from a method with an error estimate. abs_error estimates |value - exact|; it is not a
+     * bound (see integrate()'s Accuracy), so compare it with the accuracy you need before you rely on value. From the
+     * library's methods and for a != b, abs_error is never below the rounding floor (see Criteria), so an integral
+     * that is exactly 0 reports the floor, not 0; a == b gives {0, 0}. Read the members by name: members may be added
+     * in a later version, which would break a structured binding.
      *
      * @tparam T The real type.
+     * @since 2.0
      */
     template<real T>
     struct Integral
     {
-        /** @brief The integral. */
+        /**
+         * @brief The integral of fn from a to b, as estimated.
+         * @since 2.0
+         */
         T value;
 
-        /** @brief An estimate of |value - exact|, not a bound; for the library's methods never below the floor. */
+        /**
+         * @brief An estimate of |value - exact|, not a bound; from the library's methods never below the rounding
+         * floor.
+         * @since 2.0
+         */
         T abs_error;
 
-        /** @brief Compares both members. */
+        /**
+         * @brief Compares both members.
+         * @since 2.0
+         */
         friend constexpr bool operator==(Integral const &, Integral const &) = default;
     };
 
     /**
-     * @brief What a method with an error estimate returns instead of an Integral: why it failed, and, where it ran out
-     * of work, the best estimate it reached, which may still serve a caller who can accept its error.
+     * @brief Why a method with an error estimate returned no Integral, with the best estimate it reached.
      *
-     * Formattable: std::format("{}", f) writes the reason's name, such as `not_converged`.
+     * integrate() returns one in place of an Integral. Where the method ran out of work, best may still serve you, if
+     * you can accept its error and know that the integral exists. It is formattable: std::format("{}", f) writes the
+     * reason's name, such as `not_converged`.
      *
      * @tparam T The real type.
+     * @since 2.0
      */
     template<real T>
     struct Failure
     {
-        /** @brief Why there is no result. */
+        /**
+         * @brief Why there is no result.
+         * @since 2.0
+         */
         error reason {};
 
         /**
-         * @brief For error::not_converged the last estimate and its error estimate, if the method has one; empty for
-         * non_finite. Meaningless where the integral diverges.
+         * @brief After error::not_converged, the last estimate and its error estimate, if the method has one; empty
+         * after error::non_finite.
+         *
+         * For b < a it is negated, as a result is. Where the integral diverges it is a number with no meaning.
+         *
+         * @since 2.0
          */
         std::optional<Integral<T>> best {};
 
-        /** @brief Compares both members. */
+        /**
+         * @brief Compares both members.
+         * @since 2.0
+         */
         friend constexpr bool operator==(Failure const &, Failure const &) = default;
     };
 
     /**
-     * @brief The accuracy you ask of a method with an error estimate: it stops once its estimate is at most
-     * max(abs_tol, rel_tol |value|), or at the least error it can certify.
+     * @brief The accuracy you ask of integrate(): it stops once its error estimate is at most
+     * max(abs_tol, rel_tol |value|), or at the least error the method can certify.
      *
-     * The defaults ask for about half the type's digits (rel_tol = sqrt(eps), 1.5e-8 in double), not full precision:
-     * no estimate from samples certifies the last digits. Set rel_tol for more digits; a caller who chose a 50-digit
-     * type for its digits must. Set abs_tol where the integral may be near 0 and a distance from 0 is close enough: it
-     * saves evaluations. nxx::roots::Criteria asks for full precision by default; under using-directives for both
-     * namespaces this name and `error` collide with nxx::roots', so qualify them.
+     * The defaults ask for about half the digits of T (rel_tol = sqrt(eps), 1.5e-8 in double), not full precision: no
+     * estimate from samples certifies the last digits. Set rel_tol for more digits, as you must to get the digits of
+     * a 50-digit type, and abs_tol where the integral may be near 0 and a distance from 0 is close enough. The
+     * members aren't checked when you make one: integrate() checks them (see its Errors). nxx::roots::Criteria asks
+     * for full precision by default; under using-directives for both namespaces this name and `error` collide with
+     * those of nxx::roots, so qualify them.
      *
-     * Below a rounding floor no request can be met, since the rounding of fn's values and of the sum then dominates the
-     * method's error. The floor of the library's methods is 50 max(eps L1, denorm_min), L1 the integral of |fn| by the
-     * same method on the same evaluations (for GaussKronrod the sum of every panel's): about 1e-14 relative in double
-     * for an fn of one sign. GaussKronrod and TanhSinh accept at twice the floor, Romberg at the floor, and each ends
-     * an integral that cancels to 0 there, so abs_tol = 0 works. TanhSinh's floor includes the slivers between its last
-     * points and the ends, each up to about an ulp of its end, so on an interval a few million ulps wide or less its
-     * abs_error can exceed the request. A method of one's own certifies its own minimum (Step::attainable), or none.
-     *
-     * Every estimate assumes fn accurate to about eps: noise in fn above the floor is invisible to the samples before
-     * it shows, so a noisy fn can stop early with an estimate below its true error, or run to the cap.
+     * Below a rounding floor no request can be met, since the rounding of fn's values and of the sum then dominates
+     * the method's error. The floor of the library's methods is 50 max(eps L1, denorm_min), where L1 is the integral
+     * of |fn| by the same method on the same evaluations (for GaussKronrod the sum of every panel's): about 1e-14
+     * relative in double for an fn of one sign. GaussKronrod and TanhSinh accept an estimate at twice the floor,
+     * Romberg at the floor, and each ends an integral that cancels to 0 there, so abs_tol = 0 works. A method of your
+     * own certifies its own minimum (Step::attainable), or none.
      *
      * @code
      * auto const r = nxx::quadrature::integrate<nxx::quadrature::Romberg>(fn, 0.0, 1.0, {.rel_tol = 1e-12});
      * @endcode
      *
      * @tparam T The real type.
+     * @since 2.0
      */
     template<real T>
     struct Criteria
     {
-        /** @brief The absolute tolerance, for integrals near 0; 0 asks for the relative tolerance alone. */
+        /**
+         * @brief The absolute tolerance, which decides for integrals near 0; 0, the default, asks for the relative
+         * tolerance alone.
+         * @since 2.0
+         */
         T abs_tol = T(0);
 
-        /** @brief The relative tolerance: sqrt(eps) by default, 1.5e-8 in double; at most 1. */
+        /**
+         * @brief The relative tolerance: sqrt(eps) by default, 1.5e-8 in double; a value above 1 is taken as 1.
+         * @since 2.0
+         */
         T rel_tol = nxx::math::root_epsilon<2, T>();
 
-        /** @brief Compares both members. */
+        /**
+         * @brief Compares both members.
+         * @since 2.0
+         */
         friend constexpr bool operator==(Criteria const &, Criteria const &) = default;
     };
 
     /**
-     * @brief What an iterative method reports after its start and after each step, so that integrate() can decide
-     * whether to stop and an observer can watch the method converge.
+     * @brief What an iterative method reports after its start and after each step.
      *
-     * A method knows its own limits (the minimum work before an estimate is trusted, the least error it can certify,
-     * when it cannot go on); integrate() owns the decision against the caller's criteria. Step carries the one to the
-     * other, so that no method sees the criteria and every method is stopped by the same test. The defaults are the
-     * neutral values, so a method sets only the limits it has:
+     * integrate() reads it to decide whether to stop, and an observer receives it. A method knows its own limits (the
+     * least work before its estimate is trusted, the least error it can certify, when it cannot go on), and
+     * integrate() owns the decision against your criteria. Step carries the one to the other, so no method sees the
+     * criteria and every method is stopped by the same test (see iterative_method). The defaults are the neutral
+     * values, so a method of your own sets only the limits it has:
      * `Step<T>{.current = Integral<T>{value, estimate}, .attainable = floor, .ready = level >= 4}`.
      *
      * @tparam T The real type.
+     * @since 2.0
      */
     template<real T>
     struct Step
     {
         /**
-         * @brief The value and its estimate now, for the ends in order (a < b), as integrate() would return them; empty
-         * where the method has no usable estimate yet or at all.
+         * @brief The value and its estimate now, for the ends in order (a < b), as integrate() would return them;
+         * empty where the method has no usable estimate yet, or none at all.
+         * @since 2.0
          */
         std::optional<Integral<T>> current{};
 
         /**
-         * @brief The least error the method can certify, so that a request below it still ends: integrate() accepts an
-         * estimate at most max(abs_tol, rel_tol |value|, attainable).
+         * @brief The least error the method can certify, finite and not negative; 0, the default, certifies nothing
+         * beyond the request.
          *
-         * Romberg's is its rounding floor F, Gauss-Kronrod's and TanhSinh's 2 F (TanhSinh's F with its slivers).
-         * Finite and not negative; 0, the default, certifies nothing beyond the request.
+         * integrate() accepts an estimate of at most max(abs_tol, rel_tol |value|, attainable), so a request below
+         * it still ends. Romberg reports its rounding floor F (see Criteria), GaussKronrod and TanhSinh 2 F, where
+         * TanhSinh's F includes its slivers (see TanhSinh's Accuracy).
+         *
+         * @since 2.0
          */
         T attainable = T(0);
 
         /**
-         * @brief Whether the method has done the minimum work for its estimate to be trusted (Romberg, TanhSinh: level
-         * 4), so that an early estimate that is small by chance does not stop it; true by default.
+         * @brief Whether the method has done the least work for its estimate to be trusted, so that an early estimate
+         * that is small by chance does not stop the integration; true by default.
+         *
+         * Romberg and TanhSinh are ready from level 4, GaussKronrod from its start.
+         *
+         * @since 2.0
          */
         bool ready = true;
 
         /**
-         * @brief Whether the method cannot go on (its cap, stagnation, every panel final, or for TanhSinh no point
-         * strictly inside), so that integrate() returns not_converged instead of asking for another step; false by
-         * default.
+         * @brief Whether the method cannot go on, so that integrate() returns error::not_converged instead of asking
+         * for another step; false by default.
+         *
+         * The library's methods set it at their cap; GaussKronrod also at stagnation and when every panel is final,
+         * and TanhSinh where the interval has no point strictly inside.
+         *
+         * @since 2.0
          */
         bool exhausted = false;
 
         /**
-         * @brief Whether a result that meets the request may be returned as a success; false where the method knows its
-         * estimate is unreliable (Gauss-Kronrod after it gave up on a piece of the interval). True by default.
+         * @brief Whether a result that meets the request may be returned as a success; true by default.
+         *
+         * A method sets it false where it knows that its estimate is unreliable, as GaussKronrod does once it has
+         * given up on a piece of the interval. integrate() then returns error::not_converged with the result as the
+         * best.
+         *
+         * @since 2.0
          */
         bool trusted = true;
     };
 
-    /** @cond INTERNAL */
     namespace detail {
 
         /**
@@ -1295,7 +1303,7 @@ namespace nxx::quadrature {
 
         /**
          * @brief One level of Romberg's method, shared by its start and its steps: T_k, its Richardson row, the
-         * estimate and the floor, as Phase 1's loop formed them, reported in s.step for integrate()'s stop test.
+         * estimate and the floor, reported in s.step for integrate()'s stop test.
          *
          * T_k = T_(k-1) / 2 plus the new midpoints' terms; L1 likewise, which is also the level's finiteness check.
          * The estimate is |R(k, k) - R(k-1, k-1)| and abs_error max(estimate, floor) (design.md, "Romberg (E)").
@@ -1643,7 +1651,7 @@ namespace nxx::quadrature {
              * @brief Every current panel, active and final, in the order it was committed. Removing a parent's
              * contribution from a compensated sum is not exact (a small contribution absorbed into the correction
              * beside much larger ones is lost when they are subtracted again), so every decision to stop is made on
-             * sums formed afresh from these panels (settle; independent review, 2098416).
+             * sums formed afresh from these panels (settle).
              */
             std::vector<Panel<T>> panels;
 
@@ -1888,7 +1896,7 @@ namespace nxx::quadrature {
             if (!meshed) return std::unexpected(invalid);
             std::optional<KronrodValues<T>> const after_mesh = KronrodState<T>::values_of(s.running);
             if (!after_mesh) return std::unexpected(invalid);
-            // Stagnation counts from the completed mesh's excess (independent review of Phase 2, finding 3).
+            // Stagnation counts from the completed mesh's excess, not from the panels sampled on the way to it.
             s.least = after_mesh->excess;
             s.since = 0;
             s.report(*after_mesh);
@@ -2257,8 +2265,8 @@ namespace nxx::quadrature {
             up[1] = up[0];
             down[1] = down[0];
             // An upward factor only where it fits (up[i - 1] <= max / up[i - 1]), else 0: in a type whose exponents
-            // reach further below 0 than above, reach outruns the largest power of 2 (the Phase 4 spike's type with
-            // max_exponent 100 formed 2^128). exp() never takes such a factor: its arguments, up to about 22, need
+            // reach further below 0 than above, reach outruns the largest power of 2 (a type with max_exponent 100
+            // would form 2^128). exp() never takes such a factor: its arguments, up to about 22, need
             // k < 2^5.
             T const largest = T((limits::max)());
             for (std::size_t i = 2; i < bits; ++i) {
@@ -2309,8 +2317,8 @@ namespace nxx::quadrature {
          * r = (x - k c1) - k c2, and e^x = (1 + p(r)) 2^k, p the series by Horner's scheme. The error: the final
          * rounding of 1 + p (0.5 ulp), Horner's (0.73), the rounding of r (0.25): at most 1.48 ulp.
          *
-         * Only the tables' domain, as Q10 decided, which keeps it short: no NaN test, no overflow guard, no subnormal
-         * results. x <= x_min gives 0, and x up to about 22 (the tables need t_max) is far from overflow.
+         * Only the tables' domain (PHASE3_API.md Q10), which keeps it short: no NaN test, no overflow guard, no
+         * subnormal results. x <= x_min gives 0, and x up to about 22 (the tables need t_max) is far from overflow.
          *
          * @param x The argument, x_min < x <= 22 (or x <= x_min for 0).
          * @param constants The constants.
@@ -3276,7 +3284,7 @@ namespace nxx::quadrature {
          * last two kept points of distinct distances: with d_e < d_p their distances to the end and y_e, y_p their
          * values, R = d |y|, rho = d_e / d_p and q = R_e / R_p, it is R_e max(0, (1 - rho) q / (rho (1 - q)) - 1):
          * 0 for a constant and an upper bound for x^a. Unbounded if q >= 1 (the mass does not shrink towards the end,
-         * as for 1/x), or with no two such points. A first form without it ended (1 - x)^-0.9 ok with an error 8 times
+         * as for 1/x), or with no two such points. Without this term (1 - x)^-0.9 would end ok with an error 8 times
          * its estimate.
          *
          * @param side The side.
@@ -3597,8 +3605,8 @@ namespace nxx::quadrature {
                 if (!nxx::math::isfinite(estimate)) return std::unexpected(invalid);
                 if (!ends.unbounded) current = Integral<T>{ total, detail::larger(estimate, total_floor) };
             }
-            // Twice the floor (Phase 2's test): E >= F plus the end terms, so F alone could not pass. The cap is the
-            // table's finest level: exhausted there.
+            // Twice the floor, as for Gauss-Kronrod: E >= F plus the end terms, so F alone could not pass. The cap is
+            // the table's finest level: exhausted there.
             s.step = Step<T>{ .current = current,
                 .attainable = T(T(2) * total_floor),
                 .ready = s.k >= TanhSinhState<T>::min_level,
@@ -3942,7 +3950,7 @@ namespace nxx::quadrature {
          * rule.
          *
          * Present where eps max() > 1, tested without overflow. In a type whose exponents end below 1/eps no finite
-         * node lies beyond it, so that clause of the rule never holds (Phase 4's independent review).
+         * node lies beyond it, so that clause of the rule never holds.
          *
          * @return 1/eps, or empty.
          */
@@ -3966,7 +3974,7 @@ namespace nxx::quadrature {
          * where its distance is beyond 1/eps (toward infinity) or below eps (toward the finite end), is pending
          * toward infinity, else non_finite. The rest waits for the threshold, eps L1 of the centre and every stored
          * term: each pending value is a tail where the side's last stored |term| is below it, else non_finite; then
-         * the underflow rule toward infinity in increasing t; then Phase 3's pruning from the outside in. With no
+         * the underflow rule toward infinity in increasing t; then tanh-sinh's pruning from the outside in. With no
          * point strictly inside (a + 1 rounds onto a), a step exhausted with no current, and fn never called.
          *
          * @param fn The function.
@@ -4000,7 +4008,7 @@ namespace nxx::quadrature {
                 .step = Step<T>{} };
             // The centre a + 1 (b - 1) is formed only where it cannot overflow, at most max - 1 from 0 (in double
             // max - 1 is max itself, so this excludes nothing there); beyond, in a type whose max is small against
-            // 1 / eps, a + 1 would be infinite (Phase 4's independent review), and nothing is sampled either.
+            // 1 / eps, a + 1 would be infinite, and nothing is sampled either.
             T const room = T(T((std::numeric_limits<T>::max)()) - T(1));
             bool const fits =
                 map == mapping::upper ? !(room < origin) : (map == mapping::lower ? !(origin < T(-room)) : true);
@@ -4146,7 +4154,7 @@ namespace nxx::quadrature {
                 };
                 truncate(first, !left_first, first_swept);
                 truncate(second, left_first, second_swept);
-                // Each side drops its run of outermost small terms, from the outside in (Phase 3).
+                // Each side drops its run of outermost small terms, from the outside in, as on a finite interval.
                 auto const prune = [&](Side<T> &side, Swept &swept) {
                     auto const outward = swept.held() | std::views::reverse;
                     auto const large = std::ranges::find_if(outward, [&](std::optional<Sample> const &x) {
@@ -4297,9 +4305,7 @@ namespace nxx::quadrature {
         }
 
     } // namespace detail
-    /** @endcond */
 
-    /** @cond INTERNAL */
     namespace detail {
 
         /**
@@ -4374,33 +4380,36 @@ namespace nxx::quadrature {
         { return !(x == x); } // NOLINT(misc-redundant-expression)
 
     } // namespace detail
-    /** @endcond */
 
     /**
-     * @brief What a type must provide to work with integrate() as a fixed rule: a rule of your own, such as a midpoint
-     * rule with a number of panels, that returns the integral without an error estimate.
+     * @brief A rule that integrate() can apply in one call, which returns the integral without an error estimate.
      *
-     * A fixed rule M has a const member `m.apply(fn, a, b)` returning `std::expected<T, error>`, the integral of fn
-     * from a to b. GaussLegendre<N> is one. integrate() validates and orders the ends, so the rule handles only the
-     * computation.
+     * GaussLegendre<N> models it, and so can a type of your own, such as a midpoint rule with a number of panels,
+     * which you pass as a type, `integrate<M>(fn, a, b)`, or as a value, `integrate(m, fn, a, b)`. integrate()
+     * validates and orders the ends, so the rule does only the computation. Check your rule where you define it,
+     * `static_assert(nxx::quadrature::fixed_rule<MyRule, double>)`: a failure there names the cause (a member that is
+     * not const, a return type that is not exactly std::expected<T, error>).
+     *
+     * A type M models it for a real type T and an fn of type F when it has a const member `m.apply(fn, a, b)` that
+     * returns `std::expected<T, error>`, the integral of fn from a to b.
      *
      * The contract, which integrate() relies on:
-     * - **Given:** a < b, both finite, possibly extreme (b - a may overflow; the ends may be subnormal, adjacent, or of
-     *   opposite signs so that b - a rounds). integrate() orders the ends and negates the result for b < a. fn is an
-     *   lvalue (a function arrives as a pointer to it), valid for the call only: call it with std::invoke and an
-     *   argument of type T, and convert its result with T(...).
-     * - **Required:** fn evaluated only at points of [a, b] (clamp a point formed as a + h t; form a midpoint as
-     *   a / 2 + b / 2); a finite value or an error (integrate() turns a value that is not finite into
-     *   error::non_finite); the method's parameters are its own preconditions; exceptions pass through.
+     * - **Given to you:** a < b, both finite, possibly extreme (b - a may overflow; the ends may be subnormal,
+     *   adjacent, or of opposite signs so that b - a rounds); integrate() negates the result for b < a. fn is an
+     *   lvalue (a function arrives as a pointer to it), valid for the call only.
+     * - **Required of you:** call fn with std::invoke and an argument of type T, and convert its result with T(...).
+     *   Evaluate fn only at points of [a, b]: clamp a point formed as a + h t, and form a midpoint as a / 2 + b / 2.
+     *   Return a finite value or an error; integrate() turns a value that is not finite into error::non_finite. The
+     *   rule's parameters are its own to check. Exceptions, fn's and your rule's own, pass through integrate()
+     *   unchanged.
      *
-     * A type that is both a fixed rule and a method with an estimate is outside the contract. Check a method where it
-     * is defined: `static_assert(nxx::quadrature::fixed_rule<MyRule, double>)`; a failure there names the cause (a
-     * member that is not const, a return type that is not exactly std::expected<T, error>).
+     * A type that is both a fixed rule and a method with an estimate is outside the contract.
      *
-     * @tparam M The method.
+     * @tparam M The rule.
      * @tparam T The real type.
-     * @tparam F fn's type as a method receives it (a function as a pointer to it); by default a pointer to a plain
+     * @tparam F fn's type as a rule receives it (a function as a pointer to it); by default a pointer to a plain
      *           function of T, as integrate() passes one.
+     * @since 2.0
      */
     template<typename M, typename T, typename F = T (*)(T const &)>
     concept fixed_rule = requires(M const &m, F &fn, T const &a, T const &b) {
@@ -4408,32 +4417,36 @@ namespace nxx::quadrature {
     };
 
     /**
-     * @brief What a type must provide to work with integrate() as a method with an error estimate that does its whole
-     * computation in one call: for a method that does not step, such as a recursion or a combinator around another
-     * method (a substitution, a split of the interval).
+     * @brief A method with an error estimate that integrate() runs in one call.
      *
-     * An estimating method M has a const member `m.estimate(fn, a, b, criteria)` returning
-     * `std::expected<Integral<T>, Failure<T>>`. A method that improves its estimate step by step is better written as
-     * an iterative_method: integrate() then owns its loop and stop test, and observer() can watch its steps.
+     * For a method of your own that does not step, such as a recursion, or a combinator around another method (a
+     * substitution, a split of the interval). A method that improves its estimate step by step fits iterative_method
+     * instead: integrate() then owns its loop and its stop test, and observer() can show its steps.
      *
-     * The contract: as for fixed_rule, and
-     * - **Given:** criteria with both members finite and not negative, rel_tol at most 1, abs_tol unclamped (it enters
-     *   only a maximum), possibly both 0.
-     * - **Required:** it terminates for every criteria it can be given, both tolerances 0 included (a cap, or a floor
-     *   of its own); an Integral with a finite value and a finite, non-negative abs_error, or a Failure: non_finite
-     *   without a best, or not_converged with or without one (integrate() turns anything else into non_finite);
-     *   abs_error estimates |value - exact| and covers the rounding of the method's own sum; success means its own stop
-     *   test against max(abs_tol, rel_tol |value|), or its floor, was met.
-     * - **Infinite ends, opt-in:** a method that declares `static constexpr bool infinite_ends = true;` (TanhSinh does)
-     *   may also receive a = -inf, b = +inf or both, always a < b after integrate()'s ordering; b - a and a/2 + b/2 are
-     *   then not finite: it must not form them, nor call fn at an infinite end. Without the member, or with it false,
-     *   integrate() returns non_finite for an infinite end and the method never sees one. A combinator around a method
-     *   must forward the member to pass the inner method's opt-in on (observer() does). The member must be a constant
-     *   expression: a static member that is not constexpr fails to compile rather than reading as false.
+     * A type M models it for a real type T and an fn of type F when it has a const member
+     * `m.estimate(fn, a, b, criteria)` that returns `std::expected<Integral<T>, Failure<T>>`.
+     *
+     * The contract is that of fixed_rule, with these additions:
+     * - **Given to you:** criteria with both members finite and not negative, rel_tol at most 1, abs_tol as the
+     *   caller gave it (it enters only a maximum), possibly both 0.
+     * - **Required of you:** end for every criteria you can be given, both tolerances 0 included, by a cap or a
+     *   floor of your own. Return an Integral with a finite value and a finite abs_error that is not negative, or a
+     *   Failure: non_finite without a best, or not_converged with or without one; integrate() turns anything else
+     *   into error::non_finite. abs_error estimates |value - exact| and covers the rounding of your own sum; a
+     *   success means that your stop test against max(abs_tol, rel_tol |value|), or your floor, was met.
+     * - **Infinite ends, if you opt in:** a method that declares `static constexpr bool infinite_ends = true;`, as
+     *   TanhSinh does, may also receive a = -inf, b = +inf or both, always a < b after integrate()'s ordering. Then
+     *   b - a and a / 2 + b / 2 are not finite: do not form them, and do not call fn at an infinite end. Without the
+     *   member, or with it false, integrate() returns error::non_finite for an infinite end and the method never
+     *   sees one. A combinator must forward the member to pass the inner method's opt-in on, as observer() does. The
+     *   member must be a constant expression: a static member that is not constexpr fails to compile rather than
+     *   reading as false.
      *
      * @tparam M The method.
      * @tparam T The real type.
-     * @tparam F fn's type, reference removed; by default a pointer to a plain function of T, as integrate() passes one.
+     * @tparam F fn's type, reference removed; by default a pointer to a plain function of T, as integrate() passes
+     *           one.
+     * @since 2.0
      */
     template<typename M, typename T, typename F = T (*)(T const &)>
     concept estimating_method = requires(M const &m, F &fn, T const &a, T const &b, Criteria<T> const &criteria) {
@@ -4441,57 +4454,67 @@ namespace nxx::quadrature {
     };
 
     /**
-     * @brief The state type of an iterative method M, for a combinator that keeps an inner method's state in its own:
-     * what `m.start(fn, a, b)` returns inside its std::expected.
+     * @brief The state type of the iterative method M for an fn of type F: what `m.start(fn, a, b)` returns inside
+     * its std::expected.
+     *
+     * For a method of your own that holds another method's state in its own state, as a combinator does.
+     *
      * @tparam M The method.
      * @tparam T The real type.
-     * @tparam F fn's type, reference removed; by default a pointer to a plain function of T, as integrate() passes one.
+     * @tparam F fn's type, reference removed; by default a pointer to a plain function of T, as integrate() passes
+     *           one.
+     * @since 2.0
      */
     template<typename M, typename T, typename F = T (*)(T const &)>
     using state_t = typename detail::start_result<M, T, F>::value_type;
 
     /**
-     * @brief What a type must provide to work with integrate() as a method that improves its estimate step by step:
-     * the method computes and reports, integrate() runs the loop and decides when to stop, and observer() can watch
-     * the steps.
+     * @brief A method with an error estimate that integrate() can run one step at a time.
      *
-     * GaussKronrod<15>, TanhSinh and Romberg are iterative methods; a user's type can be another. Splitting the work
-     * this way means a method of one's own needs no loop, no stop test and no knowledge of the criteria, and is stopped
-     * by the same test as the library's.
+     * The method computes and reports; integrate() runs the loop and decides when to stop, and observer() can show
+     * the steps. GaussKronrod<15>, TanhSinh and Romberg model it, and so can a type of your own, which then needs no
+     * loop, no stop test and no knowledge of the criteria. Check your method where you define it,
+     * `static_assert(nxx::quadrature::iterative_method<MyMethod, double>)`: a failure there names the cause (a member
+     * that is not const, settle missing, a return type, the state's `step` member).
      *
-     * Three const members, each returning `std::expected<..., Failure<T>>`:
+     * A type M models it for a real type T and an fn of type F when it has three const members, each returning a
+     * std::expected with Failure<T>:
      * - `m.start(fn, a, b)` returns a state S of the method's own type, movable, whose member `step` is the Step<T>
      *   after the start;
      * - `m.advance(fn, s)` takes one more step (a level, a bisection) and updates `s.step`;
-     * - `m.settle(s)` refines `s.step` before integrate() decides on it (Gauss-Kronrod forms its sums afresh); a method
-     *   with nothing to refine returns `{}`.
+     * - `m.settle(s)` refines `s.step` before integrate() decides on it (GaussKronrod forms its sums afresh); a
+     *   method with nothing to refine returns `{}`.
      *
-     * Both take the state by non-const reference: one taken by value or by const reference fails the concept, since
-     * advance would then step a copy and the loop never end.
+     * advance and settle take the state by non-const reference: one taken by value or by const reference fails the
+     * concept, since advance would then step a copy and the loop never end.
      *
-     * integrate() runs the loop: it checks each step (a current result as integrate() checks results, an attainable
-     * error finite and not negative; else non_finite), tests `ready` and
-     * `abs_error <= max(abs_tol, rel_tol |value|, attainable)`, settles before any decision, and advances while the
-     * step is not exhausted. The method never sees the criteria.
+     * integrate() runs the loop. After the start and after each advance it checks the step: a current result must be
+     * one that integrate() may return (a finite value, a finite estimate that is not negative), and attainable
+     * finite and not negative, else error::non_finite. A step passes when it is `ready` and
+     * `abs_error <= max(abs_tol, rel_tol |value|, attainable)`. On a pass, or where the step is `exhausted`,
+     * integrate() settles and decides on the settled step: a pass is the result (error::not_converged with it as the
+     * best, if the step is not `trusted`), and an exhausted step that does not pass is error::not_converged with its
+     * current result as the best. Otherwise it advances; a step that passed before settle and not after goes on from
+     * the settled step.
      *
-     * The contract: as for fixed_rule, and
-     * - **Given:** advance is never called on an exhausted step; nothing is called after a Failure; settle may be
-     *   called twice between steps.
-     * - **Required:** the state keeps no reference, pointer or copy of fn (fn is passed to every call and need not be
-     *   the same object each time); start and every advance leave `step` describing the state; the method reports
-     *   `exhausted` within finitely many steps (one that never does loops forever, and in constant evaluation reaches
-     *   the compiler's limit); settle refines `step` without taking a step, leaves `ready` and `exhausted` as they
-     *   are, and calling it twice gives the step calling it once gives; `attainable` is an error the method can
-     *   certify.
-     * - **Infinite ends, opt-in:** as for estimating_method.
+     * The contract is that of fixed_rule, with these additions:
+     * - **Given to you:** advance is never called on an exhausted step; nothing is called after a Failure; settle
+     *   may be called twice between steps.
+     * - **Required of you:** keep no reference, pointer or copy of fn in the state (fn is passed to every call and
+     *   need not be the same object each time). Leave `step`, after start and after every advance, describing the
+     *   state. Report `exhausted` within finitely many steps: a method that never does loops for ever, and in
+     *   constant evaluation reaches the compiler's limit. settle refines `step` without taking a step, leaves `ready`
+     *   and `exhausted` as they are, and gives the same step when called twice as when called once. `attainable` is
+     *   an error your method can certify.
+     * - **Infinite ends, if you opt in:** as for estimating_method.
      *
-     * A type that is both an iterative method and a method of another kind is outside the contract. Check a method
-     * where it is defined: `static_assert(nxx::quadrature::iterative_method<MyMethod, double>)`; a failure there names
-     * the cause (a member that is not const, settle missing, a return type, the state's `step` member).
+     * A type that is both an iterative method and a method of another kind is outside the contract.
      *
      * @tparam M The method.
      * @tparam T The real type.
-     * @tparam F fn's type, reference removed; by default a pointer to a plain function of T, as integrate() passes one.
+     * @tparam F fn's type, reference removed; by default a pointer to a plain function of T, as integrate() passes
+     *           one.
+     * @since 2.0
      */
     template<typename M, typename T, typename F = T (*)(T const &)>
     concept iterative_method = requires(M const &m, F &fn, T const &a, T const &b) {
@@ -4507,24 +4530,29 @@ namespace nxx::quadrature {
     };
 
     /**
-     * @brief The observer's marker, nxx::Observer, shared with the other modules: integrate() tells an observer from
-     * fn by this type.
+     * @brief The marker type of an observer, nxx::Observer, by which integrate() tells an observer from fn.
+     *
+     * The same type in every module; observer() makes one.
+     *
+     * @since 2.0
      */
     using nxx::Observer;
 
     /**
-     * @brief nxx::observer, shared with the other modules: makes a callable the observer of an integration by an
-     * iterative method, `o(step)` called with the Step<T> after the method's start and after each step.
+     * @brief Makes the callable @p o the observer of an integration: nxx::observer, the same function in every
+     * module.
      *
-     * In integrate(), the step is for the ends in order (a < b), so for b < a it has the opposite sign to the result;
-     * nothing is reported after settle, whose values the result shows. See nxx::observer for the rest.
+     * Pass the result to integrate() before fn, with an iterative method. integrate() then calls `o(step)` with the
+     * Step<T> after the method's start and after each step, and computes exactly what an unobserved run does. The
+     * step is for the ends in order (a < b), so for b < a its value has the opposite sign to the result's. Nothing is
+     * reported after settle, whose values the result shows. nxx::observer says how o is kept.
      *
      * @param o A callable taking Step<T> const &, returning void.
      * @return The observer, for integrate().
+     * @since 2.0
      */
     using nxx::observer;
 
-    /** @cond INTERNAL */
     namespace detail {
 
         /**
@@ -4757,43 +4785,56 @@ namespace nxx::quadrature {
         }
 
     } // namespace detail
-    /** @endcond */
 
     /**
-     * @brief The N-point Gauss-Legendre rule, for an integral that must be a smooth function of the parameters inside
-     * fn (an integral inside a root solve, an optimiser or another integral), or for an fn too costly for an adaptive
-     * method: exactly N evaluations, no error estimate and no tolerance.
+     * @brief The N-point Gauss-Legendre rule: exactly N evaluations of fn, no error estimate and no tolerance.
      *
-     * An adaptive method chooses its points from fn, so its result jumps as a parameter of fn changes which panels it
-     * bisects; a root finder or an optimiser on such a function can stall (Lyness 1983). A fixed rule samples the same
-     * points whatever fn, so its result is as smooth as fn. Without an estimate, check the accuracy by comparing two
-     * values of N, or one result with a method that estimates its error.
+     * A fixed rule for integrate(), which then returns a plain number. It evaluates fn at the zeros of the Legendre
+     * polynomial P_N mapped to (a, b): the same points whatever fn, so its result is as smooth a function of the
+     * parameters inside fn as fn is, where an adaptive method's result jumps as a parameter changes which panels it
+     * bisects. fn is never evaluated at an end, except that on an interval a few ulps wide a node can round onto one.
      *
-     * The rule evaluates fn at the zeros of the Legendre polynomial P_N mapped to (a, b), and is exact for polynomials
-     * of degree 2N - 1, up to the rounding of its nodes and weights and of the sum. Its error on [a, b] is
-     * (b - a)^(2N+1) (N!)^4 / ((2N + 1) ((2N)!)^3) f^(2N)(xi) for some xi in (a, b).
-     *
-     * The nodes and weights come from the three-term recurrence, + - * / in T: for float, double and long double at
-     * compile time, once per program; for every other type, such as a Boost.Multiprecision number, at its first use,
-     * and then kept (a function-local static, initialised once by the language; a type that changed its precision at
-     * run time would see the nodes of its first).
-     *
-     * An infinite end is error::non_finite; use TanhSinh.
+     * The nodes and weights are computed in T from + - * / alone: for float, double and long double at compile time;
+     * for every other type, such as a Boost.Multiprecision number, at its first use, and then kept, so a type that
+     * changes its precision at run time keeps the nodes of its first use.
      *
      * @tparam N The number of points, 1 to 64.
+     *
+     * @par Errors
+     * Through integrate():
+     * - error::non_finite if an end is NaN or infinite, a value of fn is not finite, or the sum overflows.
+     *
+     * @par Complexity
+     * Exactly N evaluations of fn.
+     *
+     * @par Accuracy
+     * No estimate is returned. The rule is exact for polynomials of degree 2N - 1, up to the rounding of its nodes
+     * and weights and of the sum. For any other fn its error on [a, b] is
+     * (b - a)^(2N+1) (N!)^4 / ((2N + 1) ((2N)!)^3) f^(2N)(xi) for some xi in (a, b)
+     * (@f$\frac{(b-a)^{2N+1}\,(N!)^4}{(2N+1)\,((2N)!)^3}\,f^{(2N)}(\xi)@f$), which fn's derivatives limit.
+     *
+     * @par Reference
+     * Lyness (1983), When not to use an automatic quadrature routine, SIAM Review 25(1), 63-87: why a fixed rule
+     * suits an integral inside another algorithm.
+     *
+     * @since 2.0
      */
     template<int N>
     struct GaussLegendre
     {
         /**
-         * @brief Applies the rule to fn on [a, b], for integrate(), which validates and orders the ends first
-         * (fixed_rule).
+         * @brief Applies the rule to fn on [a, b], for integrate().
          * @tparam T The real type.
          * @tparam F fn's type.
-         * @param fn The function, evaluated at the N interior nodes.
-         * @param a The lower end, finite.
-         * @param b The upper end, finite, a < b.
-         * @return The integral, or error::non_finite if a value of fn is not finite or the sum overflowed.
+         * @param fn The function, evaluated at the N nodes.
+         * @param a The lower end, as integrate() checked it: finite.
+         * @param b The upper end, as integrate() checked it: finite and above a.
+         * @return The integral, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if a value of fn is not finite, or the sum overflows.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         requires(N >= 1 && N <= 64)
@@ -4807,52 +4848,76 @@ namespace nxx::quadrature {
     };
 
     /**
-     * @brief Romberg's method, to see and teach how extrapolating trapezoidal sums converges, or to compare with the
-     * other methods; for results, prefer the default, GaussKronrod<15>.
+     * @brief Romberg's method: trapezoidal sums at halved steps, extrapolated by Richardson.
      *
-     * It needs more evaluations than a Gauss rule for the same accuracy, and its estimate overstates the error on
-     * smooth fn. An iterative method, one step per level: level k is the trapezoidal rule at 2^k + 1 equally spaced
-     * points, ends included, extrapolated by Richardson (Romberg 1955). Its estimate at level k is the difference of
-     * the last two extrapolated values, |R(k, k) - R(k-1, k-1)|, which estimates the error of the previous value. It
-     * may stop from level 4 (17 evaluations) and certifies down to its rounding floor. The cap is 16 levels, 65,537
-     * evaluations, then error::not_converged with the best estimate; fn with a kink or a singular derivative reach it.
+     * An iterative method for integrate(), one step per level, kept to show and teach how the extrapolation
+     * converges and to compare with the other methods. Level k is the trapezoidal rule at 2^k + 1 equally spaced
+     * points, ends included, extrapolated. Its first Step is level 1; it is ready from level 4 and certifies down to
+     * its rounding floor (see Criteria).
      *
-     * Since it samples the ends, a singularity at an end is error::non_finite; use TanhSinh. An infinite end is
-     * error::non_finite; use TanhSinh.
+     * @par Errors
+     * Through integrate():
+     * - error::non_finite if a value of fn is not finite at any point, the ends included, since it samples them: a
+     *   singularity at an end is an error. Also if an end is infinite, or a sum overflows.
+     * - error::not_converged at its cap of 16 levels, with the best estimate: an fn with a kink or a singular
+     *   derivative reaches it.
+     *
+     * @par Complexity
+     * 2^k + 1 evaluations of fn after level k: at least 17 (level 4) and at most 65,537 (level 16).
+     *
+     * @par Accuracy
+     * abs_error at level k is the difference of the last two extrapolated values, |R(k, k) - R(k-1, k-1)|, or the
+     * rounding floor if that is larger. It estimates the error of the previous value, so on a smooth fn it overstates
+     * the error of the returned one: by 30 to 1e4 times in double, in a run of the prototype. It is not a bound.
+     *
+     * @par Reference
+     * Romberg (1955), Vereinfachte numerische Integration.
+     *
+     * @since 2.0
      */
     struct Romberg
     {
         /**
-         * @brief Begins the integration, for integrate(): T_0 from the ends, then level 1 (iterative_method).
+         * @brief Starts the integration, for integrate(): the trapezoidal sum from the ends, then level 1.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
-         * @param a The lower end, finite.
-         * @param b The upper end, finite, a < b.
-         * @return The state after level 1, or error::non_finite.
+         * @param a The lower end, as integrate() checked it: finite.
+         * @param b The upper end, as integrate() checked it: finite and above a.
+         * @return The state after level 1, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if fn is not finite at an end or at the midpoint, or a sum overflows.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<detail::RombergState<T>, Failure<T>> start(F &fn, T const &a, T const &b) const
         { return detail::romberg_start(fn, a, b); }
 
         /**
-         * @brief Takes the next level: the step halved, the new midpoints added, the row extrapolated
-         * (iterative_method).
+         * @brief Takes the next level: halves the step, evaluates fn at the new midpoints and extrapolates the row.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
-         * @param s The state, not exhausted.
-         * @return Nothing, or error::non_finite.
+         * @param s The state, not exhausted, which the call updates.
+         * @return Nothing, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if fn is not finite at a new point, or a sum overflows.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<void, Failure<T>> advance(F &fn, detail::RombergState<T> &s) const
         { return detail::romberg_advance(fn, s); }
 
         /**
-         * @brief Does nothing: Romberg's step is final as reported (iterative_method).
+         * @brief Does nothing, since Romberg's step is final as reported.
          * @tparam T The real type.
-         * @param s The state.
-         * @return Nothing.
+         * @param s The state, which the call leaves as it is.
+         * @return Nothing; never an error.
+         * @since 2.0
          */
         template<real T>
         constexpr std::expected<void, Failure<T>> settle([[maybe_unused]] detail::RombergState<T> &s) const
@@ -4860,41 +4925,72 @@ namespace nxx::quadrature {
     };
 
     /**
-     * @brief The default method, adaptive Gauss-Kronrod (G7-K15), for most integrals on a finite interval: it
-     * subdivides where its estimate is largest, so it copes with kinks, steps, peaks and mild endpoint singularities
-     * without being told where they are.
+     * @brief Adaptive Gauss-Kronrod with the G7-K15 pair, the default method of integrate().
      *
-     * Choose another method for an endpoint singularity stronger than about (x - a)^-0.65, or many digits in a
-     * multiprecision type (TanhSinh); for an infinite end (TanhSinh, alone or on the infinite part of a split
-     * interval); or for an fn that must cost fewer than its 150 evaluations (GaussLegendre<N>, which has no estimate).
-     *
-     * An iterative method, one step per bisection. The interval starts as 10 equal panels, 150 evaluations of fn; then
-     * the panel with the largest estimate is bisected, 30 evaluations a step, until the sum of the estimates meets the
-     * criteria. A panel's estimate is |K15 - G7| on its 15 points, or its floor if larger: it estimates the 7-point
-     * rule's error, not the returned 15-point result's, so it usually overstates the error by orders of magnitude, but
-     * it is not a bound.
-     *
-     * What it misses: a feature narrower than the spacing of the points (a narrow peak between them), and a kink or a
-     * step near a panel's ends, outside the outermost points, which neither rule samples; split the interval at a known
-     * feature. An endpoint singularity stronger than about (x - a)^-0.65 is underestimated by a ratio that bisection
-     * does not change; substitute x = a + u^k with k (1 + alpha) >= 1 for (x - a)^alpha (and u = b - x for the other
-     * end), or use TanhSinh. Full precision in a 50-digit type is costly: the estimate converges at the 7-point rule's
-     * order. An infinite end is error::non_finite.
+     * An iterative method, one step per bisection. The interval starts as 10 equal panels; then the panel with the
+     * largest estimate is bisected, until the sum of the panels' estimates meets the criteria. The work goes where fn
+     * is hard, so kinks, steps, peaks and mild singularities at an end need not be pointed out to it. A value of fn
+     * that is not finite at one of its points is stepped around: the panel is bisected, up to twice, and the pieces
+     * are sampled afresh. It keeps its panels on the heap, so std::bad_alloc can pass through integrate().
      *
      * @tparam N The number of Kronrod points: only 15 exists.
+     *
+     * @par Errors
+     * Through integrate(); every not_converged holds a best:
+     * - error::non_finite if one of the first 10 panels has no finite estimate after the 2 bisections around the
+     *   values that are not finite, as where fn is NaN on a region: keep the interval inside fn's domain. Also if an
+     *   end is infinite, or a sum overflows.
+     * - error::not_converged at stagnation, when 32 bisections in a row have not lowered the estimate's excess over
+     *   the floor: fn is noisier than the request, or the integral diverges.
+     * - error::not_converged if every panel is final, at its floor or too narrow to bisect, and the estimate is above
+     *   the request, as at a strong singularity at an end.
+     * - error::not_converged if a bisection after the first 10 panels met a piece where fn is not finite that 2
+     *   further bisections did not avoid: the estimate does not cover that piece, so the run cannot succeed, even
+     *   where the estimate meets the request.
+     * - error::not_converged at its cap, 64 bisections for each bit of T's significand: 3,392 in double.
+     *
+     * @par Complexity
+     * 150 evaluations of fn for the first 10 panels, then 30 for each bisection, and 15 more for each piece sampled
+     * while it steps around a value that is not finite. Measured in double with the default criteria: 150 for e^x on
+     * [0, 1], 330 for |x - 1/3| on [0, 1], and 1,110 before 1/x on [0, 1] ends at stagnation.
+     *
+     * @par Accuracy
+     * abs_error is the sum of the panels' estimates, each |K15 - G7| on the panel's 15 points, or the panel's
+     * rounding floor if that is larger (see Criteria). It estimates the error of the 7-point rule, not of the 15-point
+     * value that is returned, so it usually overstates the error, and it is not a bound. In a run of the prototype
+     * on 710 cases at the default request, the estimate was above the error by a median factor of 4e5, and below it
+     * in 6% of the cases. What it misses, each treated in the manual's "Singularities, kinks and steps":
+     * - a feature narrower than the spacing of the points, such as a narrow peak between them;
+     * - a kink or a step near a panel's ends, outside the outermost points, which neither rule samples;
+     * - a singularity at an end stronger than about (x - a)^-0.65, whose error it underestimates by a ratio that
+     *   bisection does not change. Measured in double with the default criteria: for x^-0.7 on [0, 1], an error of
+     *   5.9e-8 with an abs_error of 4.4e-8.
+     *
+     * @par Reference
+     * Kronrod (1965), Nodes and Weights of Quadrature Formulas; Laurie (1997), Calculation of Gauss-Kronrod quadrature
+     * rules, Math. Comp. 66: the pair. Piessens et al. (1983), QUADPACK, and Shampine (2008), Vectorized adaptive
+     * quadrature in MATLAB: the adaptive loop and its first 10 panels.
+     *
+     * @since 2.0
      */
     template<int N>
     requires(N == 15)
     struct GaussKronrod
     {
         /**
-         * @brief Begins the integration, for integrate(): the initial mesh of 10 equal panels (iterative_method).
+         * @brief Starts the integration, for integrate(): samples the first 10 equal panels.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
-         * @param a The lower end, finite.
-         * @param b The upper end, finite, a < b.
-         * @return The state after the mesh, or error::non_finite.
+         * @param a The lower end, as integrate() checked it: finite.
+         * @param b The upper end, as integrate() checked it: finite and above a.
+         * @return The state after the 10 panels, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if a panel has no finite estimate after the bisections around the values that are not
+         *   finite, or a sum overflows.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<detail::KronrodState<T>, Failure<T>> start(F &fn, T const &a, T const &b) const
@@ -4904,24 +5000,34 @@ namespace nxx::quadrature {
         }
 
         /**
-         * @brief Bisects the panel with the largest estimate, so that the work goes where fn is hardest
-         * (iterative_method).
+         * @brief Bisects the panel with the largest estimate.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
-         * @param s The state, not exhausted.
-         * @return Nothing, or error::non_finite.
+         * @param s The state, not exhausted, which the call updates.
+         * @return Nothing, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if a sum overflows. A piece where fn is not finite is no error here: the bisection is
+         *   undone, and the step is no longer `trusted`.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<void, Failure<T>> advance(F &fn, detail::KronrodState<T> &s) const
         { return detail::kronrod_advance(fn, s); }
 
         /**
-         * @brief Forms the sums afresh from the panels before integrate() decides, so that a decision never rests on
-         * running sums that rounding has drifted (iterative_method).
+         * @brief Forms the sums afresh from the panels, so that integrate() never decides on running sums that
+         * rounding has drifted.
          * @tparam T The real type.
-         * @param s The state.
-         * @return Nothing, or error::non_finite.
+         * @param s The state, which the call updates.
+         * @return Nothing, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if a sum is not finite.
+         *
+         * @since 2.0
          */
         template<real T>
         constexpr std::expected<void, Failure<T>> settle(detail::KronrodState<T> &s) const
@@ -4929,84 +5035,99 @@ namespace nxx::quadrature {
     };
 
     /**
-     * @brief The tanh-sinh rule and its forms for infinite intervals, for an integrand singular at an end (log x,
-     * 1 / sqrt x), for many digits in a multiprecision type, and for an infinite interval, which no other method takes.
+     * @brief The tanh-sinh rule, with its exp-sinh and sinh-sinh forms for infinite intervals.
      *
-     * Not for kinks, steps or narrow peaks inside the interval: there it usually fails honestly, with not_converged,
-     * where the default, GaussKronrod<15>, subdivides; split the interval at a known feature, or fall back to the
-     * default (see integrate()). On smooth fn its cost is comparable to the default's; with an endpoint singularity it
-     * is several times cheaper.
+     * An iterative method for integrate(), one step per level: for an fn that is singular at an end (log x,
+     * 1 / sqrt x), for many digits in a multiprecision type, and for an infinite interval, which no other method of
+     * the library takes. It is the trapezoidal rule after a substitution, the step halved level by level:
+     * x = tanh(sinh t) on a finite interval; x = a + e^u on [a, inf), x = b - e^u on (-inf, b] and x = sinh u on the
+     * whole line, with u = (3/2) sinh t. Level 0 samples fn at the map's centre (the midpoint; a + 1 or b - 1; 0) and
+     * at t = 1, 2, ... on each side, and level k at the odd multiples of 2^-k, so each level reuses every earlier
+     * evaluation.
      *
-     * The trapezoidal rule after the substitution x = tanh(sinh t) (Takahasi and Mori 1974), the step halved level by
-     * level; an iterative method, one step per level. Level 0 samples fn at the centre and at t = 1, 2, ..., level k at
-     * the odd multiples of 2^-k, so each level reuses every earlier evaluation. The points crowd towards the ends
-     * double exponentially but never reach them, so log x or 1 / sqrt x at an end is integrated as it is. Each side
-     * stops at its first point that rounds onto the end, at a negligible term, or at a value that is not finite within
-     * eps times the half-width of the end and beyond its kept points (a singular end); a value that is not finite
-     * elsewhere is error::non_finite. The estimate is the difference of the last two levels plus a bound on what lies
-     * beyond each side's last point; it may stop from level 4 and certifies down to twice its rounding floor. The cap
-     * is 10 levels, then error::not_converged, without a best where the bound beyond an end is unbounded (the terms
-     * grow towards it, as for 1/x).
+     * The points crowd towards the ends double exponentially but never reach them: fn is not called at an end, and
+     * log x or 1 / sqrt x at an end is integrated as it is. Each side stops at its first point that rounds onto the
+     * end, at a negligible term, or at a value that is not finite close enough to the end (see Errors). Towards
+     * infinity fn is called at very large |x|, up to about 1e305 in double.
      *
-     * Its steps, observed: report i is level i; level 0 has no current; a later report without one means the estimate
-     * is unbounded; `ready` from report 4, `exhausted` only at report 9 (or at report 0, with no point strictly
-     * inside). The evaluations roughly double per level. A failure at level 0, such as non_finite for sqrt(x - 0.5),
-     * gives no report: record fn's arguments to find it. A run to the cap can be stopped by an observer that throws.
+     * Its steps, as an observer sees them: report i is level i. Level 0 has no current, and a later report without
+     * one means that the estimate is unbounded. `ready` is set from report 4, and `exhausted` only at report 9, or at
+     * report 0 where no point lies strictly inside. A failure at level 0 gives no report.
      *
-     * The limits on a finite interval, each with its remedy:
-     * - A singularity at an end other than 0 is limited by the spacing of T near that end: substitute u = b - x (or
-     *   u = x - a) and write fn in u, since fn(b - u) rounds b - u and loses what the substitution gains.
-     * - A success's abs_error can exceed the request on an interval a few million ulps wide or less, where the slivers
-     *   between the last points and the ends, each up to about an ulp of its end, dominate the floor.
-     * - Compile time: its node tables are instantiated wherever integrate<TanhSinh> is for float, double or long
-     *   double, both maps' tables whatever the ends, more for long double; instantiate it in one translation unit.
-     * - Constant evaluation: fn rational, or built from one's own constexpr functions (std::sqrt and the like are not
-     *   constexpr on Clang and MSVC). A class type has no compile-time table, so each level reached is generated in
-     *   the same evaluation: only a run that stops within the first few levels fits the default limit.
-     * - High precision: the first call in a type without a table builds the levels it reaches, which takes a noticeable
-     *   fraction of a second for the whole table, then keeps them; a type that changes its precision at run time sees
-     *   its first.
+     * For float, double and long double the nodes are compile-time tables. Every other type builds the levels it
+     * reaches at its first use, on the heap, so std::bad_alloc can pass through integrate(), and keeps them: a type
+     * that changes its precision at run time keeps the nodes of its first use. In constant evaluation a class type
+     * has no table to keep, so each level a run reaches is generated in that same evaluation: only a run that stops
+     * within the first few levels fits the compiler's default limit.
      *
-     * Infinite ends (PHASE4_API.md): exp-sinh x = a + E on [a, inf) (b - E on (-inf, b]), sinh-sinh x = +-sinh u on the
-     * line, with u = c sinh t, E = e^u and c = 3/2; the side towards a finite end takes x = a + e^-u. Level 0 samples
-     * the centre (a + 1, b - 1, or 0) and t = 1, 2, .... It calls fn at very large |x|, up to about 1e305 in double on
-     * a side that is not pruned. A value that is not finite towards infinity, beyond the kept points, ends the side as
-     * a tail where |x| exceeds 1/eps or the last kept term is already negligible, and is error::non_finite elsewhere; a
-     * value below min() there is not taken as negligible, since its weight reaches max / 2. The limits, each with its
-     * remedy:
-     * - The maps centre at 0 (the line) or at the finite end, at scale 1. A peak far from 0 on the line is missed,
-     *   first as an honest not_converged, farther out as a false success (ok, 0): split at the peak, or substitute
-     *   x = x0 + u. A half line far from 0 is cut by rounding near a, its abs_error growing with ulp(a), until from
-     *   |a| about 1/eps the map's centre a + 1 rounds onto a and the method stops before evaluating fn: substitute
-     *   x = a + u with fn written in u. A narrow feature on the line is
-     *   not_converged: substitute to widen it. A wide one costs evaluations, not accuracy.
-     * - A value not finite nearer than the tail rule allows is error::non_finite (x^k e^-x for large k, where x^k
-     *   overflows before e^-x underflows): write fn so that it stays finite where its factors do not, as
-     *   x^k e^-x = exp(k log x - x).
-     * - Values below min() towards infinity are not used, so an fn that small is not_converged: scale fn.
-     * - Slow decay (x^-1.01 on [1, inf)) is not_converged in double, whose range ends before the tail is negligible:
-     *   use a type with a wider exponent range, such as cpp_bin_float_50, or a substitution that speeds the decay.
-     * - Oscillation and no integral (sin x / x, sin x, 1/x, 1 on [0, inf)): not_converged; their bests, where any,
-     *   are not reliable.
-     * - A singular end other than 0 is limited by the spacing near it, as on a finite interval: substitute.
-     * - A large number written for infinity integrates that finite interval, which may not converge where the infinite
-     *   one would: write the infinity.
+     * @par Errors
+     * Through integrate():
+     * - error::non_finite on a finite interval, if fn returns a value that is not finite anywhere but within eps
+     *   times the half-width of an end and beyond the points kept towards it. So 1 / sqrt x on [0, 1] succeeds, and
+     *   sqrt(x - 0.5) is non_finite.
+     * - error::non_finite towards an infinite end, if fn returns a value that is not finite before its terms are
+     *   negligible. Such a value ends the side only beyond the kept points, and either at a distance above 1 / eps
+     *   or after a term that is already negligible. So x^50 e^-x on [0, inf) succeeds, and x^51 e^-x is non_finite:
+     *   write fn so that it stays finite where its factors do not, as exp(51 log x - x).
+     * - error::non_finite if a sum overflows.
+     * - error::not_converged at its cap of 10 levels. A kink, a step or a narrow peak inside the interval usually
+     *   reaches it, and so do a slow decay towards infinity (x^-1.01 on [1, inf) in double), an fn that oscillates
+     *   there (sin x / x), and an fn whose values there lie below min(), which are not taken as negligible: the
+     *   manual's "Singularities, kinks and steps" and "Infinite intervals" show what to do about each. The Failure
+     *   holds no best where the bound beyond an end is unbounded: the terms grow towards the end (1/x on [0, 1] or
+     *   [1, inf), a divergent integral), or shrink too slowly for T's range (x^-0.999 on [0, 1]). For the second,
+     *   substitute x = u^k and write fn in u, since fn(u^k) underflows and gains nothing, or use a type with a
+     *   wider exponent range; the default method is no better there.
+     * - error::not_converged, without a best and without a call of fn, if no point of T lies strictly inside the
+     *   interval, or if the centre of a half line, a + 1 or b - 1, rounds onto its end (from |a| about 1 / eps).
      *
-     * The measured figures behind these limits are in docs/quadrature/design.md, "TanhSinh's measured limits".
+     * @par Complexity
+     * The evaluations of fn about double with each level. Measured in double with the default criteria: 121 for e^x
+     * on [0, 1], 114 for log x on [0, 1], 156 for x^2 e^-x on [0, inf), and 5,159 before 1/x on [0, 1] ends at the
+     * cap.
+     *
+     * @par Accuracy
+     * abs_error is the difference of the last two levels plus a bound on what lies beyond each side's last point, or
+     * twice the rounding floor if that is larger; it is an estimate, not a bound on the error. Its limits:
+     * - The floor includes the slivers between the last points and the ends, each up to about an ulp of its end. So
+     *   on an interval narrower than about 1 / rel_tol ulps (70 million in double at the default request) the
+     *   abs_error of a success can exceed the request.
+     * - A singularity at an end other than 0 is limited by the spacing of T near that end. Measured in double:
+     *   1 / sqrt(1 - x) on [0, 1] has an error of 1.0e-8, with an abs_error of 2.5e-8.
+     * - The infinite maps are centred at 0 (the line) or at the finite end, at a scale of 1. A feature far from the
+     *   centre is sampled thinly, and far enough out it is missed: measured in double, e^-(x - 1000)^2 on the line
+     *   returns 0 as a success. On a half line whose finite end is far from 0 the points near the end round, and
+     *   abs_error grows with ulp(a).
+     *
+     * @par Reference
+     * Takahasi and Mori (1974), Double exponential formulas for numerical integration, Publ. RIMS Kyoto Univ. 9: the
+     * transformation. Bailey, Jeyabalan and Li (2005), A comparison of three high-precision quadrature schemes,
+     * Experimental Mathematics 14: the levels that reuse every evaluation.
+     *
+     * @since 2.0
      */
     struct TanhSinh
     {
-        /** @brief Opts in to infinite ends: exp-sinh on a half line, sinh-sinh on the line (estimating_method). */
+        /**
+         * @brief The opt-in to infinite ends (see estimating_method): exp-sinh on a half line, sinh-sinh on the line.
+         * @since 2.0
+         */
         static constexpr bool infinite_ends = true;
 
         /**
-         * @brief Begins the integration, for integrate(): level 0 of the map the ends choose (iterative_method).
+         * @brief Starts the integration, for integrate(): level 0 of the map that the ends choose.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
-         * @param a The lower end, finite or -inf.
-         * @param b The upper end, finite or inf, a < b.
-         * @return The state after level 0, or error::non_finite.
+         * @param a The lower end, as integrate() checked it: finite or -inf.
+         * @param b The upper end, as integrate() checked it: finite or inf, and above a.
+         * @return The state after level 0, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if fn returns a value that is not finite where TanhSinh's Errors do not allow one, or a
+         *   sum overflows.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<detail::TanhSinhState<T>, Failure<T>> start(F &fn, T const &a, T const &b) const
@@ -5017,12 +5138,19 @@ namespace nxx::quadrature {
         }
 
         /**
-         * @brief Takes the next level, the step halved, on the map start chose (iterative_method).
+         * @brief Takes the next level on the map that start chose: halves the step and evaluates fn at the new
+         * points.
          * @tparam T The real type.
          * @tparam F fn's type.
          * @param fn The function.
-         * @param s The state, not exhausted.
-         * @return Nothing, or error::non_finite.
+         * @param s The state, not exhausted, which the call updates.
+         * @return Nothing, or an error.
+         *
+         * @par Errors
+         * - error::non_finite if fn returns a value that is not finite where TanhSinh's Errors do not allow one, or a
+         *   sum overflows.
+         *
+         * @since 2.0
          */
         template<real T, typename F>
         constexpr std::expected<void, Failure<T>> advance(F &fn, detail::TanhSinhState<T> &s) const
@@ -5032,10 +5160,11 @@ namespace nxx::quadrature {
         }
 
         /**
-         * @brief Does nothing: TanhSinh's step is final as reported (iterative_method).
+         * @brief Does nothing, since TanhSinh's step is final as reported.
          * @tparam T The real type.
-         * @param s The state.
-         * @return Nothing.
+         * @param s The state, which the call leaves as it is.
+         * @return Nothing; never an error.
+         * @since 2.0
          */
         template<real T>
         constexpr std::expected<void, Failure<T>> settle([[maybe_unused]] detail::TanhSinhState<T> &s) const
@@ -5043,29 +5172,30 @@ namespace nxx::quadrature {
     };
 
     /**
-     * @brief Integrates @p fn from @p a to @p b with a fixed rule given as a value, for a rule that carries parameters
-     * (a user's rule with a number of panels): a plain number, no error estimate and no criteria.
+     * @brief Integrates @p fn from @p a to @p b by the fixed rule @p m, given as a value.
      *
-     * The ends are validated (NaN or infinite: error::non_finite, since no fixed rule takes an infinite end) and put
-     * in order; a == b is 0 without calling fn; b < a negates. The rule's value is checked: one that is not finite is
-     * error::non_finite. fn's exceptions pass through unchanged.
+     * The same as `integrate<M>(fn, a, b)` with a fixed rule, for a rule of your own that has parameters, or for any
+     * rule you hold as a value.
      *
      * @code
      * namespace qd = nxx::quadrature;
      * auto const g = qd::integrate(qd::GaussLegendre<20>{}, [](double x) { return 1.0 / (1.0 + x * x); }, 0.0, 1.0);
-     * auto const m = qd::integrate(Midpoint{.panels = 1000}, fn, 0.0, 1.0); // a user's rule with a parameter
+     * auto const m = qd::integrate(Midpoint{.panels = 1000}, fn, 0.0, 1.0); // a rule of your own with a parameter
      * @endcode
      *
-     * @tparam M The rule: a fixed_rule, such as `GaussLegendre<N>` with 1 <= N <= 64, or a user's.
+     * @tparam M The rule's type: a fixed_rule.
      * @tparam T The real type, deduced from both ends, which must have the same type.
-     * @tparam F A callable taking T const & and returning T (for a class type T, T itself or a built-in arithmetic
-     *           type, not an expression template; for a built-in T anything convertible to T, so a double result for
-     *           a float T narrows silently). The same for every method.
-     * @param m The rule.
-     * @param fn The function.
-     * @param a The lower end of the interval.
-     * @param b The upper end.
-     * @return The integral; error::non_finite if an end or a value of fn is not finite, or the sum overflowed.
+     * @tparam F As for integrate<M>(fn, a, b, criteria).
+     * @param m The rule, which integrate() only reads.
+     * @param fn The function to integrate.
+     * @param a The end the integral starts from, finite.
+     * @param b The end it runs to, finite.
+     * @return As for integrate<M>(fn, a, b) with a fixed rule.
+     *
+     * @par Errors
+     * As for integrate<M>(fn, a, b) with a fixed rule.
+     *
+     * @since 2.0
      */
     template<typename M, real T, typename F>
     requires nxx::detail::callable<F, T> && fixed_rule<M, T, detail::passed<F>>
@@ -5082,42 +5212,34 @@ namespace nxx::quadrature {
     }
 
     /**
-     * @brief Integrates @p fn from @p a to @p b with a method given as a value, for a method that carries parameters (a
-     * user's method, a combinator around another method): the integral and an estimate of its error, or why there is
-     * none.
+     * @brief Integrates @p fn from @p a to @p b by the method @p m, given as a value, and estimates the error.
      *
-     * Every other form with an estimate calls this one. The method is an iterative_method, whose loop integrate() runs,
-     * or an estimating_method. The criteria are validated (negative or not finite: error::non_finite) and rel_tol
-     * clamped to 1; the ends are validated (NaN: error::non_finite; infinite: error::non_finite unless the method takes
-     * infinite ends, which TanhSinh alone of the library's methods does) and put in order, (inf, a) as (a, inf) and
-     * (inf, -inf) as (-inf, inf); a == b, the same infinity included, is {0, 0} without calling fn; b < a negates the
-     * value and a best's value. An iterative method stops when its step is ready and its estimate meets
-     * max(criteria.abs_tol, criteria.rel_tol |value|) or the error the method can certify (for the library's methods,
-     * the rounding floor; see Criteria). The result is checked: a value or an estimate that is not finite, or a
-     * negative estimate, is error::non_finite. The estimate is not a bound (see Integral). fn's exceptions pass through
-     * unchanged.
+     * The same as `integrate<M>(fn, a, b, criteria)`, for a method of your own that has parameters, such as a
+     * combinator around another method, or for any method you hold as a value.
      *
      * @code
      * namespace qd = nxx::quadrature;
      * auto const r = qd::integrate(qd::Romberg{}, [](double x) { return std::exp(x); }, 0.0, 1.0, {.rel_tol = 1e-12});
-     * auto const s = qd::integrate(SquareAtLowerEnd<qd::GaussKronrod<15>>{}, fn, 0.0, 1.0); // a user's combinator
+     * auto const s = qd::integrate(SquareAtLowerEnd<qd::GaussKronrod<15>>{}, fn, 0.0, 1.0); // a combinator of your own
      * @endcode
      *
-     * @tparam M The method: an iterative_method (`GaussKronrod<15>`, `TanhSinh`, `Romberg`, or a user's) or an
-     *           estimating_method.
+     * @tparam M The method's type: an iterative_method or an estimating_method.
      * @tparam T The real type, deduced from both ends, which must have the same type.
-     * @tparam F A callable taking T const & and returning T, as for the fixed rule.
-     * @param m The method.
-     * @param fn The function.
-     * @param a The lower end of the interval.
-     * @param b The upper end.
-     * @param criteria When to stop; it converts to T, so `{.rel_tol = 1e-12}` works for any T. Name the member: a
-     *        braced `{1e-12}` sets abs_tol.
-     * @return The integral and an estimate of its error, returned when the request is met or the estimate is at the
-     *         error the method can certify, so a caller who needs the request compares abs_error with it; or a
-     *         Failure: error::non_finite if an end, a tolerance or a value of fn is not finite, a tolerance is negative
-     *         or a sum overflowed; error::not_converged, with the best estimate where there is one, if the tolerance
-     *         was not met (see error).
+     * @tparam F As for integrate<M>(fn, a, b, criteria).
+     * @param m The method, which integrate() only reads.
+     * @param fn The function to integrate.
+     * @param a The end the integral starts from.
+     * @param b The end it runs to.
+     * @param criteria When to stop.
+     * @return As for integrate<M>(fn, a, b, criteria).
+     *
+     * @par Preconditions
+     * - As for integrate<M>(fn, a, b, criteria).
+     *
+     * @par Errors
+     * As for integrate<M>(fn, a, b, criteria).
+     *
+     * @since 2.0
      */
     // criteria is a non-deduced context (type_identity_t), so T comes from the ends alone and a braced list of doubles
     // converts to a multiprecision T.
@@ -5159,25 +5281,44 @@ namespace nxx::quadrature {
     }
 
     /**
-     * @brief Integrates @p fn from @p a to @p b with the fixed rule M, named, for exactly N evaluations and a plain
-     * number: integrate<GaussLegendre<N>>(fn, a, b), the same as integrate(M{}, fn, a, b).
+     * @brief Integrates @p fn from @p a to @p b by the fixed rule @p M, without an error estimate.
      *
-     * fn is evaluated at the N interior nodes, never at an end, except that on an interval a few ulps wide a node can
-     * round onto an end. fn's exceptions pass through unchanged.
+     * Returns the rule's sum as a plain number, from a fixed number of evaluations of fn: N for `GaussLegendre<N>`.
+     * The ends are oriented: for b < a you get the negated integral from b to a, and for a == b you get 0 without a
+     * call of fn. No fixed rule takes an infinite end.
      *
      * @code
      * namespace qd = nxx::quadrature;
      * auto const g = qd::integrate<qd::GaussLegendre<20>>([](double x) { return 1.0 / (1.0 + x * x); }, 0.0, 1.0);
      * constexpr double nine = qd::integrate<qd::GaussLegendre<7>>([](double x) { return x * x; }, 0.0, 3.0).value();
+     * if (!g) std::println("no integral: {}", g.error()); // with the ends 0.0 and infinity: no integral: non_finite
      * @endcode
      *
-     * @tparam M The rule: a fixed_rule that value-initialises, such as `GaussLegendre<N>` with 1 <= N <= 64.
+     * @tparam M The rule: `GaussLegendre<N>` with N from 1 to 64, or a default-constructible fixed_rule of your own
+     *           (pass a rule with parameters as a value).
      * @tparam T The real type, deduced from both ends, which must have the same type.
-     * @tparam F A callable taking T const & and returning T, as for the rule given as a value.
-     * @param fn The function.
-     * @param a The lower end of the interval.
-     * @param b The upper end.
-     * @return The integral; error::non_finite if an end or a value of fn is not finite, or the sum overflowed.
+     * @tparam F As for integrate<M>(fn, a, b, criteria).
+     * @param fn The function to integrate.
+     * @param a The end the integral starts from, finite.
+     * @param b The end it runs to, finite.
+     * @return The integral, or why there is none.
+     *
+     * @par Errors
+     * - error::non_finite if an end is NaN or infinite; fn is not called then.
+     * - error::non_finite if fn returns a value that is not finite at a point of the rule, or the sum overflows: keep
+     *   the interval inside fn's domain.
+     * - error::non_finite if a rule of your own returns a value that is not finite. An error that your rule returns
+     *   passes through unchanged.
+     *
+     * @par Complexity
+     * The rule's own: see GaussLegendre.
+     *
+     * @par Accuracy
+     * No estimate is returned: see the rule's Accuracy for its error. An interval that is narrow against its position
+     * limits it as for integrate<M>(fn, a, b, criteria).
+     *
+     * @see GaussLegendre, fixed_rule
+     * @since 2.0
      */
     template<typename M, real T, typename F>
     requires std::default_initializable<M> && nxx::detail::callable<F, T>
@@ -5186,10 +5327,14 @@ namespace nxx::quadrature {
     { return nxx::quadrature::integrate(M{}, fn, a, b); }
 
     /**
-     * @brief Integrates @p fn from @p a to @p b with the method M, named, or the default GaussKronrod<15>: the form for
-     * most calls, returning the integral and an estimate of its error, or why there is none.
+     * @brief Integrates @p fn from @p a to @p b by the method @p M, `GaussKronrod<15>` by default, and estimates the
+     * error.
      *
-     * The same as integrate(M{}, fn, a, b, criteria).
+     * Returns the integral and an estimate of its error, once the estimate is at most
+     * max(criteria.abs_tol, criteria.rel_tol |value|) or at the least error the method can certify (see Criteria).
+     * The ends are oriented: for b < a you get the negated integral from b to a, with the same estimate, and for
+     * a == b you get {0, 0} without a call of fn. An infinite end is for a method that takes one, which of the
+     * library's methods TanhSinh alone does; the same infinity at both ends is an empty interval, {0, 0}.
      *
      * @code
      * namespace qd = nxx::quadrature;
@@ -5201,42 +5346,58 @@ namespace nxx::quadrature {
      * else if (r.error().best) report(r.error().best->value, r.error().best->abs_error);
      * @endcode
      *
-     * Choosing a method (each method's comment says more):
-     * - An endpoint singularity (log x, x^-0.9), or high precision in a multiprecision type: TanhSinh, several times
-     *   cheaper than the default with an endpoint singularity, comparable on smooth fn.
-     * - Kinks, steps, narrow peaks inside the interval, or an fn whose shape is unknown: the default, which
-     *   subdivides. TanhSinh usually fails honestly there, with not_converged, which is why it is not the default.
-     * - An fn too expensive for about 100 evaluations, or an integral inside another algorithm: GaussLegendre<N>,
-     *   which has no estimate.
-     * - An infinite interval: TanhSinh, the only method that takes an infinite end (see TanhSinh for its limits).
-     *
-     * A fallback from TanhSinh to the default for interior features. It accepts the default's success only where it
-     * agrees with TanhSinh's best within the two estimates, since at an endpoint singularity the default can succeed
-     * falsely where TanhSinh failed honestly. It cannot catch an error both methods share, as at a singular end other
-     * than 0, where both lose what lies within an ulp of the end: substitute (see TanhSinh) instead. It is for finite
-     * intervals: the default rejects an infinite end, so there it returns TanhSinh's failure unchanged. On a half line
-     * with interior features, split at a finite c: the default on [a, c], TanhSinh on [c, inf).
-     *
-     * @code
-     * auto const t = qd::integrate<qd::TanhSinh>(g, a, b);
-     * auto const r = t.or_else([&](qd::Failure<double> const &f) -> decltype(t) {
-     *     if (f.reason != qd::error::not_converged || !f.best) return t; // non_finite, or no estimate at all
-     *     auto const k = qd::integrate(g, a, b);                          // interior features: the default
-     *     if (k && std::abs(k->value - f.best->value) <= f.best->abs_error + k->abs_error) return k;
-     *     return t;
-     * });
-     * @endcode
-     *
-     * @tparam M The method: an iterative_method or an estimating_method that value-initialises; `GaussKronrod<15>` by
-     *           default.
+     * @tparam M The method: `GaussKronrod<15>`, `TanhSinh`, `Romberg`, or a default-constructible iterative_method
+     *           or estimating_method of your own (pass a method with parameters as a value).
      * @tparam T The real type, deduced from both ends, which must have the same type.
-     * @tparam F A callable taking T const & and returning T, as for the fixed rule.
-     * @param fn The function.
-     * @param a The lower end of the interval.
-     * @param b The upper end.
-     * @param criteria When to stop; it converts to T, so `{.rel_tol = 1e-12}` works for any T. Name the member: a
-     *        braced `{1e-12}` sets abs_tol.
-     * @return As for the method given as a value.
+     * @tparam F A callable taking T const & and returning T (for a class type T, T itself or a built-in arithmetic
+     *           type, not an expression template; for a built-in T, anything convertible to T, so a double result
+     *           for a float T narrows silently).
+     * @param fn The function to integrate.
+     * @param a The end the integral starts from: finite, or infinite for a method that takes infinite ends.
+     * @param b The end it runs to, likewise.
+     * @param criteria When to stop. It converts to T, so `{.rel_tol = 1e-12}` works for any T; name the member,
+     *        since a braced `{1e-12}` sets abs_tol.
+     * @return The integral and an estimate of its error; or a Failure, which holds why there is none and, where the
+     *         method ran out of work, the best estimate it reached.
+     *
+     * @par Preconditions
+     * - You must pass an fn whose integral over the interval exists; otherwise the result, or a Failure's best, is a
+     *   number with no meaning, and an error is not certain. For 1/x on [0, 1], TanhSinh returns
+     *   error::not_converged without a best; the default returns it with a best, and at rel_tol = 0.2 a success.
+     *
+     * @par Errors
+     * - error::non_finite if an end is NaN, or a tolerance is negative or not finite; fn is not called then.
+     * - error::non_finite if an end is infinite and the method does not take infinite ends; fn is not called then.
+     * - error::non_finite if fn returns a value that is not finite where the method cannot step around it, or a sum
+     *   overflows: keep the interval inside fn's domain, or write fn so that it stays finite. Each method's Errors
+     *   say where it accepts such a value.
+     * - error::not_converged if the method runs out of work before its estimate meets the request. Each method's
+     *   Errors list the ways it runs out, and say whether the Failure holds a best.
+     * - error::non_finite if a method of your own breaks the contract of its concept: a value or an estimate that is
+     *   not finite, a negative estimate, or a best beside non_finite. Any other Failure that your method returns
+     *   passes through unchanged.
+     *
+     * @par Complexity
+     * The method's own: see its Complexity. Every library method ends, at its cap if not before. Which points fn is
+     * evaluated at, and how many within the method's cap, are unspecified.
+     *
+     * @par Accuracy
+     * abs_error is the method's estimate of |value - exact|, not a bound: no method that samples fn at finitely many
+     * points can bound its error. A feature between the points is missed, and an fn that is 0 at every point sampled
+     * gives 0 with the rounding floor as its estimate, whatever its integral. A success means that abs_error is at
+     * most max(criteria.abs_tol, criteria.rel_tol |value|), or the least error the method can certify, which for the
+     * library's methods is the rounding floor or twice it (see Criteria): if you need your request met, compare
+     * abs_error with it. What else limits the accuracy:
+     * - fn's own accuracy. Every estimate assumes that fn is accurate to about eps. Noise in fn above the floor is
+     *   invisible to the samples before it shows, so a noisy fn can stop early with an estimate below its true error,
+     *   or run to the method's cap.
+     * - The interval's position. On an interval that is narrow against its position (|a + b| far above |b - a|),
+     *   each point at which fn is evaluated is rounded by about eps |a + b| / 2, so the result errs by about that
+     *   times the integral of |f'|, which no method sees.
+     * - What the method's estimate misses: see its Accuracy.
+     *
+     * @see Integral, Failure, Criteria, observer()
+     * @since 2.0
      */
     template<typename M = GaussKronrod<15>, real T, typename F>
     requires std::default_initializable<M> && nxx::detail::callable<F, T>
@@ -5246,25 +5407,39 @@ namespace nxx::quadrature {
     { return nxx::quadrature::integrate(M{}, fn, a, b, criteria); }
 
     /**
-     * @brief Integrates @p fn from @p a to @p b with the iterative method M, named, showing each step to the observer
-     * @p o, to watch the method converge or find why it failed: the same result as integrate<M>(fn, a, b, criteria).
+     * @brief Integrates @p fn from @p a to @p b by the iterative method @p M, and reports each step to an observer.
+     *
+     * The same as `integrate<M>(fn, a, b, criteria)`, and it computes exactly what that call does. It calls `o(step)`
+     * with the Step<T> after the method's start and after each step, for the ends in order. An lvalue observer is
+     * kept by reference, an rvalue by value; it is called as a non-const callable, must return void, and its
+     * exceptions pass through.
      *
      * @code
      * namespace qd = nxx::quadrature;
+     * auto const print = [](qd::Step<double> const &s) { if (s.current) std::println("{}", s.current->value); };
      * auto const r = qd::integrate<qd::Romberg>(qd::observer(print), fn, 0.0, 1.0, {.rel_tol = 1e-12});
      * auto const s = qd::integrate(qd::observer(print), fn, 0.0, 1.0); // GaussKronrod<15>
      * @endcode
      *
-     * @tparam M The method: an iterative_method that value-initialises; `GaussKronrod<15>` by default.
-     * @tparam O The observer's callable (see observer()).
+     * @tparam M The method: `GaussKronrod<15>`, `TanhSinh`, `Romberg`, or a default-constructible iterative_method
+     *           of your own.
+     * @tparam O The observer's callable: it takes a Step<T> const & and returns void.
      * @tparam T The real type, deduced from both ends, which must have the same type.
-     * @tparam F A callable taking T const & and returning T, as for the fixed rule.
+     * @tparam F As for integrate<M>(fn, a, b, criteria).
      * @param o The observer, made by observer().
-     * @param fn The function.
-     * @param a The lower end of the interval.
-     * @param b The upper end.
+     * @param fn The function to integrate.
+     * @param a The end the integral starts from.
+     * @param b The end it runs to.
      * @param criteria When to stop.
-     * @return As for the method given as a value.
+     * @return As for integrate<M>(fn, a, b, criteria).
+     *
+     * @par Preconditions
+     * - As for integrate<M>(fn, a, b, criteria).
+     *
+     * @par Errors
+     * As for integrate<M>(fn, a, b, criteria).
+     *
+     * @since 2.0
      */
     template<typename M = GaussKronrod<15>, typename O, real T, typename F>
     requires std::default_initializable<M> && nxx::detail::callable<F, T>
@@ -5274,25 +5449,36 @@ namespace nxx::quadrature {
     { return nxx::quadrature::integrate(detail::observed(M{}, std::move(o)), fn, a, b, criteria); }
 
     /**
-     * @brief Integrates @p fn from @p a to @p b with the iterative method @p m, given as a value, showing each step to
-     * the observer @p o: the same result as integrate(m, fn, a, b, criteria).
+     * @brief Integrates @p fn from @p a to @p b by the iterative method @p m, given as a value, and reports each step
+     * to an observer.
+     *
+     * The same as `integrate(m, fn, a, b, criteria)`, with the observer of
+     * `integrate<M>(observer(o), fn, a, b, criteria)`.
      *
      * @code
      * namespace qd = nxx::quadrature;
-     * auto const r = qd::integrate(Trapezoid{}, qd::observer(print), fn, 0.0, 1.0); // a user's iterative method
+     * auto const r = qd::integrate(Trapezoid{}, qd::observer(print), fn, 0.0, 1.0); // an iterative method of your own
      * @endcode
      *
-     * @tparam M The method: an iterative_method.
-     * @tparam O The observer's callable (see observer()).
+     * @tparam M The method's type: an iterative_method.
+     * @tparam O The observer's callable: it takes a Step<T> const & and returns void.
      * @tparam T The real type, deduced from both ends, which must have the same type.
-     * @tparam F A callable taking T const & and returning T, as for the fixed rule.
-     * @param m The method.
+     * @tparam F As for integrate<M>(fn, a, b, criteria).
+     * @param m The method, which integrate() only reads.
      * @param o The observer, made by observer().
-     * @param fn The function.
-     * @param a The lower end of the interval.
-     * @param b The upper end.
+     * @param fn The function to integrate.
+     * @param a The end the integral starts from.
+     * @param b The end it runs to.
      * @param criteria When to stop.
-     * @return As for the method given as a value.
+     * @return As for integrate<M>(fn, a, b, criteria).
+     *
+     * @par Preconditions
+     * - As for integrate<M>(fn, a, b, criteria).
+     *
+     * @par Errors
+     * As for integrate<M>(fn, a, b, criteria).
+     *
+     * @since 2.0
      */
     template<typename M, typename O, real T, typename F>
     requires nxx::detail::callable<F, T> && iterative_method<M, T, detail::passed<F>>
@@ -5302,30 +5488,30 @@ namespace nxx::quadrature {
 
 } // namespace nxx::quadrature
 
-/**
- * @brief The standard library, for the std::formatter specialisations that let std::format and std::print write
- * nxx::quadrature::error and nxx::quadrature::Failure.
- */
+/** @brief The standard library's formatter, specialised for nxx::quadrature::error and nxx::quadrature::Failure. */
 namespace std {
 
     /**
-     * @brief Lets std::format and std::print write an nxx::quadrature::error, as the name of its enumerator, such as
+     * @brief The formatter of nxx::quadrature::error, which writes the name of its enumerator, such as
      * `not_converged`, with the format specification of a string.
      *
      * @code
      * if (!g) std::println("no integral: {}", g.error());   // no integral: non_finite
      * @endcode
+     *
+     * @since 2.0
      */
     template<>
     struct formatter<nxx::quadrature::error> : formatter<string_view>
     {
         /**
-         * @brief Writes the name of @p e, for std::format.
+         * @brief Writes the name of @p e.
          *
          * @tparam FormatContext The format context.
-         * @param e The error.
-         * @param ctx The format context.
+         * @param e The error to format.
+         * @param ctx The format context, which receives the name.
          * @return The end of the output.
+         * @since 2.0
          */
         template<typename FormatContext>
         auto format(nxx::quadrature::error e, FormatContext &ctx) const
@@ -5333,28 +5519,30 @@ namespace std {
     };
 
     /**
-     * @brief Lets std::format and std::print write an nxx::quadrature::Failure, as the name of its reason, such as
+     * @brief The formatter of nxx::quadrature::Failure, which writes the name of its reason, such as
      * `not_converged`, with the format specification of a string.
      *
      * The best estimate is not written: that would need a formatter for T, which Boost.Multiprecision's types do not
-     * have; format `f.best->value` where T has one.
+     * have. Format `f.best->value` yourself where T has one.
      *
      * @code
      * if (!r) std::println("no integral: {}", r.error());   // no integral: not_converged
      * @endcode
      *
      * @tparam T The real type.
+     * @since 2.0
      */
     template<nxx::real T>
     struct formatter<nxx::quadrature::Failure<T>> : formatter<string_view>
     {
         /**
-         * @brief Writes the name of @p f's reason, for std::format.
+         * @brief Writes the name of the reason of @p f.
          *
          * @tparam FormatContext The format context.
-         * @param f The failure.
-         * @param ctx The format context.
+         * @param f The failure to format.
+         * @param ctx The format context, which receives the name.
          * @return The end of the output.
+         * @since 2.0
          */
         template<typename FormatContext>
         auto format(nxx::quadrature::Failure<T> const &f, FormatContext &ctx) const

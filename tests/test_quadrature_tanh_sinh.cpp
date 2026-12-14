@@ -286,8 +286,8 @@ namespace {
         return r.error().reason == qd::error::not_converged ? status::not_converged : status::non_finite;
     }
 
-    // The fallback of integrate()'s comment (PHASE3B_API.md Q4): the default only where TanhSinh is not_converged with
-    // a best, and its success only where it agrees with that best within the two estimates.
+    // The fallback of the manual's "Handle failures", "Recover" (PHASE3B_API.md Q4): the default only where TanhSinh
+    // is not_converged with a best, and its success only where it agrees with that best within the two estimates.
     template<typename G>
     std::expected<qd::Integral<double>, qd::Failure<double>> with_fallback(G const &g, double a, double b,
                                                                            qd::Criteria<double> c = {})
@@ -644,8 +644,8 @@ TEST_CASE("quadrature: tanh_sinh: the substitution for a singularity at an end o
 
 TEST_CASE("quadrature: tanh_sinh: the fallback to the default")
 {
-    // integrate()'s pattern (PHASE3B_API.md Q4). A step: TanhSinh fails honestly, the default ends ok, and it agrees
-    // with TanhSinh's best, so it is returned.
+    // The manual's pattern ("Handle failures", "Recover"; PHASE3B_API.md Q4). A step: TanhSinh fails honestly, the
+    // default ends ok, and it agrees with TanhSinh's best, so it is returned.
     auto const step = [](double x) { return x >= 0.3 ? 1.0 : 0.0; };
     auto const stepped = with_fallback(step, 0.0, 1.0);
     REQUIRE(stepped.has_value());
