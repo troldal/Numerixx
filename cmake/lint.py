@@ -219,8 +219,8 @@ def main():
     for f in report["findings"]:
         print(f, file=out)
     if report["findings"]:
-        print(f"lint: {len(report['findings'])} finding(s). Fix each, or suppress it inline with the check name and "
-              f"a reason (the cpp-analysis skill).", file=out)
+        print(f"lint: {len(report['findings'])} finding(s). Fix each, or suppress it inline on its line with the "
+              f"check name (the cpp-analysis skill).", file=out)
         return 2 if args.hook else 1
     return 0
 

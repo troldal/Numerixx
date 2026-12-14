@@ -40,7 +40,10 @@ BreakBeforeTernaryOperators: true
 BreakConstructorInitializers: BeforeColon
 BreakConstructorInitializersBeforeComma: false
 BreakStringLiterals: true
-ColumnLimit: 120
+# No column limit: clang-format counts a trailing comment in a line's length, so a limit makes it rewrap code
+# around a same-line NOLINT or cppcheck-suppress and move the comment off the line it silences. Code still stays
+# within 120 columns, wrapped by hand; only a trailing suppression may run past it.
+ColumnLimit: 0
 CommentPragmas: '^ IWYU pragma:'
 CompactNamespaces: false
 ConstructorInitializerAllOnOneLineOrOnePerLine: false
