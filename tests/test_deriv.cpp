@@ -187,13 +187,15 @@ namespace {
                && agrees_up_to<ForwardRidders, Last>(x) && agrees_up_to<BackwardRidders, Last>(x);
     }
 
-} // namespace
 
-// |x| below 1, a negative x and a large x, where the scale max(|x|, 1) differs. One assertion per method: MSVC limits a
-// constant evaluation to about a million steps (/constexpr:steps), which all eight methods together exceed.
-template<typename M>
-constexpr bool agrees_at_three_points()
-{ return agrees_up_to<M, 4>(0.5) && agrees_up_to<M, 4>(-3.0) && agrees_up_to<M, 4>(1000.0); }
+    // |x| below 1, a negative x and a large x, where the scale max(|x|, 1) differs. One assertion per method: MSVC
+    // limits a constant evaluation to about a million steps (/constexpr:steps), which all eight methods together
+    // exceed.
+    template<typename M>
+    constexpr bool agrees_at_three_points()
+    { return agrees_up_to<M, 4>(0.5) && agrees_up_to<M, 4>(-3.0) && agrees_up_to<M, 4>(1000.0); }
+
+} // namespace
 
 static_assert(agrees_at_three_points<nxx::deriv::Central<2>>());
 static_assert(agrees_at_three_points<nxx::deriv::Central<10>>());

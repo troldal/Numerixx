@@ -31,6 +31,8 @@ namespace {
     {
         double v = 0;
 
+        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
+        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
         constexpr Own(int i) : v(i) {}
         constexpr explicit Own(double d) : v(d) {}
 
@@ -50,23 +52,27 @@ namespace {
     {
         double v = 0;
 
+        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
+        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
         constexpr NoCopy(int i) : v(i) {}
         NoCopy(NoCopy const &) = delete;
         NoCopy(NoCopy &&) = default;
         NoCopy &operator=(NoCopy const &) = delete;
         NoCopy &operator=(NoCopy &&) = default;
+        ~NoCopy() = default;
 
-        friend NoCopy operator+(NoCopy const &a, NoCopy const &b) { return NoCopy(int(a.v + b.v)); }
-        friend NoCopy operator-(NoCopy const &a, NoCopy const &b) { return NoCopy(int(a.v - b.v)); }
-        friend NoCopy operator*(NoCopy const &a, NoCopy const &b) { return NoCopy(int(a.v * b.v)); }
-        friend NoCopy operator/(NoCopy const &a, NoCopy const &b) { return NoCopy(int(a.v / b.v)); }
-        friend NoCopy operator-(NoCopy const &a) { return NoCopy(int(-a.v)); }
+        friend NoCopy operator+(NoCopy const &a, NoCopy const &b) { return NoCopy(static_cast<int>(a.v + b.v)); }
+        friend NoCopy operator-(NoCopy const &a, NoCopy const &b) { return NoCopy(static_cast<int>(a.v - b.v)); }
+        friend NoCopy operator*(NoCopy const &a, NoCopy const &b) { return NoCopy(static_cast<int>(a.v * b.v)); }
+        friend NoCopy operator/(NoCopy const &a, NoCopy const &b) { return NoCopy(static_cast<int>(a.v / b.v)); }
+        friend NoCopy operator-(NoCopy const &a) { return NoCopy(static_cast<int>(-a.v)); }
         friend auto operator<=>(NoCopy const &, NoCopy const &) = default;
     };
 
 } // namespace
 
 template<int V>
+// NOLINTNEXTLINE(bugprone-std-namespace-modification,cert-dcl58-cpp): specialising numeric_limits is allowed
 struct std::numeric_limits<Own<V>>
 {
     static constexpr bool is_specialized = true;
@@ -133,8 +139,8 @@ struct std::numeric_limits<Own<5>>
 template<>
 struct std::numeric_limits<NoCopy<>> : std::numeric_limits<double>
 {
-    static NoCopy<> epsilon() { return NoCopy<>(0); }
-    static NoCopy<> max() { return NoCopy<>(1); }
+    static NoCopy<> epsilon() { return { 0 }; }
+    static NoCopy<> max() { return { 1 }; }
 };
 
 static_assert(nxx::real<Own<0>>);

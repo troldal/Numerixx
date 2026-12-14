@@ -63,26 +63,28 @@ static_assert(derivative_of(cube)(std::numeric_limits<double>::infinity())
               == std::unexpected(nxx::deriv::error::non_finite));
 
 // The copy: a struct changed after derivative_of does not change the callable's result; std::ref shares it.
-constexpr bool copies()
-{
-    Scaled s{ 2.0 };
-    auto const copied = derivative_of(s);
-    auto const shared = derivative_of(std::ref(s));
-    s.k = 3.0;
-    return copied(1.0) == derivative(Scaled{ 2.0 }, 1.0) && shared(1.0) == derivative(Scaled{ 3.0 }, 1.0);
-}
-static_assert(copies());
+namespace {
+    constexpr bool copies()
+    {
+        Scaled s{ 2.0 };
+        auto const copied = derivative_of(s);
+        auto const shared = derivative_of(std::ref(s));
+        s.k = 3.0;
+        return copied(1.0) == derivative(Scaled{ 2.0 }, 1.0) && shared(1.0) == derivative(Scaled{ 3.0 }, 1.0);
+    }
 
-// A lambda capturing a local by reference, in constant evaluation: the reference is copied, the local shared.
-constexpr bool counts()
-{
-    int n = 0;
-    auto const d = derivative_of([&n](double x) {
-        ++n;
-        return x * x;
-    });
-    return d(1.0).has_value() && n == 2; // Central<2>'s two nodes
-}
+    // A lambda capturing a local by reference, in constant evaluation: the reference is copied, the local shared.
+    constexpr bool counts()
+    {
+        int n = 0;
+        auto const d = derivative_of([&n](double x) {
+            ++n;
+            return x * x;
+        });
+        return d(1.0).has_value() && n == 2; // Central<2>'s two nodes
+    }
+} // namespace
+static_assert(copies());
 static_assert(counts());
 
 // Constness as std::bind_front: a mutable fn's copy is callable through a non-const callable, not a const one.
@@ -97,9 +99,11 @@ static_assert(std::is_invocable_v<decltype(derivative_of(cube)) const &, double 
 // The independent review of Phase 3: a fn whose copy constructor is explicit, which std::constructible_from admits,
 // is copied by direct-initialisation (an aggregate's member was copy-initialised, and failed to compile).
 namespace {
+    // NOLINTNEXTLINE(cppcoreguidelines-special-member-functions): the explicit copy is the case under test
     struct ExplicitCopy
     {
         constexpr ExplicitCopy() = default;
+        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the case under test
         constexpr explicit ExplicitCopy(ExplicitCopy const &) = default;
         constexpr double operator()(double x) const { return x * x; }
     };
@@ -111,7 +115,7 @@ static_assert([] {
 
 // The constraint: a method and an order derivative accepts; a T fn accepts (the table's integers: test_callables).
 template<typename M, auto N>
-constexpr bool makes = requires { derivative_of<M, N>(cube); };
+constexpr bool makes = requires { derivative_of<M, N>(cube); }; // NOLINT(modernize-avoid-c-style-cast): a call
 static_assert(makes<Central<2>, 1> && makes<Ridders, 4> && makes<Central<2>, nxx::deriv::order::third>);
 static_assert(!makes<double, 1> && !makes<Central<2>, 0> && !makes<Central<2>, 5>);
 static_assert(!std::is_invocable_v<decltype(derivative_of(cube)) const &, std::string const &>);

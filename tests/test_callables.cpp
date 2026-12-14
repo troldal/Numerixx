@@ -40,6 +40,8 @@ namespace {
         double v = 0;
 
         constexpr Real() = default;
+        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
+        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
         constexpr Real(int i) : v(i) {}
         constexpr explicit Real(double d) : v(d) {}
 
@@ -69,6 +71,8 @@ namespace {
     {
         double v;
 
+        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
+        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
         constexpr NoDefault(int i) : v(i) {}
         constexpr explicit NoDefault(double d) : v(d) {}
 
@@ -99,6 +103,8 @@ namespace {
     {
         double v;
 
+        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
+        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
         constexpr Plain(int i) : v(i) {}
         constexpr explicit Plain(double d) : v(d) {}
 
@@ -148,6 +154,8 @@ namespace {
     {
         double v = 0;
 
+        // cppcheck-suppress noExplicitConstructor ; converts from int implicitly, as a user's real type may
+        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): the same
         constexpr Narrow(int i) : v(i) {}
         constexpr explicit Narrow(double d) : v(d) {}
 
@@ -163,19 +171,26 @@ namespace {
     constexpr T narrow_square(T const &x) { return x * x; }
 
     template<typename M, int N, typename T>
+    // NOLINTNEXTLINE(modernize-avoid-c-style-cast): T(1) is the form for user types (CLAUDE.md)
     constexpr bool accepted = requires { derivative<M, N>(narrow_square<T>, T(1)); };
 
     template<typename M, int N, typename T>
+    // NOLINTNEXTLINE(modernize-avoid-c-style-cast): T(1) is the form for user types (CLAUDE.md)
     constexpr bool accepted_with_step = requires { derivative<M, N>(narrow_square<T>, T(1), T(1)); };
 
 } // namespace
 
 template<int D>
+// NOLINTNEXTLINE(bugprone-std-namespace-modification,cert-dcl58-cpp): specialising numeric_limits is allowed
 struct std::numeric_limits<Narrow<D>>
 {
+    // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real
     static constexpr bool is_specialized = true;
+    // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real
     static constexpr bool is_integer = false;
+    // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real
     static constexpr bool is_bounded = true;
+    // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real
     static constexpr bool is_exact = false;
     static constexpr int radix = 2;
     static constexpr int digits = D;
@@ -323,7 +338,7 @@ namespace {
         auto operator()(T const &x) const
         {
             T const y = x * 2;
-            return y * y - 2;
+            return y * y - 2; // NOLINT(clang-analyzer-core.StackAddressEscape): the defect shown
         }
     };
 
@@ -332,6 +347,7 @@ namespace {
     template<typename T>
     struct ExpressionOfParameter
     {
+        // NOLINTNEXTLINE(clang-analyzer-core.StackAddressEscape,performance-unnecessary-value-param): the defect
         auto operator()(T x) const { return x * x - 2; }
     };
 
@@ -346,7 +362,7 @@ namespace {
     template<typename T, typename B>
     struct BuiltIn
     {
-        B operator()(T const &) const { return B(1); }
+        B operator()(T const & /*x*/) const { return B(1); }
     };
 
     // A reference to fn's own member.
@@ -354,7 +370,7 @@ namespace {
     struct Member
     {
         T cached;
-        T const &operator()(T const &) const { return cached; }
+        T const &operator()(T const & /*x*/) const { return cached; }
     };
 
     // nxx::deriv's estimate, as a fn around derivative() returns it.
@@ -393,7 +409,7 @@ namespace {
 
     template<typename F, typename T>
     constexpr bool solvable = requires(F const &fn, T const &x) {
-        rt::solve<rt::Brent>(fn, rt::Bracket<T>{ x, x });
+        rt::solve<rt::Brent>(fn, rt::Bracket<T>{ .lower = x, .upper = x });
         rt::solve<rt::Secant>(fn, x);
         rt::search(fn, x);
     };
@@ -401,7 +417,7 @@ namespace {
     template<typename F, typename D, typename T>
     constexpr bool solvable_with = requires(F const &fn, D const &dfn, T const &x) {
         rt::solve<rt::Newton>(fn, dfn, x);
-        rt::solve<rt::Halley>(fn, dfn, dfn, rt::Bracket<T>{ x, x });
+        rt::solve<rt::Halley>(fn, dfn, dfn, rt::Bracket<T>{ .lower = x, .upper = x });
     };
 
     template<typename F>

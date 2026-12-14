@@ -11,14 +11,17 @@
 #include <boost/multiprecision/cpp_dec_float.hpp>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <complex>
 #include <cstddef>
 #include <expected>
+#include <functional>
 #include <limits>
 #include <numbers>
 #include <numeric>
+#include <ranges>
 #include <type_traits>
 
 namespace mp = boost::multiprecision;
@@ -54,7 +57,12 @@ namespace {
         return m;
     }
 
-    constexpr long long factorial(int n) { return n <= 1 ? 1 : n * factorial(n - 1); }
+    // n!: the product of 2 ... n, empty below 2.
+    constexpr long long factorial(int n)
+    {
+        auto const factors = std::views::iota(2, std::max(2, n + 1));
+        return std::accumulate(factors.begin(), factors.end(), 1LL, std::multiplies<>{});
+    }
 
     // A rule of accuracy order p for the N-th derivative has M_j = 0 for j != N up to N + p - 1, M_N = N! den and
     // M_(N+p) != 0 (so the order is exactly p), strictly increasing nodes, a reduced denominator (with the moments
@@ -72,9 +80,7 @@ namespace {
         int g = t.denominator;
         for (int const v : t.numerators) g = std::gcd(g, v);
         if (g != 1 || t.denominator <= 0 || t.denominator >= (1 << 24)) return false;
-        for (int const v : t.numerators)
-            if (v >= (1 << 24) || v <= -(1 << 24)) return false;
-        return true;
+        return std::ranges::all_of(t.numerators, [](int v) { return -(1 << 24) < v && v < (1 << 24); });
     }
 
     template<int N>
@@ -181,7 +187,7 @@ namespace {
     struct Counted
     {
         F fn;
-        int *calls;
+        int *calls = nullptr;
         template<typename T>
         constexpr auto operator()(T const &x) const
         {
@@ -273,7 +279,10 @@ namespace {
     // f(0) = -max, f(+-h) = max: f+ - f0 = 2 max.
     constexpr auto spike = [](double t) { return t == 0.0 ? -dmax : dmax; };
     // f(+h) = 1e300, f(0) = 0, f(-h) = -1e300: with h = 1e-10 both one-sided quotients overflow, with the same sign.
-    constexpr auto jump = [](double t) { return t > 0.0 ? 1e300 : (t < 0.0 ? -1e300 : 0.0); };
+    constexpr auto jump = [](double t) {
+        if (t > 0.0) return 1e300;
+        return t < 0.0 ? -1e300 : 0.0;
+    };
 } // namespace
 static_assert(derivative<Central<4>>(big, 0.0, 1.0) == non_finite);
 static_assert(derivative<Central<2>, 4>(big, 0.0, 1.0) == non_finite);
@@ -304,7 +313,8 @@ namespace {
     // dividend scaled by 2^1000 (exact), so it does not underflow.
     constexpr double h_sparse = 19 * 0x1p-22;
     constexpr auto sparse = [](double t) {
-        return t == -6 * h_sparse ? -5809 * denorm : (t == -5 * h_sparse ? -339 * denorm : 0.0);
+        if (t == -6 * h_sparse) return -5809 * denorm;
+        return t == -5 * h_sparse ? -339 * denorm : 0.0;
     };
     constexpr double sparse_exact =
         denorm * 0x1p1000 / (453600 * h_sparse * h_sparse * h_sparse * h_sparse) * 0x1p-1000;
@@ -394,7 +404,7 @@ namespace {
     }
 
     template<int N, typename T, typename F>
-    bool accurate(F fn, T x, T exact, Reference ref, T cover = T(6))
+    bool accurate(F fn, T x, T exact, Reference ref, T cover = T(6)) // NOLINT(modernize-avoid-c-style-cast): T(...)
     {
         int calls = 0;
         auto const r = derivative<Ridders, N>(Counted{ fn, &calls }, x);
@@ -408,13 +418,14 @@ namespace {
 
     // Closed forms of the N-th derivative.
     double sin_n(int n, double x) { return std::sin(x + n * std::numbers::pi / 2); }
-    double log_n(int n, double x) { return (n % 2 == 1 ? 1 : -1) * double(factorial(n - 1)) / std::pow(x, n); }
-    double pole_n(int n, double a) { return -double(factorial(n)) / std::pow(a, n + 1); } // 1/(x - a) at 0
+    double log_n(int n, double x)
+    { return (n % 2 == 1 ? 1 : -1) * static_cast<double>(factorial(n - 1)) / std::pow(x, n); }
+    double pole_n(int n, double a) { return -static_cast<double>(factorial(n)) / std::pow(a, n + 1); } // 1/(x - a) at 0
     // 1/(1 + 25 x^2) = Re 1/(1 + 5ix), whose N-th derivative is (-1)^N N! (5i)^N (1 + 5ix)^-(N+1).
     double runge_n(int n, double x)
     {
         std::complex<double> const z(1.0, 5.0 * x);
-        std::complex<double> const c = std::pow(std::complex<double>(0.0, 5.0), n) * double(factorial(n));
+        std::complex<double> const c = std::pow(std::complex<double>(0.0, 5.0), n) * static_cast<double>(factorial(n));
         return ((n % 2 == 0 ? c : -c) / std::pow(z, n + 1)).real();
     }
 
@@ -593,8 +604,8 @@ TEST_CASE("orders: Ridders' accuracy against closed forms, double and float")
     int calls2 = 0;
     int calls3 = 0;
     NUMERIXX_SILENCE_BEGIN
-    auto const sin2 = derivative<Ridders, 2>(Counted{ sinf, &calls2 }, 0.5f);
-    auto const sin3 = derivative<Ridders, 3>(Counted{ sinf, &calls3 }, 0.5f);
+    auto const sin2 = derivative<Ridders, 2>(Counted{ .fn = sinf, .calls = &calls2 }, 0.5f);
+    auto const sin3 = derivative<Ridders, 3>(Counted{ .fn = sinf, .calls = &calls3 }, 0.5f);
     auto const exp2 = derivative<Ridders, 2>(expf, 1.0f);
     auto const exp3 = derivative<Ridders, 3>(expf, 1.0f);
     auto const noisy = derivative<Ridders, 4>(sinf, 0.5f);
@@ -620,11 +631,12 @@ TEST_CASE("orders: stencils with the default step")
     auto const check = [eps]<typename S, int N>(S, std::integral_constant<int, N>) {
         constexpr auto t = table<S, N>;
         constexpr int p = t.order;
-        double const c = std::abs(double(moment(t, N + p))) / (double(factorial(N + p)) * t.denominator);
-        double s = 0;
-        for (int const w : t.numerators) s += std::abs(w);
-        s /= t.denominator;
-        double const tol = (c + 2 * s) * std::pow(eps, double(p) / (p + N));
+        double const c =
+            std::abs(static_cast<double>(moment(t, N + p))) / (static_cast<double>(factorial(N + p)) * t.denominator);
+        double const s = std::accumulate(t.numerators.begin(), t.numerators.end(), 0.0,
+                             [](double a, int w) { return a + std::abs(w); })
+                         / t.denominator;
+        double const tol = (c + 2 * s) * std::pow(eps, static_cast<double>(p) / (p + N));
         auto const exp = [](double x) { return std::exp(x); };
         for (double const x : { -1.0, 0.5, 1.0 }) {
             auto const d = derivative<S, N>(exp, x);
@@ -659,7 +671,7 @@ TEST_CASE("orders: multiprecision types")
     // gave relative estimates of 2.7e-43, 1.6e-39 and 8.1e-36 for cpp_bin_float_50 (with and without expression
     // templates alike), 1.0e-42, 3.9e-39 and 2.6e-36 for cpp_dec_float_50, and relative errors 13 to 2600 times
     // smaller.
-    auto const check = []<typename T>(T, double bound2, double bound3, double bound4) {
+    auto const check = []<typename T>(T const &, double bound2, double bound3, double bound4) {
         auto const exp = [](T const &x) { return T(mp::exp(x)); };
         T const e = T(mp::exp(T(1)));
         auto const order_case = [&](auto n, double bound) {
@@ -680,7 +692,7 @@ TEST_CASE("orders: multiprecision types")
     // The floor saturates in these types too, with inputs from the type: a constant max / 4 with h = eps at 0. The
     // first division gives (2 eps max / 4) / eps = max / 2 on each side, their sum max, and the last division by
     // h = eps then saturates, so the result is {0, max}.
-    auto const saturates = []<typename T>(T) {
+    auto const saturates = []<typename T>(T const &) {
         T const largest = (std::numeric_limits<T>::max)();
         T const eps = std::numeric_limits<T>::epsilon();
         auto const flat = [largest](T const &) { return T(largest / T(4)); };

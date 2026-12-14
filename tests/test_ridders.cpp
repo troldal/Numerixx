@@ -65,7 +65,7 @@ namespace {
     struct Counted
     {
         F fn;
-        int *calls;
+        int *calls = nullptr;
         template<typename T>
         constexpr auto operator()(T const &x) const
         {
@@ -234,11 +234,15 @@ TEST_CASE("ridders: accuracy against closed forms, double and float")
         CHECK(accurate([](T t) { return T(log(t)); }, T(0.2), T(T(1) / T(0.2)), log_ref));
     };
     check(double{},
-        { 9.8e-16, 6.0e-14, 12 },
-        { 8.7e-15, 3.1e-14, 12 },
-        { 5.6e-15, 4.9e-14, 16 },
-        { 1.6e-14, 7.3e-14, 16 });
-    check(float{}, { 7.2e-6, 1.9e-5, 10 }, { 4.4e-6, 3.3e-5, 10 }, { 3.3e-7, 5.7e-6, 10 }, { 1.1e-6, 9.8e-6, 12 });
+        { .error = 9.8e-16, .estimate = 6.0e-14, .evaluations = 12 },
+        { .error = 8.7e-15, .estimate = 3.1e-14, .evaluations = 12 },
+        { .error = 5.6e-15, .estimate = 4.9e-14, .evaluations = 16 },
+        { .error = 1.6e-14, .estimate = 7.3e-14, .evaluations = 16 });
+    check(float{},
+        { .error = 7.2e-6, .estimate = 1.9e-5, .evaluations = 10 },
+        { .error = 4.4e-6, .estimate = 3.3e-5, .evaluations = 10 },
+        { .error = 3.3e-7, .estimate = 5.7e-6, .evaluations = 10 },
+        { .error = 1.1e-6, .estimate = 9.8e-6, .evaluations = 12 });
     // The second call of that example, which makes no claim.
     CHECK(derivative<Ridders, 2>([](double x) { return std::exp(x); }, 1.0).has_value());
 }
@@ -271,11 +275,13 @@ TEST_CASE("ridders: restarts below a failing or untrusted step")
     // fn is linear, so it has no truncation error and the estimate is the rounding floor, eps |f'| (the prototype was
     // not run on this case).
     int calls = 0;
-    auto const steep = derivative<Ridders>(Counted{ [](double x) { return 5e9 * (x - 1e300); }, &calls }, 1e300);
+    auto const line = [](double x) { return 5e9 * (x - 1e300); };
+    auto const steep = derivative<Ridders>(Counted{ .fn = line, .calls = &calls }, 1e300);
     double const eps = std::numeric_limits<double>::epsilon();
     REQUIRE(steep.has_value());
     CHECK(std::abs(steep->value - 5e9) <= *steep->abs_error);
     CHECK(*steep->abs_error <= 4 * eps * 5e9);
+    // cppcheck-suppress knownConditionTrueFalse ; false positive: Counted, which derivative calls, changes calls
     CHECK(calls <= 64);
 }
 
@@ -328,7 +334,7 @@ TEST_CASE("ridders: multiprecision types")
     // of the first C++ run, commit 1023248: bin50 exp 4.4e-47, log 3.7e-46; dec50 exp 4.1e-46, log 2.1e-45. The
     // prototype does not model these types; cpp_dec_float's guard digits keep its rounding below its epsilon, so its
     // floor is conservative. The coverage check (actual within 6 times the estimate) uses the closed forms.
-    auto const check = []<typename T>(T, char const *exp_reference, char const *log_reference) {
+    auto const check = []<typename T>(T const &, char const *exp_reference, char const *log_reference) {
         using std::abs;
         auto const accurate_mp = [](auto const &r, T const &exact, T const &reference) {
             if (!r || !r->abs_error) return false;

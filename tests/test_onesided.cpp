@@ -19,8 +19,11 @@
 #include <cmath>
 #include <complex>
 #include <expected>
+#include <functional>
 #include <limits>
 #include <numbers>
+#include <numeric>
+#include <ranges>
 #include <type_traits>
 
 namespace mp = boost::multiprecision;
@@ -45,7 +48,12 @@ namespace {
         return p;
     };
 
-    constexpr long long factorial(int n) { return n <= 1 ? 1 : n * factorial(n - 1); }
+    // n!: the product of 2 ... n, empty below 2.
+    constexpr long long factorial(int n)
+    {
+        auto const factors = std::views::iota(2, std::max(2, n + 1));
+        return std::accumulate(factors.begin(), factors.end(), 1LL, std::multiplies<>{});
+    }
 
     constexpr auto non_finite = std::unexpected(nxx::deriv::error::non_finite);
 
@@ -53,7 +61,7 @@ namespace {
     struct Counted
     {
         F fn;
-        int *calls;
+        int *calls = nullptr;
         template<typename T>
         constexpr auto operator()(T const &x) const
         {
@@ -67,8 +75,8 @@ namespace {
     struct Recorded
     {
         F fn;
-        double *lowest;
-        double *highest;
+        double *lowest = nullptr;
+        double *highest = nullptr;
         double operator()(double x) const
         {
             *lowest = std::min(*lowest, x);
@@ -97,7 +105,7 @@ namespace {
     }
 
     template<int N, typename F>
-    bool accurate(F fn, double x, double exact, Reference ref)
+    bool accurate(F fn, double x, double exact, Reference const &ref)
     {
         int calls = 0;
         auto const r = derivative<ForwardRidders, N>(Counted{ fn, &calls }, x);
@@ -110,19 +118,20 @@ namespace {
 
     // Closed forms of the N-th derivative.
     double sin_n(int n, double x) { return std::sin(x + n * std::numbers::pi / 2); }
-    double log_n(int n, double x) { return (n % 2 == 1 ? 1 : -1) * double(factorial(n - 1)) / std::pow(x, n); }
+    double log_n(int n, double x)
+    { return (n % 2 == 1 ? 1 : -1) * static_cast<double>(factorial(n - 1)) / std::pow(x, n); }
     double sqrt_n(int n, double x)
     {
         double c = 1;
         for (int k = 0; k < n; ++k) c *= 0.5 - k;
         return c * std::pow(x, 0.5 - n);
     }
-    double pole_n(int n, double a) { return -double(factorial(n)) / std::pow(a, n + 1); } // 1/(x - a) at 0
+    double pole_n(int n, double a) { return -static_cast<double>(factorial(n)) / std::pow(a, n + 1); } // 1/(x - a) at 0
     // 1/(1 + 25 x^2) = Re 1/(1 + 5ix), whose N-th derivative is (-1)^N N! (5i)^N (1 + 5ix)^-(N+1).
     double runge_n(int n, double x)
     {
         std::complex<double> const z(1.0, 5.0 * x);
-        std::complex<double> const c = std::pow(std::complex<double>(0.0, 5.0), n) * double(factorial(n));
+        std::complex<double> const c = std::pow(std::complex<double>(0.0, 5.0), n) * static_cast<double>(factorial(n));
         return ((n % 2 == 0 ? c : -c) / std::pow(z, n + 1)).real();
     }
 
@@ -135,7 +144,8 @@ namespace {
     {
         auto const low = derivative<M, N>(power<N>, 2.0, 0.125);
         auto const high = derivative<M, N>(power<N + 1>, 2.0, 0.125);
-        return low && low->value == double(factorial(N)) && high && high->value == 2.0 * double(factorial(N + 1));
+        return low && low->value == static_cast<double>(factorial(N)) && high
+               && high->value == 2.0 * static_cast<double>(factorial(N + 1));
     }
 
     // The estimate of an exact stop is the floor carried through the tableau: for f' of x at 2 the levels' floors are
@@ -227,7 +237,7 @@ TEST_CASE("onesided: accuracy against closed forms, double and float")
     auto const sinf = [](float t) { return std::sin(t); };
     auto const expf = [](float t) { return std::exp(t); };
     int calls = 0;
-    auto const sin1 = derivative<ForwardRidders>(Counted{ sinf, &calls }, 0.5f);
+    auto const sin1 = derivative<ForwardRidders>(Counted{ .fn = sinf, .calls = &calls }, 0.5f);
     CHECK(judged(sin1, calls, float(sin_n(1, 0.5)), { 5.8e-6, 8.4e-5, 6 }));
     CHECK(covered(derivative<ForwardRidders>(expf, 1.0f), float(e)));
     NUMERIXX_SILENCE_BEGIN
@@ -307,7 +317,8 @@ TEST_CASE("onesided: domain edges")
     // is correctly rounded, so libm does not move these.
     auto const unflagged = [](double x, double proto_error, double proto_estimate) {
         int calls = 0;
-        auto const r = derivative<ForwardRidders>(Counted{ [](double t) { return std::sqrt(t); }, &calls }, x);
+        auto const root = [](double t) { return std::sqrt(t); };
+        auto const r = derivative<ForwardRidders>(Counted{ .fn = root, .calls = &calls }, x);
         if (!r) return false;
         double const exact = 0.5 / std::sqrt(x);
         double const error = std::abs(r->value - exact) / exact;
@@ -421,7 +432,7 @@ TEST_CASE("onesided: multiprecision types")
 {
     // exp at 1, every order: the actual error within 6 times the estimate, and a trusted result (an estimate below
     // |value| / 4, the method's own test). No regression baseline: the prototype does not model these types.
-    auto const check = []<typename T>(T) {
+    auto const check = []<typename T>(T const &) {
         auto const exp = [](T const &x) { return T(mp::exp(x)); };
         T const e = T(mp::exp(T(1)));
         auto const good = [](auto const &r, T const &exact) {
