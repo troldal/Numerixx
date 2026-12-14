@@ -53,7 +53,6 @@
  * @since 2.0
  */
 namespace nxx::roots {
-
     /**
      * @brief Why solve() or search() returned no result.
      *
@@ -362,7 +361,6 @@ namespace nxx::roots {
     };
 
     namespace detail {
-
         /**
          * @brief M::values where M declares it as a static integral constant of at least 1, else 1: the value of
          * values_of, in a function so that the documentation's C++ parser reads values_of's initializer.
@@ -384,7 +382,6 @@ namespace nxx::roots {
             else
                 return std::size_t{ 1 };
         }
-
     } // namespace detail
 
     /**
@@ -403,7 +400,6 @@ namespace nxx::roots {
     inline constexpr std::size_t values_of = detail::declared_values<M>();
 
     namespace detail {
-
         /**
          * @brief Whether R is a std::pair, std::tuple or std::array: the tuple-likes fn may return.
          * @tparam R The type.
@@ -866,7 +862,7 @@ namespace nxx::roots {
              */
             template<std::size_t... I>
             [[nodiscard]] constexpr std::array<T, 1 + sizeof...(Ds)> values(T const &x,
-                                                                           std::index_sequence<I...> /*indices*/) const
+                std::index_sequence<I...> /*indices*/) const
             {
                 return std::array<T, 1 + sizeof...(Ds)>{ static_cast<T>(std::invoke(*fn, x)),
                     detail::derivative_value(*std::get<I>(derivatives), x)... };
@@ -1165,8 +1161,8 @@ namespace nxx::roots {
         template<real T>
         constexpr std::optional<T> inverse_cubic(Enclosure<T> const &s)
         {
-            auto const term = [](std::optional<T> const &dx, T const &f,
-                                 std::optional<T> const &df) -> std::optional<T> {
+            auto const term =
+                [](std::optional<T> const &dx, T const &f, std::optional<T> const &df) -> std::optional<T> {
                 if (!dx || !df) return std::nullopt;
                 std::optional<T> const r = detail::quotient(f, *df);
                 if (!r) return std::nullopt;
@@ -1201,11 +1197,10 @@ namespace nxx::roots {
         template<real T>
         constexpr std::optional<T> interpolate(Enclosure<T> const &s, int k, bool quadratic)
         {
-            bool const distinct = s.fa != s.fb && s.fa != s.fd && s.fa != s.fe && s.fb != s.fd && s.fb != s.fe
-                                  && s.fd != s.fe;
+            bool const distinct =
+                s.fa != s.fb && s.fa != s.fd && s.fa != s.fe && s.fb != s.fd && s.fb != s.fe && s.fd != s.fe;
             if (!quadratic && distinct) {
-                std::optional<T> const c = detail::inverse_cubic(s);
-                if (c) return c;
+                if (std::optional<T> const c = detail::inverse_cubic(s)) return c;
             }
             return detail::newton_quadratic(s, k);
         }
@@ -1371,9 +1366,7 @@ namespace nxx::roots {
          */
         template<real T>
         constexpr Step<T> bisection_step(T const &a, T const &fa, T const &b, T const &fb)
-        {
-            return Step<T>{ a, fa, b, fb, detail::midpoint(a, b) };
-        }
+        { return Step<T>{ a, fa, b, fb, detail::midpoint(a, b) }; }
 
         // ---- Brent's procedure zero, with Brent's, Newton's or Halley's step ---------------------------------------
 
@@ -1447,8 +1440,8 @@ namespace nxx::roots {
                 s.vb = s.vc;
                 s.vc = s.va;
             }
-            s.step = s.b < s.c ? Step<T>{ s.b, s.vb[0], s.c, s.vc[0], s.b }
-                               : Step<T>{ s.c, s.vc[0], s.b, s.vb[0], s.b };
+            s.step =
+                s.b < s.c ? Step<T>{ s.b, s.vb[0], s.c, s.vc[0], s.b } : Step<T>{ s.c, s.vc[0], s.b, s.vb[0], s.b };
         }
 
         /**
@@ -1461,7 +1454,14 @@ namespace nxx::roots {
         {
             T const big = T(detail::largest<T>() / T(16));
             T const d = detail::bounded_difference(s.upper, s.lower, big);
-            SafeguardedState<T, K> state{ s.lower, s.at_lower, s.upper, s.at_upper, s.lower, s.at_lower, d, d,
+            SafeguardedState<T, K> state{ s.lower,
+                s.at_lower,
+                s.upper,
+                s.at_upper,
+                s.lower,
+                s.at_lower,
+                d,
+                d,
                 Step<T>{ s.lower, s.at_lower[0], s.upper, s.at_upper[0], s.upper } };
             detail::normalize(state);
             return state;
@@ -1500,7 +1500,7 @@ namespace nxx::roots {
             T const qa = T(fa / fc);
             T const r = T(fb / fc);
             return { T(ratio * T(T(T(2) * m * qa * T(qa - r)) - T(T(s.b - s.a) * T(r - T(1))))),
-                     T(T(qa - T(1)) * T(r - T(1)) * T(ratio - T(1))) };
+                T(T(qa - T(1)) * T(r - T(1)) * T(ratio - T(1))) };
         }
 
         /**
@@ -1580,8 +1580,8 @@ namespace nxx::roots {
             s.vb = detail::evaluate<K>(fn, s.b);
             if (!math::isfinite(s.vb[0])) return std::unexpected(error::non_finite);
             if (s.vb[0] == T(0)) {
-                s.step = s.b < s.c ? Step<T>{ s.b, s.vb[0], s.c, s.vc[0], s.b }
-                                   : Step<T>{ s.c, s.vc[0], s.b, s.vb[0], s.b };
+                s.step =
+                    s.b < s.c ? Step<T>{ s.b, s.vb[0], s.c, s.vc[0], s.b } : Step<T>{ s.c, s.vc[0], s.b, s.vb[0], s.b };
                 return {};
             }
             detail::normalize(s);
@@ -1821,9 +1821,14 @@ namespace nxx::roots {
             false_position_advance(F &fn, FalsePositionState<T> &st, Tolerance<T> const &tolerance)
         {
             bool const ordered = st.retained < st.latest;
-            Enclosure<T> const s{ ordered ? st.retained : st.latest, ordered ? st.f_retained : st.f_latest,
-                ordered ? st.latest : st.retained, ordered ? st.f_latest : st.f_retained, st.retained, st.f_retained,
-                st.retained, st.f_retained };
+            Enclosure<T> const s{ ordered ? st.retained : st.latest,
+                ordered ? st.f_retained : st.f_latest,
+                ordered ? st.latest : st.retained,
+                ordered ? st.f_latest : st.f_retained,
+                st.retained,
+                st.f_retained,
+                st.retained,
+                st.f_retained };
             bool const bisect = st.unhalved >= 3;
             std::optional<T> proposed;
             if (!detail::wide(s)) {
@@ -1845,16 +1850,16 @@ namespace nxx::roots {
                 st.f_retained = st.f_latest;
                 st.scaled = st.f_latest;
             } else if constexpr (S == Scaling::anderson_bjorck) {
-                T const m = math::abs(r->fc) < math::abs(st.f_latest) ? T(T(1) - T(r->fc / st.f_latest))
-                                                                        : T(T(1) / T(2));
+                T const m =
+                    math::abs(r->fc) < math::abs(st.f_latest) ? T(T(1) - T(r->fc / st.f_latest)) : T(T(1) / T(2));
                 st.scaled = T(st.scaled * m);
             } else if constexpr (S == Scaling::illinois) {
                 st.scaled = T(st.scaled * T(T(1) / T(2)));
             } // RegulaFalsi: the factor 1
             st.latest = r->c;
             st.f_latest = r->fc;
-            T const width = detail::distance_bound(st.retained < st.latest ? st.retained : st.latest,
-                st.retained < st.latest ? st.latest : st.retained);
+            T const width = detail::distance_bound(
+                st.retained < st.latest ? st.retained : st.latest, st.retained < st.latest ? st.latest : st.retained);
             if (bisect || width <= T(st.reference / T(2))) {
                 st.reference = width;
                 st.unhalved = 0;
@@ -2196,7 +2201,6 @@ namespace nxx::roots {
             st.fx = fn_next;
             return {};
         }
-
     } // namespace detail
 
     /**
@@ -2228,8 +2232,9 @@ namespace nxx::roots {
         {
             T const fa = s.at_lower[0];
             T const fb = s.at_upper[0];
-            return detail::BisectionState<T>{ s.lower, fa, s.upper, fb,
-                detail::bisection_step(s.lower, fa, s.upper, fb) };
+            return detail::BisectionState<T>{
+                s.lower, fa, s.upper, fb, detail::bisection_step(s.lower, fa, s.upper, fb)
+            };
         }
 
         /**
@@ -2248,8 +2253,8 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
-        constexpr std::expected<void, error> advance(F &fn, detail::BisectionState<T> &s,
-                                                     Tolerance<T> const & /*tolerance*/) const
+        constexpr std::expected<void, error>
+            advance(F &fn, detail::BisectionState<T> &s, Tolerance<T> const & /*tolerance*/) const
         {
             T const m = s.step.point;
             // Not reached where the stop test failed: the midpoint is then strictly inside (PHASE7_API.md B).
@@ -2367,7 +2372,11 @@ namespace nxx::roots {
             T const fb = s.at_upper[0];
             // d and e are read only once steps have set them (the first iteration uses Newton-Quadratic, without e).
             return detail::Toms748State<T>{ detail::Enclosure<T>{ s.lower, fa, s.upper, fb, s.upper, fb, s.upper, fb },
-                s.lower, s.upper, 0, true, detail::bracket_step(s.lower, fa, s.upper, fb) };
+                s.lower,
+                s.upper,
+                0,
+                true,
+                detail::bracket_step(s.lower, fa, s.upper, fb) };
         }
 
         /**
@@ -2394,7 +2403,6 @@ namespace nxx::roots {
     };
 
     namespace detail {
-
         /**
          * @brief False position with a scaling of the retained end's value, so that AndersonBjorck, Illinois and
          * RegulaFalsi share one implementation and differ only in the factor.
@@ -2417,7 +2425,13 @@ namespace nxx::roots {
             {
                 T const fa = s.at_lower[0];
                 T const fb = s.at_upper[0];
-                return FalsePositionState<T>{ s.lower, fa, fa, s.upper, fb, detail::distance_bound(s.lower, s.upper), 0,
+                return FalsePositionState<T>{ s.lower,
+                    fa,
+                    fa,
+                    s.upper,
+                    fb,
+                    detail::distance_bound(s.lower, s.upper),
+                    0,
                     detail::bracket_step(s.lower, fa, s.upper, fb) };
             }
 
@@ -2511,7 +2525,6 @@ namespace nxx::roots {
                 advance(F &fn, OpenDerivativeState<T, K> &s, Tolerance<T> const &t) const
             { return detail::open_derivative_advance<G>(fn, s, t); }
         };
-
     } // namespace detail
 
     /**
@@ -2574,7 +2587,10 @@ namespace nxx::roots {
             T const fa = s.at_lower[0];
             T const fb = s.at_upper[0];
             return detail::RiddersState<T>{ detail::Enclosure<T>{ s.lower, fa, s.upper, fb, s.upper, fb, s.upper, fb },
-                s.lower, fa, 0, detail::bracket_step(s.lower, fa, s.upper, fb) };
+                s.lower,
+                fa,
+                0,
+                detail::bracket_step(s.lower, fa, s.upper, fb) };
         }
 
         /**
@@ -2805,13 +2821,13 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
-        // cppcheck-suppress functionStatic ; the method concepts call it on an object
-        constexpr std::expected<void, error> advance(F &fn, detail::SteffensenState<T> &s, Tolerance<T> const &t) const
+        constexpr std::expected<void, error>
+            // cppcheck-suppress functionStatic ; the method concepts call it on an object
+            advance(F &fn, detail::SteffensenState<T> &s, Tolerance<T> const &t) const
         { return detail::steffensen_advance(fn, s, t); }
     };
 
     namespace detail {
-
         /**
          * @brief The type of fn the concepts assume by default, so that a method can be checked without a particular
          * fn: a plain function of T returning the values a method needs (T, or a std::array of K values of T).
@@ -2830,8 +2846,9 @@ namespace nxx::roots {
          * @tparam X The start: a Start, or T for a guess.
          */
         template<typename M, typename T, typename F, typename X>
-        using start_result = decltype(std::declval<M const &>().start(
-            std::declval<F &>(), std::declval<X const &>(), std::declval<Tolerance<T> const &>()));
+        using start_result = decltype(std::declval<M const &>().start(std::declval<F &>(),
+            std::declval<X const &>(),
+            std::declval<Tolerance<T> const &>()));
 
         /**
          * @brief Whether R is std::expected<S, error> for a state S that is not a reference.
@@ -2867,10 +2884,8 @@ namespace nxx::roots {
          * @tparam S The method's state.
          */
         template<typename M, typename T, typename F, typename S>
-        concept advances_a_copy = requires(M const &m, F &fn, S &st, Tolerance<T> const &t) {
-            m.advance(fn, std::move(st), t);
-        };
-
+        concept advances_a_copy =
+            requires(M const &m, F &fn, S &st, Tolerance<T> const &t) { m.advance(fn, std::move(st), t); };
     } // namespace detail
 
     /**
@@ -2939,13 +2954,12 @@ namespace nxx::roots {
      * @since 2.0
      */
     template<typename M, typename T, typename F = detail::archetype<T, values_of<M>>>
-    concept bracketing_method =
-        requires(M const &m, F &fn, Start<T, values_of<M>> const &s, Tolerance<T> const &t) {
-            { m.start(fn, s, t) } -> detail::state_result;
-        } && requires(M const &m, F &fn, bracketing_state_t<M, T, F> &st, Tolerance<T> const &t) {
-            { m.advance(fn, st, t) } -> std::same_as<std::expected<void, error>>;
-            { std::as_const(st).step } -> std::same_as<Step<T> const &>;
-        } && !detail::advances_a_copy<M, T, F, bracketing_state_t<M, T, F>>;
+    concept bracketing_method = requires(M const &m, F &fn, Start<T, values_of<M>> const &s, Tolerance<T> const &t) {
+        { m.start(fn, s, t) } -> detail::state_result;
+    } && requires(M const &m, F &fn, bracketing_state_t<M, T, F> &st, Tolerance<T> const &t) {
+        { m.advance(fn, st, t) } -> std::same_as<std::expected<void, error>>;
+        { std::as_const(st).step } -> std::same_as<Step<T> const &>;
+    } && !detail::advances_a_copy<M, T, F, bracketing_state_t<M, T, F>>;
 
     /**
      * @brief The state type of the open method M for an fn of type F: what `m.start(fn, guess, tolerance)` returns
@@ -3026,7 +3040,6 @@ namespace nxx::roots {
     using nxx::observer;
 
     namespace detail {
-
         /**
          * @brief Whether O is an Observer, so that the forms of solve() that take a method value do not take an
          * observer for one.
@@ -3064,7 +3077,7 @@ namespace nxx::roots {
             mutable nxx::detail::kept<O> observer;
 
             /** @brief The method's values, forwarded, so that solve() evaluates what M needs. */
-            static constexpr std::size_t values = values_of<M>;
+            static constexpr std::size_t values = values_of<M>; // cppcheck-suppress unusedStructMember
 
             // Self = M makes each declaration dependent, so that an observer on a method without these members fails
             // the concept softly instead of where the class is instantiated.
@@ -3201,7 +3214,7 @@ namespace nxx::roots {
             run(M const &m, F &fn, S &state, Tolerance<T> const &tolerance, std::optional<Within<T>> const &within)
         {
             std::optional<Within<T>> previous; // the last step's bracket, where it was one
-            int unbracketed = 0;               // from a guess: the steps without a sign change so far
+            int unbracketed = 0; // from a guess: the steps without a sign change so far
             while (true) {
                 Step<T> const &s = std::as_const(state).step;
                 if (!math::isfinite(s.lower) || !math::isfinite(s.upper) || !math::isfinite(s.point)
@@ -3238,8 +3251,8 @@ namespace nxx::roots {
                     if (unbracketed == detail::iteration_cap<T>()) return std::unexpected(error::not_converged);
                     ++unbracketed;
                 }
-                std::expected<void, error> const r = m.advance(fn, state, tolerance);
-                if (!r) return std::unexpected(r.error());
+                if (std::expected<void, error> const r = m.advance(fn, state, tolerance); !r)
+                    return std::unexpected(r.error());
             }
         }
 
@@ -3288,7 +3301,6 @@ namespace nxx::roots {
             if (!state) return std::unexpected(state.error());
             return detail::run(m, fn, *state, *tolerance, std::optional<Within<T>>());
         }
-
     } // namespace detail
 
     /**
@@ -3399,8 +3411,8 @@ namespace nxx::roots {
      * @since 2.0
      */
     template<typename M, real T, typename F>
-    requires(!detail::is_observer<M>) && bracketing_method<M, T, std::remove_reference_t<F>>
-            && detail::gives<F, T, values_of<M>>
+    requires(!detail::is_observer<M>)
+            && bracketing_method<M, T, std::remove_reference_t<F>> && detail::gives<F, T, values_of<M>>
     [[nodiscard]] constexpr std::expected<Root<T>, error>
         solve(M const &m, F &&fn, Bracket<T> const &bracket, Criteria<std::type_identity_t<T>> const &criteria = {})
     { return detail::on_bracket(m, fn, bracket, criteria); }
@@ -3565,8 +3577,8 @@ namespace nxx::roots {
      * @since 2.0
      */
     template<typename M, real T, typename F>
-    requires(!detail::is_observer<M>) && open_method<M, T, std::remove_reference_t<F>>
-            && detail::gives<F, T, values_of<M>>
+    requires(!detail::is_observer<M>)
+            && open_method<M, T, std::remove_reference_t<F>> && detail::gives<F, T, values_of<M>>
     [[nodiscard]] constexpr std::expected<Root<T>, error>
         solve(M const &m, F &&fn, T const &guess, Criteria<std::type_identity_t<T>> const &criteria = {})
     { return detail::on_guess(m, fn, guess, criteria); }
@@ -3632,11 +3644,8 @@ namespace nxx::roots {
      */
     template<typename M, typename O, real T, typename F>
     requires open_method<M, T, std::remove_reference_t<F>> && detail::gives<F, T, values_of<M>>
-    [[nodiscard]] constexpr std::expected<Root<T>, error> solve(M const &m,
-        Observer<O> o,
-        F &&fn,
-        T const &guess,
-        Criteria<std::type_identity_t<T>> const &criteria = {})
+    [[nodiscard]] constexpr std::expected<Root<T>, error>
+        solve(M const &m, Observer<O> o, F &&fn, T const &guess, Criteria<std::type_identity_t<T>> const &criteria = {})
     { return detail::on_guess(detail::observed(m, std::move(o)), fn, guess, criteria); }
 
     /**
@@ -3702,8 +3711,8 @@ namespace nxx::roots {
      * @since 2.0
      */
     template<typename M, real T, typename F, typename D>
-    requires(values_of<M> == 2) && detail::value_valued<F, T> && detail::derivative_valued<D, T>
-            && std::default_initializable<M>
+    requires(values_of<M> == 2)
+            && detail::value_valued<F, T> && detail::derivative_valued<D, T> && std::default_initializable<M>
             && bracketing_method<M, T, detail::Joined<T, std::remove_reference_t<F>, std::remove_reference_t<D>> const>
     [[nodiscard]] constexpr std::expected<Root<T>, error>
         solve(F &&fn, D &&dfn, Bracket<T> const &bracket, Criteria<std::type_identity_t<T>> const &criteria = {})
@@ -3739,8 +3748,8 @@ namespace nxx::roots {
      * @since 2.0
      */
     template<typename M, real T, typename F, typename D>
-    requires(values_of<M> == 2) && detail::value_valued<F, T> && detail::derivative_valued<D, T>
-            && std::default_initializable<M>
+    requires(values_of<M> == 2)
+            && detail::value_valued<F, T> && detail::derivative_valued<D, T> && std::default_initializable<M>
             && open_method<M, T, detail::Joined<T, std::remove_reference_t<F>, std::remove_reference_t<D>> const>
     [[nodiscard]] constexpr std::expected<Root<T>, error>
         solve(F &&fn, D &&dfn, T const &guess, Criteria<std::type_identity_t<T>> const &criteria = {})
@@ -3845,7 +3854,6 @@ namespace nxx::roots {
     }
 
     namespace detail {
-
         /**
          * @brief One side of search(): growing away from x0, or probing towards fn's domain edge once a value was not
          * finite.
@@ -3953,7 +3961,6 @@ namespace nxx::roots {
             }
             return std::unexpected(error::no_sign_change);
         }
-
     } // namespace detail
 
     /**
@@ -4011,55 +4018,49 @@ namespace nxx::roots {
     requires detail::gives<F, T, 1>
     [[nodiscard]] constexpr std::expected<Bracket<T>, error> search(F &&fn, T const &x0)
     { return detail::outward(fn, x0); }
-
 } // namespace nxx::roots
 
-/** @brief The standard library's formatter, specialised for nxx::roots::error. */
-namespace std {
-
+/**
+ * @brief The formatter of nxx::roots::error, which writes the name of its enumerator, such as `no_sign_change`,
+ * with the format specification of a string.
+ *
+ * @code
+ * if (!r) std::println("no root: {}", r.error());   // no root: no_sign_change
+ * @endcode
+ *
+ * @since 2.0
+ */
+template<>
+struct std::formatter<nxx::roots::error> : formatter<string_view>
+{
     /**
-     * @brief The formatter of nxx::roots::error, which writes the name of its enumerator, such as `no_sign_change`,
-     * with the format specification of a string.
+     * @brief Writes the name of @p e.
      *
-     * @code
-     * if (!r) std::println("no root: {}", r.error());   // no root: no_sign_change
-     * @endcode
-     *
+     * @tparam FormatContext The format context.
+     * @param e The error to format.
+     * @param ctx The format context, which receives the name.
+     * @return The end of the output.
      * @since 2.0
      */
-    template<>
-    struct formatter<nxx::roots::error> : formatter<string_view>
+    template<typename FormatContext>
+    auto format(nxx::roots::error e, FormatContext &ctx) const
     {
-        /**
-         * @brief Writes the name of @p e.
-         *
-         * @tparam FormatContext The format context.
-         * @param e The error to format.
-         * @param ctx The format context, which receives the name.
-         * @return The end of the output.
-         * @since 2.0
-         */
-        template<typename FormatContext>
-        auto format(nxx::roots::error e, FormatContext &ctx) const
-        {
-            // No default: a new enumerator makes the compilers warn here (-Wswitch) until its name is added.
-            string_view name = "unknown";
-            switch (e) {
-            case nxx::roots::error::non_finite:
-                name = "non_finite";
-                break;
-            case nxx::roots::error::no_sign_change:
-                name = "no_sign_change";
-                break;
-            case nxx::roots::error::not_converged:
-                name = "not_converged";
-                break;
-            case nxx::roots::error::invalid_step:
-                name = "invalid_step";
-                break;
-            }
-            return formatter<string_view>::format(name, ctx);
+        // No default: a new enumerator makes the compilers warn here (-Wswitch) until its name is added.
+        string_view name = "unknown";
+        switch (e) {
+        case nxx::roots::error::non_finite:
+            name = "non_finite";
+            break;
+        case nxx::roots::error::no_sign_change:
+            name = "no_sign_change";
+            break;
+        case nxx::roots::error::not_converged:
+            name = "not_converged";
+            break;
+        case nxx::roots::error::invalid_step:
+            name = "invalid_step";
+            break;
         }
-    };
-
-} // namespace std
+        return formatter<string_view>::format(name, ctx);
+    }
+}; // namespace std

@@ -79,20 +79,20 @@ namespace nxx {
     // function type, which overload resolution may try as a deduced T (a derivative passed as a free function), the
     // standard library's numeric_limits is ill-formed, a hard error rather than a failed constraint.
     template<typename T>
-    concept real = std::is_object_v<T> && std::numeric_limits<T>::is_specialized && !std::numeric_limits<T>::is_integer
-                   && std::numeric_limits<T>::is_bounded && !std::numeric_limits<T>::is_exact
-                   && std::constructible_from<T, int> && std::copyable<T> && std::totally_ordered<T>
-                   && requires(T const a, T const b) {
-                          requires std::numeric_limits<T>::radix >= 2 && std::numeric_limits<T>::digits >= 2;
-                          { std::numeric_limits<T>::epsilon() } -> std::convertible_to<T>;
-                          { (std::numeric_limits<T>::max)() } -> std::convertible_to<T>;
-                          requires std::constructible_from<T, decltype(std::numeric_limits<T>::denorm_min())>;
-                          { a + b } -> std::convertible_to<T>;
-                          { a - b } -> std::convertible_to<T>;
-                          { a * b } -> std::convertible_to<T>;
-                          { a / b } -> std::convertible_to<T>;
-                          { -a } -> std::convertible_to<T>;
-                      };
+    concept real =
+        std::is_object_v<T> && std::numeric_limits<T>::is_specialized && !std::numeric_limits<T>::is_integer
+        && std::numeric_limits<T>::is_bounded && !std::numeric_limits<T>::is_exact && std::constructible_from<T, int>
+        && std::copyable<T> && std::totally_ordered<T> && requires(T const a, T const b) {
+               requires std::numeric_limits<T>::radix >= 2 && std::numeric_limits<T>::digits >= 2;
+               { std::numeric_limits<T>::epsilon() } -> std::convertible_to<T>;
+               { (std::numeric_limits<T>::max)() } -> std::convertible_to<T>;
+               requires std::constructible_from<T, decltype(std::numeric_limits<T>::denorm_min())>;
+               { a + b } -> std::convertible_to<T>;
+               { a - b } -> std::convertible_to<T>;
+               { a * b } -> std::convertible_to<T>;
+               { a / b } -> std::convertible_to<T>;
+               { -a } -> std::convertible_to<T>;
+           };
 
     namespace detail {
 
@@ -175,9 +175,9 @@ namespace nxx {
         // A NaN is the only value that compares unequal to itself. max is parenthesised so that a max macro, as defined
         // by <windows.h>, cannot expand there.
         template<real T>
-        // cppcheck-suppress duplicateExpression ; x == x is the NaN test, which must stay constexpr
-        // NOLINTNEXTLINE(misc-redundant-expression): the NaN test
-        constexpr bool isfinite(T const &x) { return x == x && math::abs(x) <= (std::numeric_limits<T>::max)(); }
+        constexpr bool isfinite(T const &x)
+        { return x == x && math::abs(x) <= (std::numeric_limits<T>::max)(); } // cppcheck-suppress duplicateExpression // NOLINT(misc-redundant-expression)
+
         /**
          * @brief Returns the N-th root of T's machine epsilon, eps^(1/N).
          *
@@ -261,7 +261,8 @@ namespace nxx {
          */
         template<typename O>
         using kept = std::conditional_t<std::is_lvalue_reference_v<O>,
-            std::reference_wrapper<std::remove_reference_t<O>>, std::remove_cvref_t<O>>;
+            std::reference_wrapper<std::remove_reference_t<O>>,
+            std::remove_cvref_t<O>>;
 
     } // namespace detail
 

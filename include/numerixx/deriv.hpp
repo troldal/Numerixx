@@ -45,8 +45,6 @@
  * @since 2.0
  */
 namespace nxx::deriv {
-
-
     /**
      * @brief Why derivative() returned no estimate.
      *
@@ -105,8 +103,8 @@ namespace nxx::deriv {
          * @return The member value, unchanged.
          * @since 2.0
          */
-        // NOLINTNEXTLINE(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): implicit by design
-        constexpr operator T() const { return value; }
+        constexpr operator T() const // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        { return value; }
 
         /**
          * @brief Compares both members; without it, == would compare only the values, through the conversion.
@@ -124,15 +122,14 @@ namespace nxx::deriv {
      * @since 2.0
      */
     enum class order : int {
-        first = 1,  /**< The first derivative, f'. */
+        first = 1, /**< The first derivative, f'. */
         second = 2, /**< The second derivative, f''. */
-        third = 3,  /**< The third derivative, f'''. */
-        fourth = 4  /**< The fourth derivative, f''''. */
+        third = 3, /**< The third derivative, f'''. */
+        fourth = 4 /**< The fourth derivative, f''''. */
     };
 
 
     namespace detail {
-
         /**
          * @brief Whether `Central<p>` exists: p even, 2 <= p <= 10.
          *
@@ -237,7 +234,6 @@ namespace nxx::deriv {
          */
         template<auto N, typename T>
         concept noisy = precision_warning && static_cast<int>(N) >= 2 && detail::coarse<T>();
-
     } // namespace detail
 
 
@@ -397,7 +393,6 @@ namespace nxx::deriv {
 
 
     namespace detail {
-
         /**
          * @brief Whether S is a stencil: false except for the three families with an accepted order.
          *
@@ -677,9 +672,10 @@ namespace nxx::deriv {
         inline constexpr long long largest_weight_integer = [] {
             constexpr auto table = detail::make_table<N>(detail::base<M>{});
             // The largest of the denominator and the numerators' magnitudes.
-            return std::accumulate(table.numerators.begin(), table.numerators.end(),
-                                   static_cast<long long>(table.denominator),
-                                   [](long long v, int c) { return std::max<long long>(v, c < 0 ? -c : c); });
+            return std::accumulate(table.numerators.begin(),
+                table.numerators.end(),
+                static_cast<long long>(table.denominator),
+                [](long long v, int c) { return std::max<long long>(v, c < 0 ? -c : c); });
         }();
 
         /**
@@ -1374,8 +1370,7 @@ namespace nxx::deriv {
         template<typename S, int N, real T, typename F>
         constexpr std::expected<Level<T>, error> ridders_level(F &fn, T const &x, T const &f0, T const &h)
         {
-            constexpr bool central = std::same_as<S, Central<2>>;
-            if constexpr (N == 1 && central) {
+            if constexpr (constexpr bool central = std::same_as<S, Central<2>>; N == 1 && central) {
                 auto const d = detail::difference(fn, T(x - h), T(x + h));
                 if (!d) return std::unexpected(d.error());
                 return Level<T>{ d->value, detail::rounding_floor(*d) };
@@ -1404,8 +1399,10 @@ namespace nxx::deriv {
                 std::optional<T> const cached = f0;
                 auto const s = detail::weighted_sum<true>(fn, table, x, h, cached);
                 if (!s) return std::unexpected(s.error());
-                constexpr int weights = std::accumulate(table.numerators.begin(), table.numerators.end(), 0,
-                                                        [](int w, int c) { return w + (c < 0 ? -c : c); });
+                constexpr int weights =
+                    std::accumulate(table.numerators.begin(), table.numerators.end(), 0, [](int w, int c) {
+                        return w + (c < 0 ? -c : c);
+                    });
                 T const eps = std::numeric_limits<T>::epsilon();
                 T const slope = central
                                     ? detail::saturating_quotient(detail::distance(s->f_plus, s->f_minus), T(T(2) * h))
@@ -1618,8 +1615,9 @@ namespace nxx::deriv {
                 // is not affected. In the prototype, the factor 1 instead of 4 left 11 of 400 poles 1/(x - a)
                 // uncovered for f' (32 for f''), 4 and 16 none; 16 to 256 for the floor gave identical results.
                 // Written with divisions, which cannot overflow: the floor, and so the estimate, saturates at max.
-                bool const untrusted = abs_error >= T(math::abs(best) / T(4)) && T(abs_error / T(64)) > best_floor;
-                if (!untrusted || resolution) return result;
+                if (bool const untrusted = abs_error >= T(math::abs(best) / T(4)) && T(abs_error / T(64)) > best_floor;
+                    !untrusted || resolution)
+                    return result;
                 fallback = result;
                 // The new tableau starts below the smallest step this one tried, h_i (the loop ended on a stall or
                 // exact agreement, before h_i was halved), as after a non-finite level: restarting at h_start / 2
@@ -1698,7 +1696,6 @@ namespace nxx::deriv {
                     [](T const &d) { return Estimate<T>{ d, std::nullopt }; });
             }
         }
-
     } // namespace detail
 
 
@@ -1743,7 +1740,6 @@ namespace nxx::deriv {
 
 
     namespace detail {
-
         /**
          * @brief The N-th derivative of fn at x by method M with its default step, behind the public overloads.
          *
@@ -1764,7 +1760,6 @@ namespace nxx::deriv {
             // The public default_step, so that derivative(fn, x) and derivative(fn, x, default_step(x)) agree.
             return detail::derivative_with_step<M, N>(fn, x, nxx::deriv::default_step<M, N>(x));
         }
-
     } // namespace detail
 
 
@@ -1928,7 +1923,6 @@ namespace nxx::deriv {
 
 
     namespace detail {
-
         /**
          * @brief The callable that derivative_of() returns: a copy of fn and the method, called as derivative<M, N>.
          *
@@ -1972,7 +1966,6 @@ namespace nxx::deriv {
             constexpr std::expected<Estimate<T>, error> operator()(this Self &&self, T const &x)
             { return detail::derivative_default<M, N>(self.fn, x); }
         };
-
     } // namespace detail
 
 
@@ -2019,14 +2012,9 @@ namespace nxx::deriv {
     requires detail::method<M> && detail::valid_order<N> && std::constructible_from<std::decay_t<F>, F>
     [[nodiscard]] constexpr auto derivative_of(F &&fn)
     { return detail::DerivativeOf<M, static_cast<int>(N), std::decay_t<F>>{ std::in_place, std::forward<F>(fn) }; }
-
-
 } // namespace nxx::deriv
 
-/** @brief The standard library's formatter, specialised for nxx::deriv::error. */
-namespace std {
-
-    /**
+/**
      * @brief The formatter of nxx::deriv::error, which writes the name of its enumerator, such as `non_finite`, with
      * the format specification of a string.
      *
@@ -2036,30 +2024,28 @@ namespace std {
 
      * @since 2.0
      */
-    template<>
-    struct formatter<nxx::deriv::error> : formatter<string_view>
+template<>
+struct std::formatter<nxx::deriv::error> : formatter<string_view>
+{
+    /**
+     * @brief Writes the name of @p e.
+     *
+     * @tparam FormatContext The format context.
+     * @param e The error to format.
+     * @param ctx The format context, which receives the name.
+     * @return The end of the output.
+     * @since 2.0
+     */
+    template<typename FormatContext>
+    auto format(nxx::deriv::error e, FormatContext &ctx) const
     {
-        /**
-         * @brief Writes the name of @p e.
-         *
-         * @tparam FormatContext The format context.
-         * @param e The error to format.
-         * @param ctx The format context, which receives the name.
-         * @return The end of the output.
-         * @since 2.0
-         */
-        template<typename FormatContext>
-        auto format(nxx::deriv::error e, FormatContext &ctx) const
-        {
-            // No default: a new enumerator makes the compilers warn here (-Wswitch) until its name is added.
-            string_view name = "unknown";
-            switch (e) { // NOLINT(readability-trivial-switch): one case per enumerator, for -Wswitch
-            case nxx::deriv::error::non_finite:
-                name = "non_finite";
-                break;
-            }
-            return formatter<string_view>::format(name, ctx);
+        // No default: a new enumerator makes the compilers warn here (-Wswitch) until its name is added.
+        string_view name = "unknown";
+        switch (e) { // NOLINT(readability-trivial-switch): one case per enumerator, for -Wswitch
+        case nxx::deriv::error::non_finite:
+            name = "non_finite";
+            break;
         }
-    };
-
-} // namespace std
+        return formatter<string_view>::format(name, ctx);
+    }
+}; // namespace std
