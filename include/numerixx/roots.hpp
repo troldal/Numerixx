@@ -1371,7 +1371,9 @@ namespace nxx::roots {
         // ---- Brent's procedure zero, with Brent's, Newton's or Halley's step ---------------------------------------
 
         /** @brief The step inside Brent's safeguard: his interpolation, or Newton's or Halley's derivative step. */
-        enum class Safeguard { interpolation, newton, halley };
+        enum class Safeguard { interpolation,
+            newton,
+            halley };
 
         /**
          * @brief The derivative step of the safeguard G from the values at a point.
@@ -1772,7 +1774,9 @@ namespace nxx::roots {
         // ---- False position --------------------------------------------------------------------------------------
 
         /** @brief The factor by which false position scales the retained end's value when it is retained again. */
-        enum class Scaling { none, illinois, anderson_bjorck };
+        enum class Scaling { none,
+            illinois,
+            anderson_bjorck };
 
         /**
          * @brief False position's state: b the latest point, a the retained end, whose value is replaced by g_a.
