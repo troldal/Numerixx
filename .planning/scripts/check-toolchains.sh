@@ -2,6 +2,8 @@
 # The five-toolchain check before a push (CLAUDE.md, Workflow; D5): builds and tests every preset this machine has.
 # Usage: sh .planning/scripts/check-toolchains.sh [ctest -R regex]    (no regex: the full suite)
 # One line per toolchain, its log in build/check-<preset>.log; exits non-zero if any toolchain that ran failed.
+# The full check (no regex) also runs the static analysis, each a blocking line of its own (cpp-analysis skill, A12):
+# lint_full on the primary preset, clang-cl, and lint_cppcheck on every other, logs in build/check-<preset>-lint.log.
 cd "$(dirname "$0")/../.." || exit 2
 regex="$1"
 status=0
@@ -29,23 +31,45 @@ emscripten_check() (
 )
 msvc_check() { cmd //c "$(cygpath -w .planning/scripts/msvc.bat)" "$1" "$regex"; }
 
+# The static analysis of one preset: the target lint_full or lint_cppcheck (cmake/static-analysis.cmake).
+gcc_lint() (
+  [ -d /c/Toolchains/GCC16/bin ] && PATH="/c/Toolchains/GCC16/bin:$PATH"
+  cmake --build --preset gcc --target lint_cppcheck
+)
+clang_lint() (
+  [ -d /c/Toolchains/LLVM23/bin ] && PATH="/c/Toolchains/LLVM23/bin:$PATH"
+  cmake --build --preset clang --target lint_cppcheck
+)
+emscripten_lint() (
+  . "${EMSDK:-/c/Toolchains/emsdk}/emsdk_env.sh" >/dev/null 2>&1 || exit 1
+  cmake --build --preset emscripten --target lint_cppcheck
+)
+msvc_lint() { cmd //c "$(cygpath -w .planning/scripts/msvc.bat)" "$1" lint "$2"; }
+
 run() {
   name=$1; shift
   if "$@" >"build/check-$name.log" 2>&1; then
-    echo "$name: pass ($(grep -E 'tests passed' "build/check-$name.log" | tail -1))"
+    passed=$(grep -E 'tests passed' "build/check-$name.log" | tail -1)
+    echo "$name: pass${passed:+ ($passed)}"
   else
     echo "$name: FAIL (build/check-$name.log)"; status=1
   fi
 }
 
 run gcc gcc_check
+[ -z "$regex" ] && run gcc-lint gcc_lint
 run clang clang_check
-if [ -n "$EMSDK" ] || [ -f /c/Toolchains/emsdk/emsdk_env.sh ]; then run emscripten emscripten_check
+[ -z "$regex" ] && run clang-lint clang_lint
+if [ -n "$EMSDK" ] || [ -f /c/Toolchains/emsdk/emsdk_env.sh ]; then
+  run emscripten emscripten_check
+  [ -z "$regex" ] && run emscripten-lint emscripten_lint
 else echo "emscripten: skipped (no emsdk on this machine)"; fi
 vcvars="/c/Program Files/Microsoft Visual Studio/18/Community/VC/Auxiliary/Build/vcvars64.bat"
 if command -v cmd >/dev/null 2>&1 && [ -f "$vcvars" ]; then
   run cl msvc_check cl
+  [ -z "$regex" ] && run cl-lint msvc_lint cl lint_cppcheck
   run clang-cl msvc_check clang-cl
+  [ -z "$regex" ] && run clang-cl-lint msvc_lint clang-cl lint_full
 else
   echo "cl, clang-cl: skipped (no MSVC on this machine; the check before a push runs on the Windows machine)"
 fi

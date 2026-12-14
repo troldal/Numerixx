@@ -8,8 +8,9 @@ description: Build and test Numerixx on its five toolchains (clang-cl, cl, gcc, 
 ## Commands
 
 - **All toolchains this machine has:** `sh .planning/scripts/check-toolchains.sh [regex]`. Without a regex it runs the
-  full suite; with one, `ctest -R` on the CTest names (for example `numerixx_docs_example_roots`). One line per
-  toolchain, its log in `build/check-<preset>.log`; the exit status is non-zero if any toolchain that ran failed. It
+  full suite and the static analysis (`lint_full` on clang-cl, `lint_cppcheck` on the others, a line each); with one,
+  `ctest -R` on the CTest names (for example `numerixx_docs_example_roots`) and no analysis. One line per toolchain,
+  its log in `build/check-<preset>.log`; the exit status is non-zero if any toolchain or analysis that ran failed. It
   configures a preset that has no build folder yet. On Linux (WSL, a Codespace) only gcc and clang run, and
   emscripten where `EMSDK` is set: the full check before a push runs on the Windows machine.
 - **One MSVC preset** (it calls `vcvars64.bat` first, which the shell lacks): from Git Bash,

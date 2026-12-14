@@ -56,6 +56,7 @@ int main()
     }
     // </bracket>
 
+    // cppcheck-suppress duplicateCondition ; each listing tests r on its own
     // <check>
     if (r) {
         std::println("actual error = {:.1e}", std::abs((r->value - reference) - below));

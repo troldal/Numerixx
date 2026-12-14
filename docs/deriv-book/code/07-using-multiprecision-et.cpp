@@ -14,7 +14,7 @@
 using nxx::deriv::derivative;
 
 // clang-format off
-// NOLINTBEGIN(performance-unnecessary-value-param): bare takes dec50 by value to show the trap
+// NOLINTBEGIN(performance-unnecessary-value-param,clang-analyzer-core.StackAddressEscape): bare shows the trap
 // <et-rule>
 using dec50 = boost::multiprecision::cpp_dec_float_50;
 
@@ -40,7 +40,7 @@ static_assert(!differentiable<decltype(bare)>);
 static_assert(differentiable<decltype(typed)>);
 static_assert(differentiable<decltype(wrapped)>);
 // </et-rule>
-// NOLINTEND(performance-unnecessary-value-param)
+// NOLINTEND(performance-unnecessary-value-param,clang-analyzer-core.StackAddressEscape)
 // clang-format on
 
 // The claim of the text: bare's result is one of Boost's expression types, not dec50.
