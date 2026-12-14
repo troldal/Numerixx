@@ -249,6 +249,10 @@ with the Doxygen pass. From the review of `deriv.hpp` against the user's C++ des
   thread safety and the version added in the public documentation (G9, with the Doxygen pass under Documentation).
 - Open decision, before Release 2.0 (finding 15): `v1.1.0-legacy` also defines `nxx::deriv`, so either a versioned
   inline namespace or a stated rule that 1.x and 2 never meet in one program (F13, F16).
+- `roots` reference pages (2026-12-14, from the Doxygen pass): `AndersonBjorck`, `RegulaFalsi`, `Illinois`, `Newton`
+  and `Halley` show no `start` or `advance`, since those members come from `detail` base classes that the public
+  documentation excludes. Fixing it changes code: members declared in the public types, or the protocol documented
+  once where the method concepts are. Until the user chooses it, or with Phase 10.1.
 
 ### Walkthroughs
 
