@@ -1,10 +1,24 @@
 /**
  * @file
- * @brief The real-number concept, the constexpr helpers and the observer shared by the Numerixx algorithms.
+ * @brief What the Numerixx modules share: the concept of a real type, constexpr helpers for it, and the observer.
  *
- * The helpers use only comparisons and + - * /, so they work in constant expressions, give the same result on every
- * compiler, and accept user-defined types such as boost::multiprecision::cpp_bin_float_50. observer() marks a callable
- * that watches a stepped method's progress, in every module that has stepped methods.
+ * real is what every algorithm requires of its number type: the built-in floating-point types model it, and so does
+ * a type that behaves like one, such as boost::multiprecision::cpp_bin_float_50. The helpers in nxx::math, abs(),
+ * isfinite() and root_epsilon(), use only comparisons and + - * /, so they accept every real type, work in constant
+ * expressions and give the same result on every compiler. observer() marks a callable that watches the progress of a
+ * stepped method; the modules that have such methods, nxx::roots and nxx::quadrature, take it before fn and say what
+ * a step holds.
+ *
+ * @code
+ * template<nxx::real T> // a step for a central difference at x, in any real type
+ * constexpr T step(T const &x) { return nxx::math::root_epsilon<3, T>() * nxx::math::abs(x); }
+ * static_assert(step(-2.0) == 2.0 * nxx::math::root_epsilon<3, double>()); // 1.2e-5
+ * @endcode
+ *
+ * The manual's "Working with Numerixx" explains real types, and what else every module shares: results and errors,
+ * exceptions and compile time.
+ *
+ * @since 2.0
  */
 
 #pragma once
@@ -15,27 +29,52 @@
 #include <type_traits>
 #include <utility>
 
-/** @brief Numerixx: numerical algorithms for built-in and user-defined real types. */
+/**
+ * @brief Numerixx: numerical algorithms for built-in and user-defined real types.
+ * @since 2.0
+ */
 namespace nxx {
 
     /**
-     * @brief A real-number type: a built-in floating-point type, or a user type such as a Boost.Multiprecision number.
+     * @brief A real-number type: a built-in floating-point type, or a type of your own that behaves like one.
      *
-     * The type specialises std::numeric_limits as bounded, inexact and non-integer, with the members the library
-     * reads: radix and digits (each at least 2) as constant expressions, epsilon() and max() convertible to
-     * the type, and denorm_min() from which the type can be constructed. It is constructible from int, copyable and
-     * totally ordered, and its + - * / and unary minus return something convertible to the type, so expression
-     * templates are allowed. Exact types such as rationals are rejected.
+     * Every algorithm takes its numbers in a type that models real and computes in that type. `float`, `double` and
+     * `long double` model it, and so do the floating-point types of Boost.Multiprecision, with or without expression
+     * templates. Integers, and exact types such as rationals, do not.
+     *
+     * @code
+     * static_assert(nxx::real<double> && !nxx::real<int>);
+     * @endcode
+     *
+     * A type T models it when:
+     * - T is an object type, copyable and constructible from int, and `T(n)` is the number n. The library writes its
+     *   constants that way, `T(1)` and `T(2)`, never as a double literal, which would lose digits in a wider type.
+     * - T is totally ordered: `==`, `<` and the other comparisons compare the values as real numbers. A NaN, if T has
+     *   one, is outside that order and compares unequal to every value, itself included, which is how isfinite()
+     *   finds it.
+     * - `a + b`, `a - b`, `a * b`, `a / b` and `-a` are T's arithmetic: the sum, difference, product, quotient and
+     *   negative, each rounded as T rounds. A result need only convert to T, so a type with expression templates is
+     *   accepted.
+     * - std::numeric_limits<T> is specialised and describes T as bounded, inexact and not an integer. Its `radix`,
+     *   `digits`, `epsilon()`, `max()` and `denorm_min()` have the meanings the standard gives them: `radix` and
+     *   `digits` are each at least 2 and usable in constant expressions, `epsilon()` and `max()` convert to T, and a
+     *   T can be constructed from `denorm_min()`.
+     *
+     * The concept checks that these expressions compile, and the constants of std::numeric_limits. What the
+     * operations mean is not checked: a type that models the concept in syntax only gives wrong results, and no error
+     * tells you so.
      *
      * @tparam T The candidate type.
+     * @since 2.0
      */
     // Constructible from int, because constants are written T(1), T(2): a double literal would silently lose precision
     // in a wider type. The operators' results need only convert to T, because Boost.Multiprecision with expression
-    // templates returns an expression object from a + b, not a T. The numeric_limits members are those the headers
-    // read: radix and digits in constant expressions (the exact-weights and float-warning constraints of derivative),
-    // radix at least 2 because root_epsilon and the overflow guards scale by it, digits at least 2 because with one
-    // digit epsilon is 1 and no relative accuracy is expressible; epsilon() and max() are copy-initialised into T,
-    // while denorm_min() is read as T(denorm_min()), so a type that inherits
+    // templates returns an expression object from a + b, not a T. The numeric_limits members are those deriv, roots and
+    // the helpers read (TanhSinh in quadrature also reads min() and min_exponent, which the concept does not require
+    // yet; a type without them fails inside that method): radix and digits in constant expressions (the exact-weights
+    // and float-warning constraints of derivative), radix at least 2 because root_epsilon and the overflow guards scale
+    // by it, digits at least 2 because with one digit epsilon is 1 and no relative accuracy is expressible; epsilon()
+    // and max() are copy-initialised into T, while denorm_min() is read as T(denorm_min()), so a type that inherits
     // numeric_limits<double> and constructs from double only explicitly is accepted. An object type first: for a
     // function type, which overload resolution may try as a deduced T (a derivative passed as a free function), the
     // standard library's numeric_limits is ill-formed, a hard error rather than a failed constraint.
@@ -55,7 +94,6 @@ namespace nxx {
                           { -a } -> std::convertible_to<T>;
                       };
 
-    /** @cond INTERNAL */
     namespace detail {
 
         /**
@@ -97,15 +135,23 @@ namespace nxx {
         concept callable = std::invocable<F &, T const &> && value_of<std::invoke_result_t<F &, T const &>, T>;
 
     } // namespace detail
-    /** @endcond */
 
-    /** @brief Constexpr helpers for any nxx::real, built from comparisons and + - * / only. */
+    /**
+     * @brief Constexpr helpers for any real type, built from comparisons and + - * / only.
+     * @since 2.0
+     */
     namespace math {
 
         /**
-         * @brief The absolute value of @p x.
-         * @param x The value.
-         * @return |x|.
+         * @brief Returns the absolute value of @p x.
+         *
+         * Unlike std::abs, it is constexpr for every real type, and it returns a T, never an expression template.
+         *
+         * @tparam T The real type.
+         * @param x The value, which may be an infinity or a NaN.
+         * @return -x if x is below 0, otherwise x itself: so a NaN stays a NaN, and a negative zero keeps its sign,
+         *     since neither compares below 0.
+         * @since 2.0
          */
         template<real T>
         constexpr T abs(T const &x)
@@ -115,9 +161,16 @@ namespace nxx {
         }
 
         /**
-         * @brief Whether @p x is finite.
-         * @param x The value.
-         * @return false for infinities and NaN, true otherwise.
+         * @brief Tells whether @p x is finite: neither an infinity nor a NaN.
+         *
+         * Unlike std::isfinite, it is constexpr for every real type. The algorithms test their inputs and the values
+         * of fn with it.
+         *
+         * @tparam T The real type.
+         * @param x The value to test.
+         * @return true if x equals itself and |x| is at most std::numeric_limits<T>::max(); false for an infinity or
+         *     a NaN.
+         * @since 2.0
          */
         // A NaN is the only value that compares unequal to itself. max is parenthesised so that a max macro, as defined
         // by <windows.h>, cannot expand there.
@@ -125,13 +178,30 @@ namespace nxx {
         constexpr bool isfinite(T const &x) { return x == x && math::abs(x) <= (std::numeric_limits<T>::max)(); } // NOLINT
 
         /**
-         * @brief The N-th root of machine epsilon, the building block of finite-difference steps.
+         * @brief Returns the N-th root of T's machine epsilon, eps^(1/N).
          *
-         * Accurate to within an ulp, and the same at compile time and run time.
+         * It is the scale of a finite-difference step and of a tolerance that asks for a share of T's digits:
+         * nxx::deriv builds its default steps from it, and nxx::quadrature its default tolerance. Multiply it by the
+         * scale of your own x for a step of your own.
          *
-         * @tparam N The root, N >= 2.
+         * @code
+         * constexpr double h = nxx::math::root_epsilon<3, double>(); // 6.0554544523933e-06, the cube root of 2^-52
+         * @endcode
+         *
+         * @tparam N The index of the root, at least 2; a smaller N does not compile.
          * @tparam T The real type whose epsilon is taken.
-         * @return eps^(1/N) for T.
+         * @return eps^(1/N) (@f$\epsilon^{1/N}@f$), where eps is std::numeric_limits<T>::epsilon().
+         *
+         * @par Complexity
+         * A number of multiplications in proportion to N. Measured in double: 85 operations for N = 2, 107 for N = 3,
+         * and about 42 N for a large N.
+         *
+         * @par Accuracy
+         * Bound: within one ulp of the exact root, in a type where multiplying by the radix is exact, as it is in the
+         * built-in types and in those of Boost.Multiprecision. Measured in float and double for N = 2 to 5000: at most
+         * 0.58 ulps. The value is the same at compile time and at run time.
+         *
+         * @since 2.0
          */
         // Epsilon is first scaled into (radix^-N, 1] by powers of radix^N, which is exact. Newton's iteration for the
         // N-th root of the scaled value then starts at 1, above the root, and decreases until rounding stops it.
@@ -181,7 +251,6 @@ namespace nxx {
 
     } // namespace math
 
-    /** @cond INTERNAL */
     namespace detail {
 
         /**
@@ -194,31 +263,36 @@ namespace nxx {
             std::reference_wrapper<std::remove_reference_t<O>>, std::remove_cvref_t<O>>;
 
     } // namespace detail
-    /** @endcond */
 
     /**
-     * @brief Marks a callable as the observer of a stepped method, so that the entry point (nxx::quadrature's
-     * integrate()) tells it from fn by its type and never by trying to call an argument: made by observer(), passed
-     * before fn.
-     * @tparam O The callable's type as given to observer(): an lvalue reference, kept by reference, or a value.
+     * @brief A callable marked as the observer of a stepped method.
+     *
+     * An entry point that takes an observer, solve() in nxx::roots and integrate() in nxx::quadrature, tells it from
+     * fn by this type, never by trying to call an argument. Make one with observer() and pass it before fn; you need
+     * not name the type.
+     *
+     * @tparam O The callable's type as given to observer(): an lvalue reference for an lvalue, which is kept by
+     *     reference, and otherwise the type of the callable, which is kept by value.
+     * @since 2.0
      */
     template<typename O>
     struct Observer
     {
-        /** @brief The callable: a std::reference_wrapper for an lvalue, the callable itself for an rvalue. */
+        /**
+         * @brief The callable: a std::reference_wrapper for an lvalue, the callable itself for an rvalue.
+         * @since 2.0
+         */
         detail::kept<O> callable;
     };
 
     /**
-     * @brief Makes @p o the observer of a stepped method, to watch it converge, record its steps or find out why it
-     * failed: `o(step)` is called with the module's Step<T> after the method's start and after each step.
+     * @brief Marks the callable @p o as the observer of a stepped method.
      *
-     * The same function in every module (nxx::quadrature::observer names it). What a step holds, and when it is
-     * reported, is the module's: see nxx::quadrature::Step. The observed run computes exactly what the unobserved run
-     * computes. o must be callable as `o(step)` and return void (a static_assert says so where it is not); it is called
-     * as a non-const callable, so a mutable lambda can count; an lvalue is kept by reference, so a recorder keeps what
-     * it records; its exceptions pass through, which is also the way out of a method that never ends. Count the
-     * evaluations in fn, and the steps in o.
+     * Pass the result to a module's entry point, before fn, to watch a method converge, record its steps or find out
+     * why it failed. The entry point calls `o(step)` with the module's Step<T> after the method's start and after
+     * each step, and computes exactly what an unobserved run computes. What a step holds, and which steps are
+     * reported, is the module's to say: see nxx::roots::Step and nxx::quadrature::Step. Each module also names this
+     * function in its own namespace, as nxx::roots::observer and nxx::quadrature::observer.
      *
      * @code
      * namespace qd = nxx::quadrature;
@@ -226,11 +300,24 @@ namespace nxx {
      *     if (s.current) std::println("{:.15f} +- {:.3g}", s.current->value, s.current->abs_error);
      * };
      * auto const r = qd::integrate<qd::Romberg>(qd::observer(print), fn, 0.0, 1.0, {.rel_tol = 1e-12});
+     * // for fn(x) = 4 / (1 + x * x) it prints 7 lines, the last "3.141592653589793 +- 7.11e-14"
      * @endcode
      *
-     * @tparam O The callable's type.
-     * @param o A callable taking the module's Step<T> const &, returning void.
-     * @return The observer, for the entry point.
+     * o must be callable as `o(step)` and return void: where it is not, the call of the entry point does not
+     * compile, and a static_assert says why. It is called as a non-const callable, so a mutable lambda can keep a
+     * count. An lvalue is kept by reference, so a recorder you own holds what it recorded when the run is over; an
+     * rvalue is kept by value. An exception from o passes through the entry point unchanged, which is also your way
+     * out of a run that does not end. o sees the steps, not the evaluations of fn: count those in fn.
+     *
+     * @tparam O The type of @p o, deduced: an lvalue reference when you pass an lvalue.
+     * @param o A callable taking the module's Step<T> const & and returning void.
+     * @return The observer, to pass to the entry point before fn.
+     *
+     * @par Preconditions
+     * - You must keep an lvalue @p o alive until the entry point returns; otherwise the behaviour is undefined.
+     *
+     * @see Observer
+     * @since 2.0
      */
     template<typename O>
     constexpr Observer<O> observer(O &&o)
