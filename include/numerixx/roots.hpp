@@ -672,7 +672,7 @@ namespace nxx::roots {
                 }
             }
             T raise = T(T(distance * T(std::numeric_limits<T>::epsilon())) * units);
-            if (raise < tiny) raise = tiny;
+            if (raise < tiny) raise = std::move(tiny);
             if (raise >= T(max - distance)) return max; // max - distance is exact above max / 2 (Sterbenz)
             return T(distance + raise);
         }
