@@ -556,7 +556,9 @@ namespace nxx::deriv {
                 }
                 num[k] = w;
                 den[k] = q;
-                common = std::lcm(common, q);
+                // lcm(common, q), both > 0. Not std::lcm: CLion's analyser cannot evaluate it in a constraint, and
+                // reads exact_weights, and so every call of derivative_of's result, as unsatisfied.
+                common = common / std::gcd(common, q) * q;
             }
             constexpr long long limit = 1LL << 24;
             if (common >= limit) detail::table_value_too_large();
