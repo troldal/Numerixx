@@ -175,8 +175,9 @@ namespace nxx {
         // A NaN is the only value that compares unequal to itself. max is parenthesised so that a max macro, as defined
         // by <windows.h>, cannot expand there.
         template<real T>
-        constexpr bool isfinite(T const &x) { return x == x && math::abs(x) <= (std::numeric_limits<T>::max)(); } // NOLINT
-
+        // cppcheck-suppress duplicateExpression ; x == x is the NaN test, which must stay constexpr
+        // NOLINTNEXTLINE(misc-redundant-expression,readability-redundant-parentheses): the NaN test; the max macro
+        constexpr bool isfinite(T const &x) { return x == x && math::abs(x) <= (std::numeric_limits<T>::max)(); }
         /**
          * @brief Returns the N-th root of T's machine epsilon, eps^(1/N).
          *

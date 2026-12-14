@@ -259,6 +259,12 @@ with the Doxygen pass. From the review of `deriv.hpp` against the user's C++ des
   C3). The iterative quadrature methods' public members name `detail::*State<T>` types, and `Observer::callable` is
   a public member of type `detail::kept<O>`, so the reference shows types it does not document. TanhSinh's comment
   runs to about 70 lines because one type holds three maps. Until the user chooses them, or with Phase 10.1.
+- From the static-analysis cleanup (2026-12-14): 18 functions and lambdas exceed clang-tidy's cognitive complexity
+  of 25 and carry a `NOLINT(readability-function-cognitive-complexity)`: `deriv`'s `stencil_derivative` and `ridders`
+  (the latter in Phase 10.2); `roots`' `distance_bound`, `newton_quadratic`, `safeguarded_advance`, `run` and
+  `outward`; `quadrature`'s `bracketed_zero` and the tanh-sinh and exp-sinh start, advance and report functions with
+  their level lambdas (`exp_sinh_start` scores 105). Split each into named steps (E4), checked against the bit-for-bit
+  tests, and drop its suppression. Until the user chooses it, or with the next phase that touches the function.
 
 ### Walkthroughs
 
