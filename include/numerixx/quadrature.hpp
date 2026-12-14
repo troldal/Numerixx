@@ -323,7 +323,6 @@ namespace nxx::quadrature {
          */
         template<real T>
         constexpr bool large(T const &x)
-        // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
         { return nxx::math::abs(x) > T(T((std::numeric_limits<T>::max)()) / T(2)); }
 
         /**
@@ -341,7 +340,6 @@ namespace nxx::quadrature {
         constexpr bool small_product(T const &a, T const &b)
         {
             T const m = nxx::math::abs(a);
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const half_max = T(T((std::numeric_limits<T>::max)()) / T(2));
             if (m <= T(1)) return T(m * nxx::math::abs(b)) <= half_max;
             return nxx::math::abs(b) <= T(half_max / m);
@@ -630,7 +628,6 @@ namespace nxx::quadrature {
             // |a| + |b| exceeds max: the same rounding, scaled by 2.
             bool const opposite = (a < T(0)) != (b < T(0));
             T const half_sum = T(T(nxx::math::abs(a) / T(2)) + T(nxx::math::abs(b) / T(2)));
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             bool const finite = !opposite || !(half_sum > T(T((std::numeric_limits<T>::max)()) / T(2)));
             T const width = finite ? T(b - a) : T(0);
             return Interval<T>{ detail::midpoint(a, b),
@@ -800,7 +797,6 @@ namespace nxx::quadrature {
          * @return The zero.
          */
         template<real T, typename P>
-        // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
         constexpr T bracketed_zero(P const &polynomial, T const &lower, T const &upper, bool negative_below)
         {
             T const eps = T(std::numeric_limits<T>::epsilon());
@@ -2151,7 +2147,6 @@ namespace nxx::quadrature {
             T const eps = T(std::numeric_limits<T>::epsilon());
             // At least min(): in a type whose exponents end before eps^2 (min() 2^-100, eps 2^-99) eps^2 / 16 is 0,
             // which no term goes below.
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const stop = detail::larger(T(T(eps * eps) / T(16)), T((std::numeric_limits<T>::min)()));
             T const three = T(3);
             Pair<T> power = detail::pair_quotient(Pair<T>{ T(1), T(0) }, three);
@@ -2275,7 +2270,6 @@ namespace nxx::quadrature {
             // reach further below 0 than above, reach outruns the largest power of 2 (a type with max_exponent 100
             // would form 2^128). exp() never takes such a factor: its arguments, up to about 22, need
             // k < 2^5.
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const largest = T((limits::max)());
             for (std::size_t i = 2; i < bits; ++i) {
                 up[i] = up[i - 1] > T(0) && up[i - 1] <= T(largest / up[i - 1]) ? T(up[i - 1] * up[i - 1]) : T(0);
@@ -2288,7 +2282,6 @@ namespace nxx::quadrature {
             // exponents reach further below 0 than above too (2^(2^i) did there); a product that underflows lies below
             // min() and is rejected, as it should be. x_min = -m ln 2, moved 4 eps inward, so that the rounded
             // reduction cannot give a result below min().
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const smallest = T((limits::min)());
             T scale = T(1); // 2^-m
             T exponent = T(0);
@@ -2393,7 +2386,6 @@ namespace nxx::quadrature {
             if (t < T(T(1) / T(2))) {
                 // At least min(), as ln_two()'s stop.
                 T const eighth = detail::larger(T(T(std::numeric_limits<T>::epsilon()) / T(8)),
-                    // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
                     T((std::numeric_limits<T>::min)()));
                 T const tt = T(t * t);
                 T odd = t;
@@ -2762,9 +2754,7 @@ namespace nxx::quadrature {
                     detail::column<T, capacity>(), detail::column<T, capacity>(), 0, 0 };
                 T const c = T(T(3) / T(2));
                 T const half = T(T(1) / T(2));
-                // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
                 T const smallest = T((std::numeric_limits<T>::min)());
-                // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
                 T const half_max = T(T((std::numeric_limits<T>::max)()) / T(2));
                 T h = T(1);
                 for (int i = 0; i < L; ++i) h = T(h / T(2));
@@ -3283,7 +3273,6 @@ namespace nxx::quadrature {
             T const room = T(T(1) - r);
             T const scaled = T(h * outer);
             // h Te / (1 - r) <= max / 2 decided before it is formed (1 - r goes down to an ulp).
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             if (scaled > T(room * T(T((std::numeric_limits<T>::max)()) / T(2)))) return EndTerm<T>{ T(0), true };
             return EndTerm<T>{ T(scaled * T(T(1) / room)), false };
         }
@@ -3309,7 +3298,6 @@ namespace nxx::quadrature {
         constexpr EndTerm<T> power_end(Side<T> const &side, T const &end)
         {
             EndTerm<T> unbounded{ T(0), true };
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const half_max = T(T((std::numeric_limits<T>::max)()) / T(2));
             if (!side.distinct) return unbounded;
             // The distances are formed as end - p, exact there; every product is checked before it is formed.
@@ -3323,7 +3311,6 @@ namespace nxx::quadrature {
             // A product below min() has lost its relative precision: both 0 made 1/x's excess 0 on a scale near
             // denorm_min, a false success. There q and the excess come from ratios, rho |y_e| / |y_p| and
             // d_e (|y_e| factor); every other case keeps the products.
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const smallest = T((std::numeric_limits<T>::min)());
             bool const lost = (r_e < smallest && y_e > T(0)) || (r_p < smallest && y_p > T(0));
             // No power law through a zero inner point: fn 0 at both points bounds nothing beyond (0), else unbounded.
@@ -3655,10 +3642,8 @@ namespace nxx::quadrature {
             using result = std::expected<TanhSinhState<T>, Failure<T>>;
             Failure<T> const invalid{ error::non_finite, std::nullopt };
             Interval<T> const interval = detail::interval_of(a, b);
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const half_max = T(T((std::numeric_limits<T>::max)()) / T(2));
             T const safe_value =
-                // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
                 T(T(T((std::numeric_limits<T>::max)()) / T(8)) / detail::larger(nxx::math::abs(interval.hw), T(1)));
             Kept<T> const unsampled{ 0, interval.c, T(0), T(0) };
             Side<T> const fresh{ -1, cut_by::table, unsampled, std::nullopt, std::nullopt, T(0) };
@@ -3981,7 +3966,6 @@ namespace nxx::quadrature {
         constexpr std::optional<T> inverse_epsilon()
         {
             T const eps = T(std::numeric_limits<T>::epsilon());
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             if (!(T(eps * T((std::numeric_limits<T>::max)())) > T(1))) return std::nullopt;
             return T(T(1) / eps);
         }
@@ -4021,7 +4005,6 @@ namespace nxx::quadrature {
                 if (map == mapping::line) return T(0);
                 return upward ? a : b;
             }();
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const half_max = T(T((std::numeric_limits<T>::max)()) / T(2));
             Kept<T> const unsampled{ 0, origin, T(0), T(0) };
             Side<T> const fresh{ -1, cut_by::table, unsampled, std::nullopt, std::nullopt, T(0) };
@@ -4041,7 +4024,6 @@ namespace nxx::quadrature {
             // max - 1 is max itself, so this excludes nothing there); beyond, in a type whose max is small against
             // 1 / eps, a + 1 would be infinite, and nothing is sampled either. Nor is it where no point lies strictly
             // inside (from |a| about 2 / eps).
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const room = T(T((std::numeric_limits<T>::max)()) - T(1));
             std::optional<T> const inside = [&]() -> std::optional<T> {
                 if (map == mapping::line) return T(0);
@@ -4068,7 +4050,6 @@ namespace nxx::quadrature {
             return detail::with_exp_sinh_level<T>(0, [&](ExpSinhLevel<T> const &nodes) -> result {
                 T const eps = T(std::numeric_limits<T>::epsilon());
                 std::optional<T> const inverse_eps = detail::inverse_epsilon<T>();
-                // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
                 T const smallest = T((std::numeric_limits<T>::min)());
                 T const centre_value = detail::evaluate(fn, centre);
                 if (!nxx::math::isfinite(centre_value)) return std::unexpected(invalid);
@@ -4256,7 +4237,6 @@ namespace nxx::quadrature {
             Failure<T> const invalid{ error::non_finite, std::nullopt };
             T const eps = T(std::numeric_limits<T>::epsilon());
             std::optional<T> const inverse_eps = detail::inverse_epsilon<T>();
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max or min macro (windows.h)
             T const smallest = T((std::numeric_limits<T>::min)());
             s.k += 1;
             s.h = T(s.h / T(2));

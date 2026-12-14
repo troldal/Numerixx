@@ -49,3 +49,8 @@ WarningsAsErrors: '*'
 # Set to the project's own headers, e.g. 'include[/\\]numerixx[/\\]'. Dependencies' headers stay out.
 HeaderFilterRegex: 'include[/\\]numerixx[/\\]'
 FormatStyle: none
+CheckOptions:
+  # (std::numeric_limits<T>::max)(): the parentheses stop a max or min macro, as <windows.h> defines.
+  readability-redundant-parentheses.AllowedDecls: 'std::max;std::min;std::numeric_limits<.*>::(max|min)'
+  # doctest's CHECK and REQUIRE expand to branches that are not the test's own.
+  readability-function-cognitive-complexity.IgnoreMacros: true

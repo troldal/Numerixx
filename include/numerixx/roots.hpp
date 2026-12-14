@@ -245,7 +245,6 @@ namespace nxx::roots {
             // scaled is at most |x|, since relative <= 1. Above max / 2 it saturates: max - absolute would round,
             // and could admit a sum that overflows; below it the sum is at most 3/4 max, since absolute <= max / 4.
             // Parenthesised, so that a max macro, as defined by <windows.h>, cannot expand.
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             T max = (std::numeric_limits<T>::max)();
             T const scaled = T(relative * math::abs(x));
             if (scaled > T(max / T(2))) return max;
@@ -535,7 +534,6 @@ namespace nxx::roots {
         constexpr T largest()
         {
             // Parenthesised, so that a max macro, as defined by <windows.h>, cannot expand.
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             return T((std::numeric_limits<T>::max)());
         }
 
@@ -556,7 +554,6 @@ namespace nxx::roots {
                 ++bits_per_digit;
             }
             long long const cap = 4LL * std::numeric_limits<T>::digits * bits_per_digit;
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             return cap > (std::numeric_limits<int>::max)() ? (std::numeric_limits<int>::max)() : static_cast<int>(cap);
         }
 
@@ -1524,7 +1521,6 @@ namespace nxx::roots {
          */
         template<Safeguard G, std::size_t K, real T, typename F>
         constexpr std::expected<void, error>
-            // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
             safeguarded_advance(F &fn, SafeguardedState<T, K> &s, Tolerance<T> const &tolerance)
         {
             T const big = T(detail::largest<T>() / T(16));

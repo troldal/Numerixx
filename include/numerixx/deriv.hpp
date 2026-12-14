@@ -713,7 +713,6 @@ namespace nxx::deriv {
         template<real T>
         constexpr bool fits(T const &x, T const &h, int q)
         {
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             T const largest = (std::numeric_limits<T>::max)();
             return h <= largest / T(2 * q) && math::abs(x) <= largest - T(q) * h;
         }
@@ -734,7 +733,6 @@ namespace nxx::deriv {
         constexpr bool sum_fits(T const &a, T const &b)
         {
             T const radix = static_cast<T>(std::numeric_limits<T>::radix);
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             T const largest = (std::numeric_limits<T>::max)();
             return math::abs(T(a / radix + b / radix)) <= T(largest / radix);
         }
@@ -750,7 +748,6 @@ namespace nxx::deriv {
         template<real T>
         constexpr T distance(T const &a, T const &b)
         {
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             if (!detail::sum_fits(a, T(T(0) - b))) return (std::numeric_limits<T>::max)();
             return math::abs(T(a - b));
         }
@@ -767,7 +764,6 @@ namespace nxx::deriv {
         template<real T>
         constexpr T saturating_quotient(T const &a, T const &b)
         {
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             T largest = (std::numeric_limits<T>::max)();
             if (T(a / largest) >= T(b / T(2))) return largest;
             return a / b;
@@ -787,7 +783,6 @@ namespace nxx::deriv {
         template<real T>
         constexpr bool quotient_fits(T const &a, T const &b)
         {
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             T const largest = (std::numeric_limits<T>::max)();
             return T(math::abs(a) / largest) < T(b / T(2));
         }
@@ -803,7 +798,6 @@ namespace nxx::deriv {
         template<real T>
         constexpr T saturating_sum(T const &a, T const &b)
         {
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             if (!detail::sum_fits(a, b)) return (std::numeric_limits<T>::max)();
             return T(a + b);
         }
@@ -827,7 +821,6 @@ namespace nxx::deriv {
         constexpr bool product_fits(T const &a, T const &b)
         {
             T const radix = static_cast<T>(std::numeric_limits<T>::radix);
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             T const largest = (std::numeric_limits<T>::max)();
             T const q = largest / b;
             if (a < q) return true;
@@ -846,7 +839,6 @@ namespace nxx::deriv {
         template<real T>
         constexpr T saturating_product(T const &a, T const &b)
         {
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             if (b > T(1) && !detail::product_fits(a, b)) return (std::numeric_limits<T>::max)();
             return T(a * b);
         }
@@ -1442,7 +1434,6 @@ namespace nxx::deriv {
         template<real T>
         constexpr T propagated_floor(T const &f_new, T const &f_old, T const &factor)
         {
-            // NOLINTNEXTLINE(readability-redundant-parentheses): stops a max macro (windows.h)
             T largest = (std::numeric_limits<T>::max)();
             T const sum = detail::saturating_sum(detail::saturating_product(f_new, factor), f_old);
             if (sum == largest) return largest;

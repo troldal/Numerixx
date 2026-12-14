@@ -176,7 +176,7 @@ namespace nxx {
         // by <windows.h>, cannot expand there.
         template<real T>
         // cppcheck-suppress duplicateExpression ; x == x is the NaN test, which must stay constexpr
-        // NOLINTNEXTLINE(misc-redundant-expression,readability-redundant-parentheses): the NaN test; the max macro
+        // NOLINTNEXTLINE(misc-redundant-expression): the NaN test
         constexpr bool isfinite(T const &x) { return x == x && math::abs(x) <= (std::numeric_limits<T>::max)(); }
         /**
          * @brief Returns the N-th root of T's machine epsilon, eps^(1/N).
