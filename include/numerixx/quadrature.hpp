@@ -551,16 +551,15 @@ namespace nxx::quadrature {
                 if consteval {
                     if (!nxx::math::isfinite(y)) return std::nullopt;
                     // The same four orders as term(), each product checked before it is formed.
-                    bool in_range = false;
                     T const half = T(w / T(2));
-                    if (!finite && nxx::math::abs(y) <= T(1))
-                        in_range = detail::small_product(hw, y) && detail::small_product(T(hw * y), w);
-                    else if (!finite)
-                        in_range = detail::small_product(w, y) && detail::small_product(hw, T(w * y));
-                    else if (wide)
-                        in_range = detail::small_product(width, half) && detail::small_product(T(width * half), y);
-                    else
-                        in_range = detail::small_product(half, y) && detail::small_product(width, T(half * y));
+                    bool const in_range = [&] {
+                        if (!finite && nxx::math::abs(y) <= T(1))
+                            return detail::small_product(hw, y) && detail::small_product(T(hw * y), w);
+                        if (!finite) return detail::small_product(w, y) && detail::small_product(hw, T(w * y));
+                        if (wide)
+                            return detail::small_product(width, half) && detail::small_product(T(width * half), y);
+                        return detail::small_product(half, y) && detail::small_product(width, T(half * y));
+                    }();
                     if (!in_range) return std::nullopt;
                 }
                 return term(w, y);
@@ -2454,7 +2453,7 @@ namespace nxx::quadrature {
         {
             int const tenths = detail::reach_tenths<T>();
             if (level == 0) return tenths / 10 + 1;
-            return ((tenths << level) / 10 + 1) / 2;
+            return ((tenths << level) / 10 + 1) / 2; // NOLINT(bugprone-signed-bitwise): non-negative operands
         }
 
         /**
@@ -2870,9 +2869,10 @@ namespace nxx::quadrature {
             constexpr bool add(std::size_t p, ExpSinhNodes<T, N> const &nodes)
             {
                 auto const held = static_cast<std::size_t>(outward) == p * piece_size ? nodes.outward : 0;
-                pieces[p] = Piece{ std::span<T const>(nodes.q.data(), nodes.inward),
-                    std::span<T const>(nodes.f.data(), nodes.inward), std::span<T const>(nodes.e.data(), held),
-                    std::span<T const>(nodes.x.data(), held) };
+                pieces[p] = Piece{ .q = std::span<T const>(nodes.q.data(), nodes.inward),
+                    .f = std::span<T const>(nodes.f.data(), nodes.inward),
+                    .e = std::span<T const>(nodes.e.data(), held),
+                    .x = std::span<T const>(nodes.x.data(), held) };
                 inward += static_cast<int>(nodes.inward);
                 outward += static_cast<int>(held);
                 return nodes.inward == N;
@@ -3059,6 +3059,7 @@ namespace nxx::quadrature {
          * @return t 2^9.
          */
         constexpr int position(int level, int i)
+        // NOLINTNEXTLINE(bugprone-signed-bitwise): non-negative operands
         { return level == 0 ? i << finest_level : (2 * i + 1) << (finest_level - level); }
 
         /**
@@ -3070,7 +3071,9 @@ namespace nxx::quadrature {
          */
         constexpr int first_beyond(int level, int after)
         {
+            // NOLINTNEXTLINE(bugprone-signed-bitwise): non-negative operands
             if (level == 0) return (after >> finest_level) + 1;
+            // NOLINTNEXTLINE(bugprone-signed-bitwise): non-negative operands
             return ((after >> (finest_level - level)) + 1) / 2;
         }
 
@@ -3222,7 +3225,8 @@ namespace nxx::quadrature {
             {
                 if (cause != cut_by::table && cause != cut_by::rounding) return;
                 nodes.each(detail::first_beyond(level, outer.position), false,
-                    [this](int, ExpSinhLevel<T>::Piece const &piece, std::size_t i) {
+                    // NOLINTNEXTLINE(readability-redundant-typename): CLion's engine wants it
+                    [this](int, typename ExpSinhLevel<T>::Piece const &piece, std::size_t i) {
                         weights = T(weights + T(piece.f[i] * piece.q[i]));
                         return true;
                     });
@@ -3723,7 +3727,7 @@ namespace nxx::quadrature {
                             return false;
                         }
                         assert(swept.count < most);
-                        swept.samples[swept.count++] = Sample{ j, p, y, *t };
+                        swept.samples[swept.count++] = Sample{ .position = j, .point = p, .value = y, .term = *t };
                         return true;
                     });
                     return !failed;
@@ -4001,7 +4005,7 @@ namespace nxx::quadrature {
                 if (!upward) return mapping::lower;
                 return nxx::math::isfinite(a) ? mapping::upper : mapping::line;
             }();
-            T const origin = [&]() -> T {
+            T const origin = [&] -> T {
                 if (map == mapping::line) return T(0);
                 return upward ? a : b;
             }();
@@ -4025,7 +4029,7 @@ namespace nxx::quadrature {
             // 1 / eps, a + 1 would be infinite, and nothing is sampled either. Nor is it where no point lies strictly
             // inside (from |a| about 2 / eps).
             T const room = T(T((std::numeric_limits<T>::max)()) - T(1));
-            std::optional<T> const inside = [&]() -> std::optional<T> {
+            std::optional<T> const inside = [&] -> std::optional<T> {
                 if (map == mapping::line) return T(0);
                 bool const up = map == mapping::upper;
                 if (up ? room < origin : origin < T(-room)) return std::nullopt;
@@ -4086,7 +4090,8 @@ namespace nxx::quadrature {
                     bool const infinite = detail::toward_infinity(map, right);
                     bool failed = false;
                     nodes.each(1, infinite,
-                        [&](int i, ExpSinhLevel<T>::Piece const &piece, std::size_t index) {
+                        // NOLINTNEXTLINE(readability-redundant-typename): CLion's engine wants it
+                        [&](int i, typename ExpSinhLevel<T>::Piece const &piece, std::size_t index) {
                             int const j = detail::position(0, i);
                             ExpSinhNode<T> const node = detail::exp_sinh_node(s, right, infinite, piece, index);
                             // Toward infinity a point fails only by overflowing, which ends the side as the table's
@@ -4114,7 +4119,8 @@ namespace nxx::quadrature {
                                 return false;
                             }
                             assert(swept.count < most);
-                            swept.samples[swept.count++] = Sample{ j, node.point, y, *t, node.weight };
+                            swept.samples[swept.count++] = Sample{
+                                .position = j, .point = node.point, .value = y, .term = *t, .weight = node.weight };
                             return true;
                         });
                     return !failed;
@@ -4252,7 +4258,8 @@ namespace nxx::quadrature {
                     bool failed = false;
                     bool refused = false;
                     nodes.each(0, infinite,
-                        [&](int i, ExpSinhLevel<T>::Piece const &piece, std::size_t index) {
+                        // NOLINTNEXTLINE(readability-redundant-typename): CLion's engine wants it
+                        [&](int i, typename ExpSinhLevel<T>::Piece const &piece, std::size_t index) {
                             int const j = detail::position(s.k, i);
                             if (side.cut >= 0 && j >= side.cut) return false;
                             ExpSinhNode<T> const node = detail::exp_sinh_node(s, right, infinite, piece, index);
@@ -4616,6 +4623,7 @@ namespace nxx::quadrature {
             mutable kept<O> observer;
 
             /** @brief The method's opt-in to infinite ends, forwarded, so that an observed TanhSinh takes them. */
+            // cppcheck-suppress unusedStructMember ; read by takes_infinite_ends
             static constexpr bool infinite_ends = takes_infinite_ends<M>;
 
             // Self = M makes each declaration dependent, so that an observer on a method without these members fails
@@ -5158,6 +5166,7 @@ namespace nxx::quadrature {
          * @brief The opt-in to infinite ends (see estimating_method): exp-sinh on a half line, sinh-sinh on the line.
          * @since 2.0
          */
+        // cppcheck-suppress unusedStructMember ; read by takes_infinite_ends
         static constexpr bool infinite_ends = true;
 
         /**
