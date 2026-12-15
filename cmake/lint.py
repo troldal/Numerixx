@@ -3,9 +3,9 @@
 
 Default: the files changed against HEAD (and untracked ones). A changed source file is checked as itself; a changed
 header through the test units that include it, since a header is analysed only inside a translation unit. Only
-findings in the changed files are reported (decision A6). --full checks every project unit, adds clang-analyzer-*
-and reports every finding in the project (A8, A11); with --cppcheck-only it runs cppcheck alone, for the presets
-other than the primary one (A12). --hook is the Claude Code Stop hook: findings go to stderr and
+findings in the changed files are reported (decision A6). --full checks every project unit and reports every
+finding in the project (A8, A11); --analyzer adds clang-analyzer-*, before a release only (A14); with --cppcheck-only
+it runs cppcheck alone, for the other presets of a project with compiler- or platform-specific branches (A12). --hook is the Claude Code Stop hook: findings go to stderr and
 exit with 2, which keeps the agent working until they are fixed or suppressed (A2).
 
 A compile command that defines LINT_SKIP is left out: a target built to fail, such as a test that a deprecation
@@ -135,8 +135,8 @@ def select_units(root, units, changed, test_dir):
     return picked, notes
 
 
-def tidy(exe, db_dir, unit, full, env, timeout):
-    cmd = [exe, "-p", str(db_dir), "--quiet"] + (["--checks=clang-analyzer-*"] if full else []) + [unit]
+def tidy(exe, db_dir, unit, analyzer, env, timeout):
+    cmd = [exe, "-p", str(db_dir), "--quiet"] + (["--checks=clang-analyzer-*"] if analyzer else []) + [unit]
     try:
         return run(cmd, env=env, timeout=timeout).stdout
     except subprocess.TimeoutExpired:
@@ -164,7 +164,8 @@ def findings(text, keep):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--build-dir", required=True, help="a build directory with compile_commands.json")
-    ap.add_argument("--full", action="store_true", help="every unit, with clang-analyzer-*")
+    ap.add_argument("--full", action="store_true", help="every unit")
+    ap.add_argument("--analyzer", action="store_true", help="add clang-analyzer-* (with --full, before a release)")
     ap.add_argument("--cppcheck-only", action="store_true", help="run cppcheck alone (other presets, A12)")
     ap.add_argument("--hook", action="store_true", help="run as the Claude Code Stop hook")
     ap.add_argument("--test-dir", default="tests", help="where the units that check a changed header live")
@@ -221,7 +222,7 @@ def main():
         keep = (lambda f: f.startswith(norm(root) + os.sep) and not f.startswith(skip)) if args.full \
             else (lambda f: f in changed)
         with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-            jobs = [pool.submit(tidy, args.clang_tidy, db_dir, u, args.full, env, args.timeout)
+            jobs = [pool.submit(tidy, args.clang_tidy, db_dir, u, args.analyzer, env, args.timeout)
                     for u in ([] if args.cppcheck_only else sorted(picked))]
             text = "\n".join(j.result() for j in jobs)
         notes += [line for line in text.splitlines() if line.startswith("lint: note:")]

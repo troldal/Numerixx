@@ -2,8 +2,9 @@
 #   include(cmake/static-analysis.cmake)
 # The targets run cmake/lint.py on this build directory's compile database:
 #   lint           the files changed against HEAD, as the Claude Code Stop hook does
-#   lint_full      every project unit, with clang-analyzer-*; the primary preset's part of the full check
-#   lint_cppcheck  every project unit, cppcheck alone; every other preset's part of the full check (A12)
+#   lint_full      every project unit; the full check before a push, on the primary preset
+#   lint_release   lint_full plus clang-analyzer-* (minutes); before a release only (A14)
+#   lint_cppcheck  every project unit, cppcheck alone; the other presets' part, where the code has platform branches (A12)
 # The tool options live in .clang-tidy and lint.py, so CLI, IDE targets, hook and CI run the same checks.
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)  # clang-tidy and cppcheck read compile_commands.json
@@ -21,6 +22,8 @@ if(Python3_Interpreter_FOUND AND CLANG_TIDY_EXE AND CPPCHECK_EXE)
         --clang-tidy ${CLANG_TIDY_EXE} --cppcheck ${CPPCHECK_EXE})
     add_custom_target(lint COMMAND ${_lint} WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} USES_TERMINAL VERBATIM)
     add_custom_target(lint_full COMMAND ${_lint} --full WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} USES_TERMINAL VERBATIM)
+    add_custom_target(lint_release COMMAND ${_lint} --full --analyzer
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} USES_TERMINAL VERBATIM)
     add_custom_target(lint_cppcheck COMMAND ${_lint} --full --cppcheck-only
         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} USES_TERMINAL VERBATIM)
 else()

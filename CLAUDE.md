@@ -82,9 +82,10 @@ Presets: `clang-cl`, `cl`, `gcc`, `clang`, `emscripten`; each builds Debug into 
 - Lint: `cmake --build --preset <preset> --target lint` runs clang-tidy and cppcheck on the files changed against HEAD
   (`.clang-tidy`, `cmake/lint.py`; the `cpp-analysis` skill says how to triage and suppress). A Claude Code Stop hook
   (`.claude/settings.json`) runs it on `build/clang-cl` when an agent finishes, and keeps it working while a changed
-  file has findings. `lint_full` (every unit, with the clang static analyser; about 8 minutes) and `lint_cppcheck`
-  (cppcheck alone) check everything; both pass with no finding, and the check before a push runs them (lint_full on
-  clang-cl, lint_cppcheck on every other preset).
+  file has findings. `lint_full` (every unit; about 90 s) and `lint_cppcheck` (cppcheck alone) check everything; both
+  pass with no finding, and the check before a push runs them (`lint_full` on clang-cl, `lint_cppcheck` on every other
+  preset, for the code's compiler- and platform-specific branches). `lint_release` adds the Clang Static Analyzer
+  (about 10 minutes, on clang-cl) and runs before a release only.
 - Docs: `cmake --build --preset <preset> --target numerixx_docs` writes the Sphinx site to
   `build/<preset>/docs/public/html` and the PDF manual's LaTeX to `build/<preset>/docs/public/latex` (Doxygen XML,
   then Sphinx with Breathe and MyST through `uv run` with `docs/sphinx/requirements.txt`; the PDF's root is

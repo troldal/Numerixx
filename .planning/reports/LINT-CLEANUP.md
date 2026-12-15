@@ -322,3 +322,11 @@ code of 0dfda85 too, with or without the new options, so it is not a new defect;
 status, so `cl-lint` and `clang-cl-lint` printed "pass" over a failure; fixed (`goto lint`, `exit /b %ERRORLEVEL%`)
 and checked with a target that fails.
 
+## The analyser before a release only (2026-12-15)
+
+The skill's decision A14: `lint_full` no longer runs `clang-analyzer-*`; `lint_release` (`lint.py --full --analyzer`)
+does, before a release. `lint_full` on clang-cl now takes 67 s and passes; the analyser's last run (2026-12-15, every
+unit) found nothing, with `test_quadrature_gauss.cpp` checked on its own after a timeout. The check before a push is
+unchanged otherwise; `lint_cppcheck` stays on the other presets, since the tests, examples and book have
+`_MSC_VER` and `__EMSCRIPTEN__` branches.
+
