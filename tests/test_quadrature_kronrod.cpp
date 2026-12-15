@@ -197,13 +197,13 @@ namespace {
     // 1 / (1 + x^2) on [0, 1] = pi / 4: |f^(24)| <= 24! (f = Im 1 / (x - i), |x - i| >= 1), |f'| <= 0.65, three
     // roundings whose relative errors add (rho = 2 eps), L1 = pi / 4.
     Smooth runge_smooth(double eps)
-    { return Smooth{ .log_max_24 = std::lgamma(25.0), .max_f = 1.0, .max_df = 0.65, .rho = 2.0 * eps, .l1 = 0.7854 }; } // NOLINT(concurrency-mt-unsafe)
+    { return Smooth{ .log_max_24 = std::lgamma(25.0), .max_f = 1.0, .max_df = 0.65, .rho = 2.0 * eps, .l1 = 0.7854 }; }
 
     double kronrod_bound(Smooth const &s, double a, double b, double eps, RuleErrors const &rule)
     {
         double const width = std::abs(b - a);
         double const truncation = std::exp(std::log(2.0 * width) + 24.0 * std::log(width / 20.0) + s.log_max_24
-                                           - 23.0 * std::numbers::ln2 - std::lgamma(25.0)); // NOLINT(concurrency-mt-unsafe)
+                                           - 23.0 * std::numbers::ln2 - std::lgamma(25.0));
         double const weights = rule.sum_dw * eps * s.max_f * width / 2.0;
         double const nodes = s.max_df * width
                              * (width / 20.0 * rule.max_dx * eps

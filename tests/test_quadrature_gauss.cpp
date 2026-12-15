@@ -113,8 +113,8 @@ namespace {
     double truncation(int n, double width, double log_max_derivative)
     {
         auto const m = static_cast<double>(n);
-        double const log_m = std::lgamma(m + 1.0); // NOLINT(concurrency-mt-unsafe)
-        double const log_2m = std::lgamma(2.0 * m + 1.0); // NOLINT(concurrency-mt-unsafe)
+        double const log_m = std::lgamma(m + 1.0);
+        double const log_2m = std::lgamma(2.0 * m + 1.0);
         return finite_bound(std::exp((2.0 * m + 1.0) * std::log(width) + 4.0 * log_m - 3.0 * log_2m
                                      - std::log1p(2.0 * m) + log_max_derivative));
     }
@@ -256,7 +256,7 @@ namespace {
         auto const r = qd::integrate<qd::GaussLegendre<N>>(fn, T(0), T(1));
         REQUIRE(r.has_value());
         double const eps = eps_of<T>();
-        double const bound = truncation(N, 1.0, std::lgamma(2.0 * N + 1.0)) // NOLINT(concurrency-mt-unsafe)
+        double const bound = truncation(N, 1.0, std::lgamma(2.0 * N + 1.0))
                              + rounding_bound(
                                  nodes_of<T, N>(), [](double x) { return 1.0 / (1.0 + x * x); },
                                  [](double x) { return 2.0 * x / ((1.0 + x * x) * (1.0 + x * x)); }, 0.0, 1.0, eps,

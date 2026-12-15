@@ -5,7 +5,10 @@
 Checks:
   - '-*'
   - 'bugprone-*'
-  - 'cert-*'
+  # Every other cert-* check is an alias of a check enabled here (or excluded below), and clang-tidy reports an alias
+  # under its own name, so that one finding needs every name in its suppression. cert-err33-c is kept: its list of
+  # checked functions (the C library's) is its own.
+  - 'cert-err33-c'
   - 'concurrency-*'
   - 'cppcoreguidelines-*'
   - 'misc-*'
@@ -49,6 +52,25 @@ Checks:
   - '-readability-trailing-comma'
   # A switch on an error enumeration with one case and a default is the form that grows as enumerators are handled.
   - '-readability-trivial-switch'
+  # Aliases of checks enabled or excluded above (clang-tidy 23's list of check aliases), for the reason at cert-err33-c.
+  - '-cppcoreguidelines-avoid-c-arrays'
+  - '-cppcoreguidelines-c-copy-assignment-signature'
+  - '-cppcoreguidelines-explicit-constructor'
+  - '-cppcoreguidelines-explicit-virtual-functions'
+  - '-cppcoreguidelines-macro-to-enum'
+  - '-cppcoreguidelines-narrowing-conversions'
+  - '-cppcoreguidelines-noexcept-destructor'
+  - '-cppcoreguidelines-noexcept-move-operations'
+  - '-cppcoreguidelines-noexcept-swap'
+  - '-cppcoreguidelines-non-private-member-variables-in-classes'
+  - '-cppcoreguidelines-use-default-member-init'
+  - '-performance-faster-string-find'
+  # T(0) is the form for user types (CLAUDE.md), and the check has no option to allow it. The casts that do harm, a
+  # const_cast, reinterpret_cast or downcast in C syntax, are still reported by cppcoreguidelines-pro-type-cstyle-cast.
+  - '-modernize-avoid-c-style-cast'
+  # The {} it asks to remove is what keeps -Wmissing-field-initializers quiet where an aggregate is initialised with
+  # designators.
+  - '-readability-redundant-member-init'
 WarningsAsErrors: '*'
 # Set to the project's own headers, e.g. 'include[/\\]numerixx[/\\]'. Dependencies' headers stay out.
 HeaderFilterRegex: 'include[/\\]numerixx[/\\]'
@@ -64,3 +86,5 @@ CheckOptions:
   readability-simplify-boolean-expr.SimplifyDeMorgan: false
   # An explicit (void) cast states that the result is discarded on purpose.
   bugprone-unused-return-value.AllowCastToVoid: true
+  # The stricter default of cert-oop54-cpp, its alias now excluded: every copy assignment must handle self-assignment.
+  bugprone-unhandled-self-assignment.WarnOnlyIfThisHasSuspiciousField: false

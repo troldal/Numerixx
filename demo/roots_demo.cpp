@@ -368,7 +368,7 @@ namespace {
 
         template<typename F>
         constexpr std::expected<State, rt::error>
-            start(F & /*fn*/, rt::Start<double> const &s, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
+            start(F & /*fn*/, rt::Start<double> const &s, rt::Tolerance<double> const & /*tolerance*/) const
         {
             State state{ .a = s.lower, .fa = s.at_lower[0], .b = s.upper, .fb = s.at_upper[0], .step = {} };
             state.step = report(state);
@@ -415,7 +415,7 @@ namespace {
 
         template<typename F>
         constexpr std::expected<State, rt::error>
-            start(F & /*fn*/, rt::Start<double> const &s, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
+            start(F & /*fn*/, rt::Start<double> const &s, rt::Tolerance<double> const & /*tolerance*/) const
         {
             return State{ rt::Step<double>{ .lower = s.lower,
                 .f_lower = s.at_lower[0],
@@ -426,7 +426,7 @@ namespace {
 
         template<typename F>
         constexpr std::expected<void, rt::error>
-            advance(F & /*fn*/, State & /*s*/, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
+            advance(F & /*fn*/, State & /*s*/, rt::Tolerance<double> const & /*tolerance*/) const
         { return {}; }
     };
 
@@ -483,7 +483,7 @@ namespace {
 
         template<typename F>
         constexpr std::expected<State, rt::error>
-            start(F &fn, double const &guess, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
+            start(F &fn, double const &guess, rt::Tolerance<double> const & /*tolerance*/) const
         {
             std::array<double, 2> const v = values_at(fn, guess);
             if (!nxx::math::isfinite(v[0])) return std::unexpected(rt::error::non_finite);
@@ -495,7 +495,7 @@ namespace {
         }
 
         template<typename F>
-        constexpr std::expected<void, rt::error> advance(F &fn, State &s, rt::Tolerance<double> const &tol) const // cppcheck-suppress functionStatic
+        constexpr std::expected<void, rt::error> advance(F &fn, State &s, rt::Tolerance<double> const &tol) const
         {
             if (s.brent) { // Brent's step, and its report
                 std::expected<void, rt::error> const r = rt::Brent{}.advance(fn, *s.brent, tol);

@@ -186,7 +186,7 @@ namespace nxx::quadrature {
          * tolerance alone.
          * @since 2.0
          */
-        T abs_tol = T(0); // NOLINT(modernize-avoid-c-style-cast): T(...) is the form for user types (CLAUDE.md)
+        T abs_tol = T(0);
 
         /**
          * @brief The relative tolerance: sqrt(eps) by default, 1.5e-8 in double; a value above 1 is taken as 1.
@@ -234,7 +234,7 @@ namespace nxx::quadrature {
          *
          * @since 2.0
          */
-        T attainable = T(0); // NOLINT(modernize-avoid-c-style-cast): T(...) is the form for user types (CLAUDE.md)
+        T attainable = T(0);
 
         /**
          * @brief Whether the method has done the least work for its estimate to be trusted, so that an early estimate
@@ -4968,7 +4968,6 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
-        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<detail::RombergState<T>, Failure<T>> start(F &fn, T const &a, T const &b) const
         { return detail::romberg_start(fn, a, b); }
 
@@ -4986,7 +4985,6 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
-        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, Failure<T>> advance(F &fn, detail::RombergState<T> &s) const
         { return detail::romberg_advance(fn, s); }
 
@@ -4998,7 +4996,6 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T>
-        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, Failure<T>> settle([[maybe_unused]] detail::RombergState<T> &s) const
         { return {}; }
     };
@@ -5093,7 +5090,6 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
-        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, Failure<T>> advance(F &fn, detail::KronrodState<T> &s) const
         { return detail::kronrod_advance(fn, s); }
 
@@ -5110,7 +5106,6 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T>
-        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, Failure<T>> settle(detail::KronrodState<T> &s) const
         { return detail::kronrod_settle(s); }
     };
@@ -5212,7 +5207,6 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
-        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<detail::TanhSinhState<T>, Failure<T>> start(F &fn, T const &a, T const &b) const
         {
             // Both ends finite: tanh-sinh; otherwise exp-sinh or sinh-sinh, which exp_sinh_start chooses by the ends.
@@ -5236,7 +5230,6 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
-        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, Failure<T>> advance(F &fn, detail::TanhSinhState<T> &s) const
         {
             if (s.map == detail::mapping::interval) return detail::tanh_sinh_advance(fn, s);
@@ -5251,7 +5244,6 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T>
-        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, Failure<T>> settle([[maybe_unused]] detail::TanhSinhState<T> &s) const
         { return {}; }
     };
@@ -5620,7 +5612,7 @@ namespace std {
      * @since 2.0
      */
     template<nxx::real T>
-    // NOLINTNEXTLINE(bugprone-std-namespace-modification,cert-dcl58-cpp): specialising std::formatter is allowed
+    // NOLINTNEXTLINE(bugprone-std-namespace-modification): specialising std::formatter is allowed
     struct formatter<nxx::quadrature::Failure<T>> : formatter<string_view>
     {
         /**

@@ -102,7 +102,7 @@ namespace {
     struct ExplicitCopy // NOLINT(cppcoreguidelines-special-member-functions): the explicit copy is the case under test
     {
         constexpr ExplicitCopy() = default;
-        constexpr explicit ExplicitCopy(ExplicitCopy const &) = default; // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr explicit ExplicitCopy(ExplicitCopy const &) = default; // NOLINT(misc-explicit-constructor)
         constexpr double operator()(double x) const { return x * x; }
     };
 } // namespace
@@ -113,7 +113,7 @@ static_assert([] {
 
 // The constraint: a method and an order derivative accepts; a T fn accepts (the table's integers: test_callables).
 template<typename M, auto N>
-constexpr bool makes = requires { derivative_of<M, N>(cube); }; // NOLINT(modernize-avoid-c-style-cast)
+constexpr bool makes = requires { derivative_of<M, N>(cube); };
 static_assert(makes<Central<2>, 1> && makes<Ridders, 4> && makes<Central<2>, nxx::deriv::order::third>);
 static_assert(!makes<double, 1> && !makes<Central<2>, 0> && !makes<Central<2>, 5>);
 static_assert(!std::is_invocable_v<decltype(derivative_of(cube)) const &, std::string const &>);

@@ -28,8 +28,8 @@ namespace {
     {
         double v;
         static constexpr double top = 1099511627776.0; // 2^40
-        constexpr Capped(int i) : v(static_cast<double>(i)) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
-        constexpr Capped(double x) : v(x) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr Capped(int i) : v(static_cast<double>(i)) {} // cppcheck-suppress noExplicitConstructor // NOLINT(misc-explicit-constructor)
+        constexpr Capped(double x) : v(x) {} // cppcheck-suppress noExplicitConstructor // NOLINT(misc-explicit-constructor)
         static constexpr Capped checked(double x)
         {
             if (x > top || x < -top) capped_overflow();

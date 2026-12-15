@@ -40,7 +40,7 @@ namespace {
         double v = 0;
 
         constexpr Real() = default;
-        constexpr Real(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr Real(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(misc-explicit-constructor)
         constexpr explicit Real(double d) : v(d) {}
 
         [[nodiscard]] constexpr Real square() const { return Real(v * v); }
@@ -69,7 +69,7 @@ namespace {
     {
         double v;
 
-        constexpr NoDefault(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr NoDefault(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(misc-explicit-constructor)
         constexpr explicit NoDefault(double d) : v(d) {}
 
         friend constexpr NoDefault operator+(NoDefault a, NoDefault b) { return NoDefault(a.v + b.v); }
@@ -99,7 +99,7 @@ namespace {
     {
         double v;
 
-        constexpr Plain(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr Plain(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(misc-explicit-constructor)
         constexpr explicit Plain(double d) : v(d) {}
 
         friend constexpr Plain operator+(Plain a, Plain b) { return Plain(a.v + b.v); }
@@ -148,7 +148,7 @@ namespace {
     {
         double v = 0;
 
-        constexpr Narrow(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr Narrow(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(misc-explicit-constructor)
         constexpr explicit Narrow(double d) : v(d) {}
 
         friend constexpr Narrow operator+(Narrow a, Narrow b) { return Narrow(a.v + b.v); }
@@ -163,15 +163,15 @@ namespace {
     constexpr T narrow_square(T const &x) { return x * x; }
 
     template<typename M, int N, typename T>
-    constexpr bool accepted = requires { derivative<M, N>(narrow_square<T>, T(1)); }; // NOLINT(modernize-avoid-c-style-cast)
+    constexpr bool accepted = requires { derivative<M, N>(narrow_square<T>, T(1)); };
 
     template<typename M, int N, typename T>
-    constexpr bool accepted_with_step = requires { derivative<M, N>(narrow_square<T>, T(1), T(1)); }; // NOLINT(modernize-avoid-c-style-cast)
+    constexpr bool accepted_with_step = requires { derivative<M, N>(narrow_square<T>, T(1), T(1)); };
 
 } // namespace
 
 template<int D>
-struct std::numeric_limits<Narrow<D>> // NOLINT(bugprone-std-namespace-modification,cert-dcl58-cpp)
+struct std::numeric_limits<Narrow<D>> // NOLINT(bugprone-std-namespace-modification)
 {
     static constexpr bool is_specialized = true; // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real
     static constexpr bool is_integer = false; // cppcheck-suppress unusedStructMember ; read by the standard library and nxx::real

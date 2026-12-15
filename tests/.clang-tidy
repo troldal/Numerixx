@@ -1,0 +1,5 @@
+# The tests. numerixx_tests runs its test cases one after another on one thread, so a function that is not thread-safe,
+# such as std::lgamma, which sets signgam, is not a defect here.
+InheritParentConfig: true
+Checks:
+  - '-concurrency-mt-unsafe'

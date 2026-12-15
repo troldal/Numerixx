@@ -76,8 +76,10 @@ foreach (case IN ITEMS warns_step warns_default silenced macro)
     endif ()
     add_test(NAME ${target} COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target ${target} --config $<CONFIG>)
 endforeach ()
-target_compile_definitions(numerixx_precision_warning_warns_step PRIVATE NUMERIXX_WARNING_STEP_ONLY)
-target_compile_definitions(numerixx_precision_warning_warns_default PRIVATE NUMERIXX_WARNING_DEFAULT_ONLY)
+# LINT_SKIP: the two that must fail stay out of the static analysis, which would report their expected error
+# (cmake/lint.py).
+target_compile_definitions(numerixx_precision_warning_warns_step PRIVATE NUMERIXX_WARNING_STEP_ONLY LINT_SKIP)
+target_compile_definitions(numerixx_precision_warning_warns_default PRIVATE NUMERIXX_WARNING_DEFAULT_ONLY LINT_SKIP)
 target_compile_definitions(numerixx_precision_warning_silenced PRIVATE NUMERIXX_WARNING_SILENCED)
 target_compile_definitions(numerixx_precision_warning_macro PRIVATE NUMERIXX_NO_PRECISION_WARNING)
 set_tests_properties(numerixx_precision_warning_warns_step numerixx_precision_warning_warns_default

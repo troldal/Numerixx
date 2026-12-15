@@ -58,8 +58,7 @@ struct Pegasus
 
     template<nxx::real T, typename F>
     constexpr std::expected<State<T>, rt::error>
-        start(F & /*fn*/, rt::Start<T> const &s, // cppcheck-suppress functionStatic
-              rt::Tolerance<T> const & /*tolerance*/) const
+        start(F & /*fn*/, rt::Start<T> const &s, rt::Tolerance<T> const & /*tolerance*/) const
     {
         State<T> state{ s.lower, s.at_lower[0], s.at_lower[0], s.upper, s.at_upper[0], {} };
         state.step = report(state);
@@ -154,8 +153,7 @@ struct Chebyshev
 
     template<nxx::real T, typename F>
     constexpr std::expected<State<T>, rt::error>
-        start(F &fn, T const &guess, // cppcheck-suppress functionStatic
-              rt::Tolerance<T> const & /*tolerance*/) const
+        start(F &fn, T const &guess, rt::Tolerance<T> const & /*tolerance*/) const
     {
         std::array<T, 3> const v = values_at(fn, guess);
         if (!nxx::math::isfinite(v[0])) return std::unexpected(rt::error::non_finite);

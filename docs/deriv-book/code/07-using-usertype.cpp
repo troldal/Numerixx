@@ -23,7 +23,7 @@ namespace {
 struct Real
 {
     double v;
-    constexpr Real(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor): from int, on purpose
+    constexpr Real(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(misc-explicit-constructor): from int, on purpose
     constexpr explicit Real(double d) : v(d) {}
     friend constexpr Real operator+(Real a, Real b)
     { return Real(a.v + b.v); }

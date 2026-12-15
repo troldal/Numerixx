@@ -224,7 +224,8 @@ TEST_CASE("ridders: accuracy against closed forms, double and float")
     // The prototype's values for the same cases, with the default initial step (docs/deriv/PHASE3_API.md). exp at 1 in
     // double is the example of deriv.hpp's file comment: e to about 3e-15 (4 * 9.8e-16 * e = 1.1e-14 here), with an
     // estimate of about 2e-13 (2 * 6.0e-14 * e = 3.3e-13 here).
-    auto const check = []<typename T>(T, Reference exp_ref, Reference sin_ref, Reference runge_ref, Reference log_ref) {
+    auto const check = []<typename T>(T, Reference const &exp_ref, Reference const &sin_ref, Reference const &runge_ref,
+        Reference const &log_ref) {
         using std::cos, std::exp, std::log, std::sin;
         CHECK(accurate([](T x) { return T(exp(x)); }, T(1), T(exp(T(1))), exp_ref));
         CHECK(accurate([](T x) { return T(sin(x)); }, T(0.5), T(cos(T(0.5))), sin_ref));

@@ -185,8 +185,8 @@ namespace {
     struct Narrow
     {
         double v;
-        constexpr Narrow(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
-        constexpr Narrow(double x) : v(x) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr Narrow(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(misc-explicit-constructor)
+        constexpr Narrow(double x) : v(x) {} // cppcheck-suppress noExplicitConstructor // NOLINT(misc-explicit-constructor)
         friend constexpr Narrow operator+(Narrow x, Narrow y) { return { x.v + y.v }; }
         friend constexpr Narrow operator-(Narrow x, Narrow y) { return { x.v - y.v }; }
         friend constexpr Narrow operator*(Narrow x, Narrow y) { return { x.v * y.v }; }

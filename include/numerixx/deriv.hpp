@@ -103,7 +103,7 @@ namespace nxx::deriv {
          * @return The member value, unchanged.
          * @since 2.0
          */
-        constexpr operator T() const // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr operator T() const // NOLINT(misc-explicit-constructor)
         { return value; }
 
         /**
@@ -2041,7 +2041,7 @@ struct std::formatter<nxx::deriv::error> : formatter<string_view>
     {
         // No default: a new enumerator makes the compilers warn here (-Wswitch) until its name is added.
         string_view name = "unknown";
-        switch (e) { // NOLINT(readability-trivial-switch): one case per enumerator, for -Wswitch
+        switch (e) { // one case per enumerator, so that -Wswitch reports a new one
         case nxx::deriv::error::non_finite:
             name = "non_finite";
             break;

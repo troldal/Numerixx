@@ -8,6 +8,10 @@ and reports every finding in the project (A8, A11); with --cppcheck-only it runs
 other than the primary one (A12). --hook is the Claude Code Stop hook: findings go to stderr and
 exit with 2, which keeps the agent working until they are fixed or suppressed (A2).
 
+A compile command that defines LINT_SKIP is left out: a target built to fail, such as a test that a deprecation
+warning stops the build, would otherwise report its expected error. Both tools then read a copy of the compile
+database without those commands (<build>/lint-db).
+
 Baseline from ~/.claude/skills/cpp-analysis/baseline; copy it to the project's cmake/ folder.
 """
 import argparse
@@ -22,11 +26,15 @@ import sys
 from pathlib import Path
 
 CPPCHECK_MIN = (2, 22)  # the version the baseline was measured with; 2.14 lacks C++23 forms Numerixx uses
-CPPCHECK_ARGS = ["--enable=warning,performance,portability,style", "--std=c++23", "--inline-suppr", "--quiet"]
+# functionStatic: a member that a concept or protocol calls on an object cannot be static, and cppcheck cannot tell
+# such a member from one that could be.
+CPPCHECK_ARGS = ["--enable=warning,performance,portability,style", "--std=c++23", "--inline-suppr", "--quiet",
+                 "--suppress=functionStatic"]
 SOURCE_EXT = {".cpp", ".cc", ".cxx"}
 HEADER_EXT = {".hpp", ".h", ".hh", ".hxx", ".ipp"}
 DIAG = re.compile(r"^(?P<file>.+?):(?P<line>\d+):(?P<col>\d+): (?P<sev>warning|error|style|performance|portability"
                   r"|information): (?P<msg>.*)$")
+SKIP_DEFINE = re.compile(r'(?:^|\s|")[-/]DLINT_SKIP(?:[\s"=]|$)')
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.MULTILINE)
 
 
@@ -127,16 +135,16 @@ def select_units(root, units, changed, test_dir):
     return picked, notes
 
 
-def tidy(exe, build_dir, unit, full, env, timeout):
-    cmd = [exe, "-p", str(build_dir), "--quiet"] + (["--checks=clang-analyzer-*"] if full else []) + [unit]
+def tidy(exe, db_dir, unit, full, env, timeout):
+    cmd = [exe, "-p", str(db_dir), "--quiet"] + (["--checks=clang-analyzer-*"] if full else []) + [unit]
     try:
         return run(cmd, env=env, timeout=timeout).stdout
     except subprocess.TimeoutExpired:
         return f"lint: note: clang-tidy timed out after {timeout} s on {unit}"
 
 
-def cppcheck(exe, build_dir, units, env):
-    cmd = [exe, f"--project={build_dir / 'compile_commands.json'}", *CPPCHECK_ARGS,
+def cppcheck(exe, build_dir, db_dir, units, env):
+    cmd = [exe, f"--project={db_dir / 'compile_commands.json'}", *CPPCHECK_ARGS,
            f"--cppcheck-build-dir={build_dir / 'cppcheck'}", f"-j{os.cpu_count()}",
            "--template={file}:{line}:{column}: {severity}: {message} [{id}]"]
     cmd += [f"--file-filter={u}" for u in units]
@@ -179,6 +187,13 @@ def main():
         return 2 if args.hook else 1
 
     entries = json.loads(db.read_text(encoding="utf-8"))
+    kept = [e for e in entries if not SKIP_DEFINE.search(e.get("command") or " ".join(e.get("arguments", [])))]
+    db_dir = build_dir
+    if len(kept) < len(entries):
+        db_dir = build_dir / "lint-db"
+        db_dir.mkdir(exist_ok=True)
+        (db_dir / "compile_commands.json").write_text(json.dumps(kept, indent=1), encoding="utf-8")
+        entries = kept
     skip = (norm(build_dir) + os.sep, )
     units = sorted({norm(Path(e["directory"]) / e["file"]) for e in entries
                     if norm(Path(e["directory"]) / e["file"]).startswith(norm(root) + os.sep)
@@ -187,7 +202,9 @@ def main():
 
     # Same changed contents and configuration as the last run: give the last result instead of running again.
     key = hashlib.sha256()
-    for f in sorted(changed) + [str(root / ".clang-tidy"), __file__]:
+    configs = [str(root / n) for n in git(root, "ls-files", "--cached", "--others", "--exclude-standard", "--",
+                                          ".clang-tidy", "**/.clang-tidy")]
+    for f in sorted(changed) + sorted(configs) + [__file__]:
         key.update(f.encode())
         if os.path.exists(f):
             key.update(Path(f).read_bytes())
@@ -204,11 +221,11 @@ def main():
         keep = (lambda f: f.startswith(norm(root) + os.sep) and not f.startswith(skip)) if args.full \
             else (lambda f: f in changed)
         with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-            jobs = [pool.submit(tidy, args.clang_tidy, build_dir, u, args.full, env, args.timeout)
+            jobs = [pool.submit(tidy, args.clang_tidy, db_dir, u, args.full, env, args.timeout)
                     for u in ([] if args.cppcheck_only else sorted(picked))]
             text = "\n".join(j.result() for j in jobs)
         notes += [line for line in text.splitlines() if line.startswith("lint: note:")]
-        found = findings(text, keep) | findings(cppcheck(cppcheck_exe, build_dir, sorted(picked), env), keep)
+        found = findings(text, keep) | findings(cppcheck(cppcheck_exe, build_dir, db_dir, sorted(picked), env), keep)
         report = {"findings": sorted(found), "notes": notes}
         if not args.full:
             cache.write_text(json.dumps({"key": key, "report": report}))

@@ -8,8 +8,13 @@ if not defined CPM_SOURCE_CACHE set CPM_SOURCE_CACHE=C:/cpm
 cd /d "%~dp0..\.."
 set CMAKE="C:\Program Files\CMake\bin\cmake.exe"
 set CTEST="C:\Program Files\CMake\bin\ctest.exe"
-if "%~2"=="lint" (%CMAKE% --build --preset %1 --target %3 & exit /b)
+if "%~2"=="lint" goto lint
 if "%~3"=="fresh" (%CMAKE% --preset %1 --fresh >nul || exit /b 1)
 if not exist "build\%1\CMakeCache.txt" (%CMAKE% --preset %1 >nul || exit /b 1)
 %CMAKE% --build --preset %1 || exit /b 1
 if "%~2"=="" (%CTEST% --preset %1) else (%CTEST% --preset %1 --no-tests=error -R %2)
+exit /b %ERRORLEVEL%
+
+:lint
+%CMAKE% --build --preset %1 --target %3
+exit /b %ERRORLEVEL%

@@ -1,0 +1,5 @@
+# The book's data generator. Its random studies are seeded with constants on purpose: the data, and so the book's
+# numbers, must be the same on every run.
+InheritParentConfig: true
+Checks:
+  - '-bugprone-random-generator-seed'

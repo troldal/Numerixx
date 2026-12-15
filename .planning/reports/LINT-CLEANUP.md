@@ -271,7 +271,7 @@ constants that only look like pi, ln 2 or e), `bugprone-signed-bitwise` 7, `mode
 6 (deduction from designators), `readability-convert-member-functions-to-static` 6 and `concurrency-mt-unsafe` 6,
 cppcheck `unusedStructMember` 5, and 30 others with four or fewer each.
 
-### Candidate project-wide changes (not made)
+### Candidate project-wide changes (adopted 2026-12-15, below)
 
 1. Turn off the alias names (`cert-msc32-c`, `cert-msc51-cpp`, `misc-explicit-constructor` and the like) so that
    one canonical name suppresses a finding: clang-tidy 23 reports an aliased check under any of its names, so a
@@ -284,3 +284,41 @@ cppcheck `unusedStructMember` 5, and 30 others with four or fewer each.
 7. `lint.py`: skip the compile commands of targets built to fail (`precision_warning.cpp`'s configurations).
 8. `deriv.hpp`'s `NOLINT(readability-trivial-switch)` is redundant since the check is off (the user's `include/`).
 - The five toolchains, full suite: 74 of 74 on each (with the user's uncommitted `include/` work in the tree).
+
+## Project-wide changes (2026-12-15)
+
+The user adopted all eight candidates.
+
+1. Aliases: `cert-*` became `cert-err33-c` alone (every other `cert-*` check is an alias in clang-tidy 23), and the
+   twelve `cppcoreguidelines-*` aliases and `performance-faster-string-find` are excluded. `cert-err33-c` stays: its
+   list of checked functions, the C library's, is its own. `cert-oop54-cpp`'s stricter default moved to its canonical
+   check (`bugprone-unhandled-self-assignment.WarnOnlyIfThisHasSuspiciousField: false`). Two aliases had been running
+   checks the configuration excludes: `cert-dcl16-c` (uppercase literal suffixes) and
+   `cppcoreguidelines-non-private-member-variables-in-classes`.
+2. cppcheck `functionStatic`: `--suppress=functionStatic` in `lint.py` (a concept's member cannot be static, and
+   cppcheck cannot tell one from a member that could be). CLion's cppcheck plugin has its own options.
+3. `modernize-avoid-c-style-cast` excluded; `cppcoreguidelines-pro-type-cstyle-cast` still reports the C-style casts
+   that do harm (`const_cast`, `reinterpret_cast`, a downcast).
+4. `readability-redundant-member-init` excluded.
+5. `tests/.clang-tidy` leaves out `concurrency-mt-unsafe` (the test executable is single-threaded). clang-tidy takes
+   a translation unit's configuration for the headers it includes, so the headers are checked for it only through the
+   demo and example units (`lint_full`), not by the hook, which checks a changed header through the tests.
+6. `docs/deriv-book/tools/.clang-tidy` leaves out `bugprone-random-generator-seed`.
+7. `lint.py` leaves out a compile command that defines `LINT_SKIP`, through a copy of the compile database
+   (`<build>/lint-db`); the two precision-warning targets that must fail define it. Full mode had not reported their
+   errors only because `--checks=clang-analyzer-*` filters them out, while the hook did. The hook's cache key now
+   covers every `.clang-tidy`, not only the root one.
+8. `deriv.hpp`'s trivial-switch suppression went; its reason stays as a comment.
+
+The suppressions these make redundant were removed: 96 lines in `include/` (24), tests, demo, the manual's
+`roots_method_of_your_own` (its two `start` lines are one line each again, as before step 4) and the book. Alias
+names left lists that also name the canonical check.
+
+The first run of the full check with these changes found five cppcheck `passedByValue` findings that the earlier runs
+had not reported: `Reference` (24 bytes) by value in `test_ridders.cpp` (four parameters, a line unchanged since
+Phase 3) and `test_orders.cpp`. Both now take `Reference const &`. cppcheck reports the line from a fresh cache on the
+code of 0dfda85 too, with or without the new options, so it is not a new defect; why the whole-project run of
+2026-12-14 left it out was not established. The same run showed that `msvc.bat`'s lint mode lost cmake's exit
+status, so `cl-lint` and `clang-cl-lint` printed "pass" over a failure; fixed (`goto lint`, `exit /b %ERRORLEVEL%`)
+and checked with a target that fails.
+

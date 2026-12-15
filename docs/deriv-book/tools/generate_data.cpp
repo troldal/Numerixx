@@ -1760,7 +1760,7 @@ namespace {
             int behind_silent = 0;
             for_each(derivative_orders{}, [&](auto n) { // NOLINT(readability-function-cognitive-complexity): one study, read top to bottom
                 constexpr int N = decltype(n)::value;
-                std::mt19937 gen(seed + 100); // NOLINT(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp): the data must be reproducible
+                std::mt19937 gen(seed + 100);
                 int uncovered = 0;
                 int silent = 0;
                 double worst = 0;
@@ -2524,7 +2524,7 @@ namespace {
         // study's points of exp) for eta = 1e-10 and 1e-8, against the clean function. The header says the estimate
         // assumes fn accurate to about eps and is optimistic for a noisier fn; this measures by how much.
         auto const study_coverage = [&](auto fn, std::string const &prefix) {
-            std::mt19937 gen(seed); // NOLINT(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp): the data must be reproducible
+            std::mt19937 gen(seed);
             int covered = 0;
             int cases = 0;
             std::vector<double> ratios;

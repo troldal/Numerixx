@@ -57,7 +57,7 @@ namespace {
         double v = 0.0;
 
         constexpr Flushed() = default;
-        constexpr Flushed(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr Flushed(int i) : v(i) {} // cppcheck-suppress noExplicitConstructor // NOLINT(misc-explicit-constructor)
         constexpr explicit Flushed(double d) : v(d > -0x1p-1022 && d < 0x1p-1022 ? 0.0 : d) {}
 
         friend constexpr Flushed operator+(Flushed a, Flushed b) { return Flushed(a.v + b.v); }

@@ -219,8 +219,8 @@ namespace {
     // Each step an observer received, with the evaluations counted so far.
     struct Seen
     {
-        std::vector<qd::Step<double>> steps{}; // NOLINT(readability-redundant-member-init): the {} quiets -Wmissing-field-initializers
-        std::vector<int> counts{}; // NOLINT(readability-redundant-member-init): the {} quiets -Wmissing-field-initializers
+        std::vector<qd::Step<double>> steps{};
+        std::vector<int> counts{};
     };
 
     // The observer: it writes to a Seen and reads the evaluation count, both owned by run_observed(). Kept apart from

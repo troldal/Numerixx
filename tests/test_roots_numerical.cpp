@@ -138,7 +138,7 @@ namespace {
     // Converts to double only as an rvalue: the body converted a const copy.
     struct RvalueOnly
     {
-        constexpr operator double() && { return 2.0; } // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr operator double() && { return 2.0; } // NOLINT(misc-explicit-constructor)
     };
 
     // Not copyable: an expected of it returned by reference was copied.

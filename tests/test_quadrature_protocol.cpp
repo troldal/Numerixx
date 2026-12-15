@@ -113,7 +113,7 @@ namespace {
         }
 
         template<nxx::real T, typename F>
-        constexpr std::expected<State<T>, qd::Failure<T>> start(F &fn, T const &a, T const &b) const // cppcheck-suppress functionStatic
+        constexpr std::expected<State<T>, qd::Failure<T>> start(F &fn, T const &a, T const &b) const
         {
             qd::Failure<T> const invalid{ qd::error::non_finite, std::nullopt };
             T const width = T(b - a);
@@ -131,7 +131,7 @@ namespace {
         }
 
         template<nxx::real T, typename F>
-        constexpr std::expected<void, qd::Failure<T>> advance(F &fn, State<T> &s) const // cppcheck-suppress functionStatic
+        constexpr std::expected<void, qd::Failure<T>> advance(F &fn, State<T> &s) const
         {
             ++s.level;
             int const n = 1 << s.level; // NOLINT(bugprone-signed-bitwise)
@@ -150,7 +150,7 @@ namespace {
         }
 
         template<nxx::real T>
-        constexpr std::expected<void, qd::Failure<T>> settle(State<T> & /*s*/) const // cppcheck-suppress functionStatic
+        constexpr std::expected<void, qd::Failure<T>> settle(State<T> & /*s*/) const
         { return {}; }
     };
     static_assert(qd::iterative_method<Trapezoid, double>);
@@ -167,15 +167,15 @@ namespace {
         constexpr ~MoveOnly() = default;
 
         template<nxx::real T, typename F>
-        constexpr std::expected<qd::state_t<qd::Romberg, T, F>, qd::Failure<T>> start(F &fn, T const &a, T const &b) const // cppcheck-suppress functionStatic
+        constexpr std::expected<qd::state_t<qd::Romberg, T, F>, qd::Failure<T>> start(F &fn, T const &a, T const &b) const
         { return qd::Romberg{}.start(fn, a, b); }
 
         template<typename F, typename S>
-        constexpr auto advance(F &fn, S &s) const -> decltype(qd::Romberg{}.advance(fn, s)) // cppcheck-suppress functionStatic
+        constexpr auto advance(F &fn, S &s) const -> decltype(qd::Romberg{}.advance(fn, s))
         { return qd::Romberg{}.advance(fn, s); }
 
         template<typename S>
-        constexpr auto settle(S &s) const -> decltype(qd::Romberg{}.settle(s)) // cppcheck-suppress functionStatic
+        constexpr auto settle(S &s) const -> decltype(qd::Romberg{}.settle(s))
         { return qd::Romberg{}.settle(s); }
     };
     static_assert(qd::iterative_method<MoveOnly, double> && !std::copy_constructible<MoveOnly>);
@@ -195,15 +195,15 @@ namespace {
 
     struct PointerOnly
     {
-        constexpr std::expected<OneStep, qd::Failure<double>> start(double (*fn)(double const &), double const &a, // cppcheck-suppress functionStatic // NOLINT(readability-convert-member-functions-to-static)
+        constexpr std::expected<OneStep, qd::Failure<double>> start(double (*fn)(double const &), double const &a, // NOLINT(readability-convert-member-functions-to-static)
             double const &b) const
         { return one_step(fn(a), a, b); }
 
-        constexpr std::expected<void, qd::Failure<double>> advance(double (* /*fn*/)(double const &), // cppcheck-suppress functionStatic // NOLINT(readability-convert-member-functions-to-static)
+        constexpr std::expected<void, qd::Failure<double>> advance(double (* /*fn*/)(double const &), // NOLINT(readability-convert-member-functions-to-static)
             OneStep & /*s*/) const
         { return {}; }
 
-        constexpr std::expected<void, qd::Failure<double>> settle(OneStep & /*s*/) const // cppcheck-suppress functionStatic // NOLINT(readability-convert-member-functions-to-static)
+        constexpr std::expected<void, qd::Failure<double>> settle(OneStep & /*s*/) const // NOLINT(readability-convert-member-functions-to-static)
         { return {}; }
     };
 
@@ -213,11 +213,11 @@ namespace {
             double const &b) const
         { return one_step(fn(a), a, b); }
 
-        constexpr std::expected<void, qd::Failure<double>> advance(double (& /*fn*/)(double const &), // cppcheck-suppress functionStatic // NOLINT(readability-convert-member-functions-to-static)
+        constexpr std::expected<void, qd::Failure<double>> advance(double (& /*fn*/)(double const &), // NOLINT(readability-convert-member-functions-to-static)
             OneStep & /*s*/) const
         { return {}; }
 
-        constexpr std::expected<void, qd::Failure<double>> settle(OneStep & /*s*/) const // cppcheck-suppress functionStatic // NOLINT(readability-convert-member-functions-to-static)
+        constexpr std::expected<void, qd::Failure<double>> settle(OneStep & /*s*/) const // NOLINT(readability-convert-member-functions-to-static)
         { return {}; }
     };
 
@@ -272,7 +272,7 @@ namespace {
     struct NaNRule
     {
         template<typename F>
-        constexpr std::expected<double, qd::error> apply(F & /*fn*/, double const & /*a*/, double const & /*b*/) const // cppcheck-suppress functionStatic
+        constexpr std::expected<double, qd::error> apply(F & /*fn*/, double const & /*a*/, double const & /*b*/) const
         { return std::numeric_limits<double>::quiet_NaN(); }
     };
 
@@ -280,14 +280,14 @@ namespace {
     struct WrongReturn
     {
         template<nxx::real T, typename F>
-        [[nodiscard]] constexpr T apply(F & /*fn*/, T const & /*a*/, T const & /*b*/) const // cppcheck-suppress functionStatic
+        [[nodiscard]] constexpr T apply(F & /*fn*/, T const & /*a*/, T const & /*b*/) const
         { return T(0); }
     };
 
     struct NotConst
     {
         template<nxx::real T, typename F>
-        constexpr std::expected<T, qd::error> apply(F & /*fn*/, T const & /*a*/, T const & /*b*/) // cppcheck-suppress functionStatic
+        constexpr std::expected<T, qd::error> apply(F & /*fn*/, T const & /*a*/, T const & /*b*/)
         { return T(0); }
     };
 
@@ -303,7 +303,7 @@ namespace {
 
         template<typename F>
         constexpr std::expected<State, qd::Failure<double>>
-            start(F & /*fn*/, double const & /*a*/, double const & /*b*/) const // cppcheck-suppress functionStatic
+            start(F & /*fn*/, double const & /*a*/, double const & /*b*/) const
         { return State{}; }
 
         template<typename F>
@@ -320,7 +320,7 @@ namespace {
         requires SettleByConstReference
         { return {}; }
 
-        constexpr std::expected<void, qd::Failure<double>> settle(State & /*s*/) const // cppcheck-suppress functionStatic
+        constexpr std::expected<void, qd::Failure<double>> settle(State & /*s*/) const
         requires(!SettleByConstReference)
         { return {}; }
     };
@@ -334,11 +334,11 @@ namespace {
 
         template<typename F>
         constexpr std::expected<State, qd::Failure<double>>
-            start(F & /*fn*/, double const & /*a*/, double const & /*b*/) const // cppcheck-suppress functionStatic
+            start(F & /*fn*/, double const & /*a*/, double const & /*b*/) const
         { return State{}; }
 
         template<typename F>
-        constexpr std::expected<void, qd::Failure<double>> advance(F & /*fn*/, State & /*s*/) const // cppcheck-suppress functionStatic
+        constexpr std::expected<void, qd::Failure<double>> advance(F & /*fn*/, State & /*s*/) const
         { return {}; }
     };
 
@@ -350,7 +350,7 @@ namespace {
         std::array<qd::Step<double>, 4> steps;
         int settle_at = -1;
         qd::Step<double> settled{};
-        std::optional<qd::Failure<double>> fail_start{}; // NOLINT(readability-redundant-member-init): the {} quiets -Wmissing-field-initializers
+        std::optional<qd::Failure<double>> fail_start{};
         int fail_advance_at = -1;
         int fail_settle_at = -1;
         int *settles = nullptr;  // counted where given

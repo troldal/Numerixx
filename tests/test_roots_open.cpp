@@ -391,9 +391,9 @@ namespace {
     {
         double value = 0.0;
         constexpr Wrap() = default;
-        constexpr Wrap(int v) : value(v) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
-        constexpr Wrap(double v) : value(v) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
-        constexpr Wrap(std::pair<double, double> p) : value(p.first) {} // cppcheck-suppress noExplicitConstructor // NOLINT(cppcoreguidelines-explicit-constructor,misc-explicit-constructor)
+        constexpr Wrap(int v) : value(v) {} // cppcheck-suppress noExplicitConstructor // NOLINT(misc-explicit-constructor)
+        constexpr Wrap(double v) : value(v) {} // cppcheck-suppress noExplicitConstructor // NOLINT(misc-explicit-constructor)
+        constexpr Wrap(std::pair<double, double> p) : value(p.first) {} // cppcheck-suppress noExplicitConstructor // NOLINT(misc-explicit-constructor)
         friend constexpr Wrap operator+(Wrap a, Wrap b) { return a.value + b.value; }
         friend constexpr Wrap operator-(Wrap a, Wrap b) { return a.value - b.value; }
         friend constexpr Wrap operator*(Wrap a, Wrap b) { return a.value * b.value; }

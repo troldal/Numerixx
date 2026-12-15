@@ -63,7 +63,7 @@ namespace {
 
     // log max |f^(2k+2)| for 1 / (1 + x^2): at most log (2k + 2)! (f = Im 1 / (x - i), |x - i| >= 1).
     double runge_derivative(int k)
-    { return std::lgamma(2.0 * k + 3.0); } // NOLINT(concurrency-mt-unsafe)
+    { return std::lgamma(2.0 * k + 3.0); }
 
     // Romberg's rounding: 14 eps L1 of its own, and fn's rho L1 through weights whose absolute values sum below 1.97.
     double rounding(double eps, double rho, double l1)

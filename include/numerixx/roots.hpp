@@ -193,7 +193,6 @@ namespace nxx::roots {
          * @brief The relative tolerance; at least 2 epsilon.
          * @since 2.0
          */
-        // NOLINTNEXTLINE(modernize-avoid-c-style-cast): T(...) is the form for user types (CLAUDE.md)
         T rel_tol = T(T(2) * std::numeric_limits<T>::epsilon());
 
         /**
@@ -2231,7 +2230,6 @@ namespace nxx::roots {
          */
         template<real T, typename F>
         constexpr std::expected<detail::BisectionState<T>, error>
-            // cppcheck-suppress functionStatic ; the method concepts call it on an object
             start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
         {
             T const fa = s.at_lower[0];
@@ -2309,7 +2307,6 @@ namespace nxx::roots {
          */
         template<real T, typename F>
         constexpr std::expected<detail::SafeguardedState<T, 1>, error>
-            // cppcheck-suppress functionStatic ; the method concepts call it on an object
             start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
         { return detail::safeguarded_start(s); }
 
@@ -2369,7 +2366,6 @@ namespace nxx::roots {
          */
         template<real T, typename F>
         constexpr std::expected<detail::Toms748State<T>, error>
-            // cppcheck-suppress functionStatic ; the method concepts call it on an object
             start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
         {
             T const fa = s.at_lower[0];
@@ -2401,7 +2397,6 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
-        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, error> advance(F &fn, detail::Toms748State<T> &s, Tolerance<T> const &t) const
         { return detail::toms748_advance(fn, s, t); }
     };
@@ -2424,7 +2419,6 @@ namespace nxx::roots {
              */
             template<real T, typename F>
             constexpr std::expected<FalsePositionState<T>, error>
-                // cppcheck-suppress functionStatic ; the method concepts call it on an object
                 start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
             {
                 T const fa = s.at_lower[0];
@@ -2477,7 +2471,6 @@ namespace nxx::roots {
              */
             template<real T, typename F>
             constexpr std::expected<SafeguardedState<T, K>, error>
-                // cppcheck-suppress functionStatic ; the method concepts call it on an object
                 start(F & /*fn*/, Start<T, K> const &s, Tolerance<T> const & /*tolerance*/) const
             { return detail::safeguarded_start(s); }
 
@@ -2585,7 +2578,6 @@ namespace nxx::roots {
          */
         template<real T, typename F>
         constexpr std::expected<detail::RiddersState<T>, error>
-            // cppcheck-suppress functionStatic ; the method concepts call it on an object
             start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
         {
             T const fa = s.at_lower[0];
@@ -2615,7 +2607,6 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
-        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, error> advance(F &fn, detail::RiddersState<T> &s, Tolerance<T> const &t) const
         { return detail::ridders_advance(fn, s, t); }
     };
@@ -2762,7 +2753,6 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
-        // cppcheck-suppress functionStatic ; the method concepts call it on an object
         constexpr std::expected<void, error> advance(F &fn, detail::SecantState<T> &s, Tolerance<T> const &t) const
         { return detail::secant_advance(fn, s, t); }
     };
@@ -2826,7 +2816,6 @@ namespace nxx::roots {
          */
         template<real T, typename F>
         constexpr std::expected<void, error>
-            // cppcheck-suppress functionStatic ; the method concepts call it on an object
             advance(F &fn, detail::SteffensenState<T> &s, Tolerance<T> const &t) const
         { return detail::steffensen_advance(fn, s, t); }
     };

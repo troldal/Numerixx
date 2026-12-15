@@ -52,7 +52,7 @@ namespace {
 
         template<typename F>
         constexpr std::expected<void, rt::error>
-            advance(F & /*fn*/, State &s, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
+            advance(F & /*fn*/, State &s, rt::Tolerance<double> const & /*tolerance*/) const
         {
             if (static_cast<int>(s.next) == s.fail_at) return std::unexpected(rt::error::not_converged);
             if (s.next >= N) return std::unexpected(rt::error::no_sign_change);
@@ -432,7 +432,7 @@ namespace {
 
         template<nxx::real T, typename F>
         constexpr std::expected<State<T>, rt::error>
-            start(F & /*fn*/, rt::Start<T> const &s, rt::Tolerance<T> const & /*tolerance*/) const // cppcheck-suppress functionStatic
+            start(F & /*fn*/, rt::Start<T> const &s, rt::Tolerance<T> const & /*tolerance*/) const
         {
             State<T> st{ s.lower, s.at_lower[0], s.at_lower[0], s.upper, s.at_upper[0], {} };
             st.step = report(st);
@@ -440,7 +440,7 @@ namespace {
         }
 
         template<nxx::real T, typename F>
-        constexpr std::expected<void, rt::error> advance(F &fn, State<T> &s, rt::Tolerance<T> const &t) const // cppcheck-suppress functionStatic
+        constexpr std::expected<void, rt::error> advance(F &fn, State<T> &s, rt::Tolerance<T> const &t) const
         {
             T const lo = s.step.lower;
             T const hi = s.step.upper;
@@ -503,7 +503,7 @@ namespace {
 
         template<typename F>
         constexpr std::expected<State, rt::error>
-            start(F & /*fn*/, rt::Start<double> const &s, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
+            start(F & /*fn*/, rt::Start<double> const &s, rt::Tolerance<double> const & /*tolerance*/) const
         {
             return State{ .a = s.lower, .fa = s.at_lower[0], .b = s.upper, .fb = s.at_upper[0],
                 .step = report(s.lower, s.at_lower[0], s.upper, s.at_upper[0]) };
@@ -560,7 +560,7 @@ namespace {
 
         template<typename F>
         constexpr std::expected<State, rt::error>
-            start(F & /*fn*/, rt::Start<double, 2> const &s, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
+            start(F & /*fn*/, rt::Start<double, 2> const &s, rt::Tolerance<double> const & /*tolerance*/) const
         {
             State st{ .a = s.lower, .va = s.at_lower, .b = s.upper, .vb = s.at_upper, .step = {} };
             st.step = report(st);
@@ -623,7 +623,7 @@ namespace {
 
         template<typename F>
         constexpr std::expected<State, rt::error>
-            start(F &fn, double const &guess, rt::Tolerance<double> const & /*tolerance*/) const // cppcheck-suppress functionStatic
+            start(F &fn, double const &guess, rt::Tolerance<double> const & /*tolerance*/) const
         {
             std::array<double, 2> const v = values_at(fn, guess);
             if (!nxx::math::isfinite(v[0])) return std::unexpected(rt::error::non_finite);
@@ -635,7 +635,7 @@ namespace {
         }
 
         template<typename F>
-        constexpr std::expected<void, rt::error> advance(F &fn, State &s, rt::Tolerance<double> const &t) const // cppcheck-suppress functionStatic
+        constexpr std::expected<void, rt::error> advance(F &fn, State &s, rt::Tolerance<double> const &t) const
         {
             if (s.finish) {
                 std::expected<void, rt::error> const r = rt::Brent{}.advance(fn, *s.finish, t);
@@ -742,11 +742,11 @@ namespace {
     {
         template<typename F>
         constexpr std::expected<rt::bracketing_state_t<rt::Brent, double>, rt::error>
-            start(F &fn, rt::Start<double> const &s, rt::Tolerance<double> const &t) const // cppcheck-suppress functionStatic
+            start(F &fn, rt::Start<double> const &s, rt::Tolerance<double> const &t) const
         { return rt::Brent{}.start(fn, s, t); }
 
         template<typename F>
-        constexpr std::expected<void, rt::error> advance(F &fn, Pass s, rt::Tolerance<double> const &t) const // cppcheck-suppress functionStatic
+        constexpr std::expected<void, rt::error> advance(F &fn, Pass s, rt::Tolerance<double> const &t) const
         {
             auto copy = s;
             return rt::Brent{}.advance(fn, copy, t);
@@ -763,11 +763,11 @@ namespace {
     {
         template<typename F>
         constexpr std::expected<BrentState, rt::error>
-            start(F &fn, rt::Start<double> const &s, rt::Tolerance<double> const &t) const // cppcheck-suppress functionStatic
+            start(F &fn, rt::Start<double> const &s, rt::Tolerance<double> const &t) const
         { return rt::Brent{}.start(fn, s, t); }
 
         template<typename F>
-        constexpr std::expected<void, rt::error> advance(F &fn, BrentState &s, rt::Tolerance<double> const &t) // cppcheck-suppress functionStatic
+        constexpr std::expected<void, rt::error> advance(F &fn, BrentState &s, rt::Tolerance<double> const &t)
         { return rt::Brent{}.advance(fn, s, t); }
     };
     static_assert(!rt::bracketing_method<NonConstAdvance, double>);
@@ -779,11 +779,11 @@ namespace {
     {
         template<typename F>
         constexpr std::expected<SecantState, rt::error>
-            start(F &fn, double const &guess, rt::Tolerance<double> const &t) const // cppcheck-suppress functionStatic
+            start(F &fn, double const &guess, rt::Tolerance<double> const &t) const
         { return rt::Secant{}.start(fn, guess, t); }
 
         template<typename F>
-        constexpr std::expected<void, rt::error> advance(F &fn, Pass s, rt::Tolerance<double> const &t) const // cppcheck-suppress functionStatic
+        constexpr std::expected<void, rt::error> advance(F &fn, Pass s, rt::Tolerance<double> const &t) const
         {
             auto copy = s;
             return rt::Secant{}.advance(fn, copy, t);
