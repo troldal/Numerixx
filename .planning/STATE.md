@@ -5,16 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.1"
 current_phase_name: API conformance with the C++ design guide
 status: executing
-stopped_at: Completed 10.1-01-PLAN.md
-last_updated: "2026-12-16T17:18:16.753Z"
+stopped_at: Completed 10.1-02-PLAN.md
+last_updated: "2026-12-16T20:20:11.342Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 10.1 execution started
-state_head: e84a39428c516c844be61c301083c1dc1574d0dc
+state_head: 5a6368bc7631eba5f40c248275eea3c7f05db6dd
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 9
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ published mathematics.
 ## Current Position
 
 Phase: 10.1 (API conformance with the C++ design guide) — EXECUTING
-Plan: 2 of 9
+Plan: 3 of 9
 Status: Ready to execute
 Last activity: 2026-12-16 — Phase 10.1 execution started
 
@@ -48,6 +48,10 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.1]: One API document for the three modules, docs/PHASE10.1_API.md, pending the user's approval (Q1); the roadmap's criterion names docs/<module>/PHASE10.1_API.md
 - [Phase 10.1]: The API document gives header locations at 6210a6d, the commit Plan 01 started from; the plans' pin 658b842 is stale and Plans 02 to 09 need it refreshed
 - [Phase 10.1]: In float the step is written {.step = 1e-3f}: the minimal fallback for cl's C4244 inside <optional> under /W4 /WX (the spike)
+- [Phase 10.1]: The API of Phase 10.1 is approved by the user (2026-12-16): docs/PHASE10.1_API.md, one document for the three modules (Q1), is the contract for Plans 03 to 09; Q1 to Q13 answered, twelve as recommended
+- [Phase 10.1]: Q8, against the recommendation: quadrature's fixed rules return std::expected<T, Failure<T>>, and the concept fixed_rule requires it (a break for rules of one's own written to Phase 3a's protocol); a fixed rule's Failure that holds a best becomes non_finite with best empty
+- [Phase 10.1]: In quadrature the reason a method or rule of one's own returns passes through unchanged, so "invalid_argument: fn was not called" holds for the library's methods only; Step 1 documents which reason means what, and a filter is deferred (backlog, Errors)
+- [Phase 10.1]: Plans 03 to 07 were written against draft 1 and contradict the approved API (Q8, Q9, Q10, Q12, Q13, Q2's long double): replan them before they run (deferred-items.md, item 3)
 
 ### Pending Todos
 
@@ -66,8 +70,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-16T17:18:16.654Z
-**Stopped at:** Completed 10.1-01-PLAN.md
+**Last session:** 2026-12-16T20:20:11.249Z
+**Stopped at:** Completed 10.1-02-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -75,3 +79,4 @@ The backlog in ROADMAP.md.
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 10.1 P01 | 38 min | 3 tasks | 5 files |
+| Phase 10.1 P02 | 2h 10m | 3 tasks | 3 files |
