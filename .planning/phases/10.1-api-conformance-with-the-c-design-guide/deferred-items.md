@@ -11,6 +11,9 @@ Found while executing a plan, outside its scope, and not fixed there.
    baselines and line numbers in the plans are off. Plan 01 verified against 6210a6d instead, and
    `docs/PHASE10.1_API.md` gives its locations at 6210a6d. Plans 02 to 09 need the pin and the line numbers
    refreshed before they run (each plan's "nothing under include/ changed" check against the commit it starts from).
+   **Resolved 2026-12-16**, at the user's request: Plans 02 to 09 now pin 6210a6d. Every `[HEAD=...]` baseline was
+   re-run at both commits and none changed, so only the tags moved. Each header and test line number was mapped
+   from 658b842 to 6210a6d by diffing the file, and checked against the text at that line.
 2. **A fresh configure of the `emscripten` preset fails in the agent's shell.** `source
    C:/Toolchains/emsdk/emsdk_env.sh` leaves `EMSDK` empty there ("Python was not found": `python3` on PATH is the
    Microsoft Store alias), so the preset's toolchain file resolves to `/upstream/...`. The project's
