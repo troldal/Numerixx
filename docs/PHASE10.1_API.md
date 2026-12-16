@@ -1,8 +1,10 @@
 # Phase 10.1 API proposal: API conformance with the C++ design guide
 
-Status: draft 2, 2026-12-16: the review round (numerics, simplicity, usage) folded in ("Decisions from the reviews"),
-and the spike rerun in the form the reviews led to. Not approved: nothing under `include/` changes before the user
-approves this document. Line numbers are those of the headers at commit 6210a6d.
+Status: draft 3, 2026-12-16: the user's answers to Q1 to Q13 recorded (Questions for the user). Twelve are the
+recommendations; Q8 is not: the fixed rules return `Failure<T>` too, and that change, written here for the first time
+(Public API, quadrature.hpp), awaits the user's approval. Draft 2 folded in the review round (numerics, simplicity,
+usage; "Decisions from the reviews") and reran the spike in the form the reviews led to. Not approved: nothing under
+`include/` changes before the user approves this document. Line numbers are those of the headers at commit 6210a6d.
 
 It builds on:
 - **`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`**, findings 1 (the positional step), 2 (Ridders' untrusted result
@@ -10,7 +12,8 @@ It builds on:
   behind `nxx::real`) and 15 (1.x and 2 both define `nxx::deriv`).
 - **`10.1-CONTEXT.md`** in the phase directory: the user's decisions D-01 to D-20. They are locked. This document
   specifies them and cites each where it is implemented; where writing or reviewing it showed that a decision does
-  not hold as written, or that two of them meet, the case is a question for the user (Q2, Q3, Q12, Q13), not a change.
+  not hold as written, or that two of them meet, the case is a question for the user (Q2, Q3, Q12, Q13), not a change;
+  the user has answered each (Questions for the user).
 - **`.planning/decisions/2026-12-13.md`**: D9 (no throw, no catch; a bad argument returns `std::expected`) and D10
   (dependencies; none is added here).
 - **`docs/quadrature/PHASE1_API.md`** (approved, implemented): `nxx::quadrature::Failure<T>` and its formatter, the form
@@ -46,12 +49,19 @@ auto const s = rt::search(fn, 1.0).and_then([&](rt::Bracket<double> const &b) { 
 // quadrature: a bad argument has its own entry.
 auto const q = qd::integrate(fn, 0.0, 1.0, {.rel_tol = -1e-8});
 assert(!q && q.error().reason == qd::error::invalid_argument && !q.error().best);
+// A fixed rule fails in the same form (Q8); its value stays a plain number, and its best is always empty.
+auto const g = qd::integrate<qd::GaussLegendre<20>>(fn, 0.0, inf);
+assert(!g && g.error().reason == qd::error::invalid_argument && !g.error().best);
 ```
 
 - **A failure type per module** (D-01 to D-05): `derivative`, every `solve` and `search` return
   `std::expected<R, Failure<T>>` with the module's own `Failure<T>{reason, best}`, as `integrate` does.
-- **Ridders' untrusted result is `not_converged`** with the estimate in `best` (D-01, D-02; every untrusted result if
-  Q12 is answered as recommended).
+- **The fixed rules return `Failure<T>` too** (Q8, the user's answer): `integrate` with a fixed rule and
+  `GaussLegendre<N>::apply` return `std::expected<T, Failure<T>>`, so the concept `fixed_rule` asks a rule of one's
+  own for the same. Every free function of the three modules that can fail then has its module's `Failure` as the
+  error type, and one helper reads `.error().reason` whatever the method.
+- **Ridders' untrusted result is `not_converged`** with the estimate in `best` (D-01, D-02; every untrusted result,
+  Q12).
 - **roots' `best`** is the last checked bracket's point with a true bound (D-04); roots never reads the error of a
   derivative callable (D-06).
 - **`invalid_argument`** in the three enumerations (D-07): whatever is refused before fn is first called (D-08).
@@ -96,7 +106,7 @@ Comments:
 - The three axioms are D-19's; "rounding is symmetric" extends its "exact negation", because the mirrored call
   (deriv.hpp:1684) needs both. Where they are used: `sum_fits` (deriv.hpp:732), `product_fits` (820), `root_epsilon`
   (math.hpp:215), the mirrored call (deriv.hpp:1684), the actual-step differences (deriv.hpp:1024), roots' distance
-  bounds (roots.hpp:613, 671, 752). The citations, and whether the axioms are also tested, are Q10.
+  bounds (roots.hpp:613, 671, 752). The citations are Q10's; the axioms are documented, not tested.
 
 ### quadrature.hpp
 
@@ -106,7 +116,8 @@ enum class error {
      * The computation produced a number that is not finite, so no estimate could be formed: a value of fn where the
      * method cannot step around one, or a sum that overflowed. A different tolerance does not help: the interval,
      * the method or the way fn is written must change. Each method says where it steps around such a value. Also
-     * returned where a method of your own returns a result that is not finite or has a negative estimate.
+     * returned where a method of your own returns a result that is not finite or has a negative estimate, or a fixed
+     * rule of your own returns a Failure that holds a best (Q8).
      */
     non_finite,
     /** (unchanged) The method ran out of work before its error estimate met the request. ... */
@@ -118,12 +129,64 @@ enum class error {
      */
     invalid_argument
 };
+
+/**
+ * Why integrate() returned no result, with the best estimate a method with an error estimate reached. (Its members
+ * and its formatter are unchanged, lines 131-154 and 5616; the text is reworded: today it says "a method with an
+ * error estimate".) From a fixed rule best is always empty: a fixed rule has no estimate.
+ */
+template<real T>
+struct Failure; // { error reason{}; std::optional<Integral<T>> best{}; operator== }, as today
+
+// The fixed rules (Q8). The value stays T; the error type becomes Failure<T>.
+template<typename M, typename T, typename F = T (*)(T const &)>
+concept fixed_rule = requires(M const &m, F &fn, T const &a, T const &b) {
+    { m.apply(fn, a, b) } -> std::same_as<std::expected<T, Failure<T>>>; // 4493: was std::expected<T, error>
+};
+
+template<int N>
+struct GaussLegendre
+{
+    template<real T, typename F>
+    requires(N >= 1 && N <= 64)
+    [[nodiscard("...")]] constexpr std::expected<T, Failure<T>> apply(F &fn, T const &a, T const &b) const; // 4917
+};
+
+template<typename M, real T, typename F> // 5279
+requires nxx::detail::callable<F, T> && fixed_rule<M, T, detail::passed<F>>
+[[nodiscard("...")]] constexpr std::expected<T, Failure<T>> integrate(M const &m, F &&fn, T const &a, T const &b);
+
+template<typename M, real T, typename F> // 5402
+requires std::default_initializable<M> && nxx::detail::callable<F, T> && fixed_rule<M, T, detail::passed<F>>
+[[nodiscard("...")]] constexpr std::expected<T, Failure<T>> integrate(F &&fn, T const &a, T const &b);
 ```
 
 Comments:
 - `Failure<T>`, both formatters and `detail::name(error)` exist (lines 131, 291); `name` gains the entry, and its
   switch has no default, so a forgotten entry is a compiler warning (D-05).
-- The fixed rules keep `std::expected<T, error>` (Q8): they have no estimate, so a `best` would always be empty.
+- **The fixed rules return `Failure<T>`** (Q8; the recommendation was to keep `std::expected<T, error>`). The three
+  declarations the user named are the two `integrate` overloads and `GaussLegendre<N>::apply`. Template heads and
+  constraints are today's; only the error type and the attribute change, and a success is unchanged bit for bit.
+  - **The concept follows.** `GaussLegendre<N>` must still model `fixed_rule`, and `integrate` returns what `apply`
+    returns, so the concept requires exactly `std::expected<T, Failure<T>>`. A rule of one's own written to today's
+    concept stops modelling it until its return type is changed: a break of the method protocol of quadrature's
+    Phase 3a (`docs/quadrature/PHASE3A_API.md`, `docs/quadrature/design.md` 40-45), which the user's answer implies
+    but does not name, so it is listed for the approval. Run on GCC 16 against the header's `Failure`: such a rule
+    returns `std::unexpected(Failure<T>{error::non_finite})`; a bare `return std::unexpected(error::non_finite);`
+    does not convert.
+  - **`best` is always empty.** The library's rule never fills it. For a rule of one's own, `integrate` passes the
+    reason through unchanged, as it passes the rule's error today (5387-5388), and treats a `Failure` that holds a
+    `best` as a broken result: `non_finite` with `best` empty, as for a value that is not finite (5287) and for the
+    broken result of a method with an estimate (5353-5356). So no `best` of a fixed rule is ever negated for b < a.
+  - What a caller writes: `g.error().reason == error::x`, as for every other `integrate`. `g == std::unexpected(
+    error::x)` no longer compiles (run on GCC 16); `std::println("{}", g.error())` prints the reason's name as before.
+  - `detail::apply` (1166) is used by this member alone and changes with it.
+  - The header's text that changes with it, in Step 1: the file comment (7-9), `Failure`'s brief and `best` (121-146),
+    `fixed_rule`'s text (4467-4471, 4479), `GaussLegendre`'s Errors (4879-4881), `apply`'s return and Errors
+    (4908-4911), and the two overloads' return and Errors (5270-5273, 5381-5388).
+  - Not changed by Q8: the members of roots' methods keep `error` (Q4). So "a `Failure` wherever a function can
+    fail" holds for every free function of the three modules and for every member of quadrature's methods, not for
+    `start` and `advance` of roots' methods.
 - `integrate`'s local `invalid` (5329) serves two meanings today: the refusals (5333, 5337, 5339), which become
   `invalid_argument`, and the broken result of a method (5356), which stays `non_finite`. It is split into two named
   locals, so that changing one reason cannot change the other.
@@ -283,7 +346,7 @@ Comments:
 ### The reasons (D-17)
 
 Every public function, and every public member of a public method, that returns `std::expected`. One reason per kind
-of result keeps the strings few; the wording is open (Q9). None has a reason today (6, 15 and 20 bare
+of result keeps the strings few; the strings are the table's (Q9). None has a reason today (6, 15 and 20 bare
 `[[nodiscard]]` in the three headers), and the members and `DerivativeOf::operator()` have no attribute at all.
 
 | Module | Function or member | Returns | Reason |
@@ -295,8 +358,8 @@ of result keeps the strings few; the wording is open (Q9). None has a reason tod
 | roots | `start` of `Bisection` (2232), `Brent` (2309), `Toms748` (2368), `Ridders` (2580), `Secant` (2723), `Steffensen` (2793); of `detail::FalsePositionMethod` (2421), which `AndersonBjorck`, `RegulaFalsi` and `Illinois` inherit; of `detail::DerivativeMethod` on a bracket (2473) and from a guess (2501), which `Newton` and `Halley` inherit | `expected<State, error>` | "holds the method's state or why it could not start: check it" |
 | roots | `advance` of the same methods (2258, 2331, 2400, 2610, 2756, 2818); of `detail::FalsePositionMethod` (2448); of `detail::DerivativeMethod` on a bracket (2489) and from a guess (2521) | `expected<void, error>` | "a step that failed is reported only here: check it" |
 | quadrature | `integrate` with a method that estimates (5326, 5481, 5522, 5560) | `expected<Integral<T>, Failure<T>>` | "holds the integral or why there is none: check it" |
-| quadrature | `integrate` with a fixed rule (5279, 5402) | `expected<T, error>` | the same |
-| quadrature | `GaussLegendre<N>::apply` (4917) | `expected<T, error>` | the same |
+| quadrature | `integrate` with a fixed rule (5279, 5402) | `expected<T, Failure<T>>` (Q8; today `expected<T, error>`) | the same |
+| quadrature | `GaussLegendre<N>::apply` (4917) | `expected<T, Failure<T>>` (Q8; today `expected<T, error>`) | the same |
 | quadrature | `start` of `Romberg` (4971), `GaussKronrod<N>` (5072), `TanhSinh` (5210) | `expected<State, Failure<T>>` | "holds the method's state or why it could not start: check it" |
 | quadrature | `advance` and `settle` of the same (4988, 4999, 5093, 5109, 5233, 5247) | `expected<void, Failure<T>>` | "a step that failed is reported only here: check it" |
 
@@ -339,7 +402,10 @@ Every refusal D-08 names, at 6210a6d. In each, fn has not been called, and `best
   method's check of a new value; `search`'s fn(x0)); an overflow of a difference, a weighted sum or a tableau entry;
   quadrature's checks inside its methods and of a method's result (5287, 5356). The last includes a result of a
   method of one's own whose estimate is finite and negative (`detail::sound`, 4747-4748): not a number that is not
-  finite, so the comment of `non_finite` names it as its own cause.
+  finite, so the comment of `non_finite` names it as its own cause. It also includes, by Q8, a fixed rule of one's
+  own that returns a `Failure` holding a `best` (5287 gains that condition).
+- A fixed rule's refusal (the row of 5281) is a `Failure{invalid_argument}` with `best` empty, like every other row
+  (Q8).
 - `detail::difference` (986) is shared with Ridders' first-derivative levels. There the driver's own check of the
   points comes first (1526-1533), so the entry it returns is reached from the two-node stencils only.
 - The clamps are unchanged (D-09): a tolerance that is finite and not negative is never refused. roots raises it to
@@ -358,7 +424,7 @@ bit for bit.
 | Way out | Location | Today | Proposed |
 |---|---|---|---|
 | A tableau's result passes the trust test | 1619-1620 | success | success |
-| A tableau's result is untrusted, and the tableau stopped at the resolution of x | 1619-1620 | success | `Failure{not_converged, best}`, best this result (Q12, recommended); by the letter of D-08, a success |
+| A tableau's result is untrusted, and the tableau stopped at the resolution of x | 1619-1620 | success | `Failure{not_converged, best}`, best this result (Q12, the user's answer); by the letter of D-08 it was a success |
 | The levels run out, or a later tableau cannot form two levels, after an untrusted result | 1631 (`fallback`) | success, the untrusted result | `Failure{not_converged, best}`, best the same result (D-01, D-02) |
 | No tableau ever had two levels | 1632 | `non_finite` | `invalid_argument` with no call of fn where the step allows no two consecutive levels (Q3); otherwise `non_finite` |
 | fn(x) is not finite, where the rule has a node at x | 1495 | `non_finite` | `non_finite` |
@@ -372,9 +438,9 @@ bit for bit.
   meets the resolution (the second row: a success by the letter), and 2^-40 or 2^-41 ends with one level, then
   `fallback` (the third row: `not_converged`). Today all four are successes, untrusted, after 28, 26, 24 and 22 calls
   (run on GCC; Spike). So with D-01 and D-08 read literally, the same function and the same kind of result alternate
-  between a success and `not_converged` as the step halves, and a success could still be untrusted. Q12 as
-  recommended makes every untrusted result `not_converged`: the `resolution` flag then leaves the return condition
-  at 1619, and one rule is left, that every Ridders success has passed the trust test.
+  between a success and `not_converged` as the step halves, and a success could still be untrusted. Q12's answer
+  makes every untrusted result `not_converged`: the `resolution` flag then leaves the return condition at 1619, and
+  one rule is left, that every Ridders success has passed the trust test.
 - **`BackwardRidders`** negates the result of the mirrored run for odd N through `.transform` only (1688-1691). The
   `best` of a `not_converged` gets the same sign change, through `.transform_error`, as quadrature negates its
   `best` for b < a (quadrature.hpp:5346-5350).
@@ -386,7 +452,7 @@ bit for bit.
   one-sided base); twice for an odd N on the central base where the first level forms and the second does not
   (Ridders, N = 1, x = 1, h = 2^-52: `non_finite` after 2 calls; N = 2 with h = 1e-300: after 1 call; both run).
   Draft 1's sentence that fn was not called for an odd N on the central base was wrong.
-- **Proposed (Q3): the levels the step allows are checked before fn is called.** The check of one step is one
+- **The levels the step allows are checked before fn is called (Q3).** The check of one step is one
   `detail` function, used by the level loop (where it is inline today, 1526-1533) and by this walk, so the two cannot
   drift: the step is positive, its points fit (`fits`), and the points x + k h, k from lo to hi, differ from their
   neighbours. The walk mirrors the loop exactly:
@@ -451,6 +517,15 @@ Ridders' untrusted results.
 
 - The callable stores a copy of fn and `Options<S>`. S is deduced from an `Options<S>` argument; for a braced list,
   and where no options are given, it is long double (Q2).
+- **Two spellings of the options** (Q2). `derivative_of(fn, Options<T>{.step = h})` is the general one: it works for
+  every type, built-in and multiprecision (the spike's case 4 in the three built-in and the four multiprecision
+  types, and case 8 with `Options<float>`), and it stores the step in T. `derivative_of(fn, {.step = h})` is the
+  shorthand for a step of a built-in type, stored as long double. The documentation of `derivative_of` and of
+  `Options` says so in these words.
+- **Considered and rejected: S deduced from fn's parameter type** (the user's question at Q2). It would let a braced
+  multiprecision step compile where fn takes one type. It works only for an fn with one signature that is not a
+  template: not for a generic lambda (`[](auto x)`) and not for an overload set, which need the fallback anyway. It
+  would be a trait with one use, and it was not built.
 - d(x), for x of type T, is `derivative<M, N>(fn, x, {.step = T(*options.step)})`, an empty step staying empty, bit
   for bit. It runs the body `derivative` runs, never the public overloads: their overload resolution would select the
   deprecated twin for a coarse type above f', and that warning would fire inside a header of roots, where the user
@@ -466,7 +541,8 @@ Ridders' untrusted results.
   run).
 - **A braced multiprecision step does not compile**: `derivative_of(fn, {.step = hm})` has S long double, to which
   a multiprecision type converts only explicitly. The caller names the type: `derivative_of(fn, Options<T>{.step =
-  hm})`. This is D-14's own call form, for the types the library is made for, so it is put to the user in Q2.
+  hm})`. This is D-14's own call form, for the types the library is made for, so it was put to the user in Q2, who
+  chose the named type.
 
 ### F. Versioning (D-15, D-16)
 
@@ -547,11 +623,14 @@ two sweeps of its header: `grep -n non_finite include/numerixx/<module>.hpp`, ev
 reworded where it names a refusal; and a grep that no public declaration returning `std::expected` is left without
 a reason.
 
-**Step 1. quadrature: `invalid_argument` and the reasons** (D-07, D-08, D-09, D-17)
+**Step 1. quadrature: `invalid_argument`, the fixed rules' `Failure` and the reasons** (D-07, D-08, D-09, D-17, Q8)
 - [ ] The error rule in `docs/design.md` (Errors): the three entries and what each means
 - [ ] `error::invalid_argument`, `detail::name`, the four refusals of A; `integrate`'s local split in two; the
       reasons of the D-17 table
-- [ ] `TanhSinh`'s three refusals as Q13 is answered, with the protocol's text on `exhausted` (254) if they change
+- [ ] The fixed rules (Q8): `fixed_rule` requires `std::expected<T, Failure<T>>`; `GaussLegendre<N>::apply` (with
+      `detail::apply`) and the two `integrate` overloads return it; a `Failure` with a `best` from a rule of one's
+      own becomes `non_finite`; every rule of one's own in the tests and the manual's example changes its return type
+- [ ] `TanhSinh`'s three refusals become `invalid_argument` (Q13), with the protocol's text on `exhausted` (254)
 - [ ] Tests (below); every caller in tests, demo and the manual's examples
 - [ ] The Doxygen comments, with the two sweeps (4440, 4517 and 5371 among the hits); `docs/quadrature/design.md`;
       the docs build
@@ -616,7 +695,17 @@ templates, `cpp_dec_float_50`.
   beyond the useful range is still clamped, not refused (D-09): `rel_tol = 2` gives the result of `rel_tol = 1`. fn
   not finite stays `non_finite`. A method of one's own that returns a broken result, one not finite and one with a
   finite negative estimate, gives `non_finite` with `best` empty: this pins the split local. `TanhSinh`'s three
-  refusals as Q13 is answered, with the observer's reports. The formatter writes `invalid_argument`.
+  refusals are `invalid_argument` (Q13), and the observer gets no report. The formatter writes `invalid_argument`.
+  - The fixed rules (Q8), in the six types, each constant case with a `static_assert` twin. Every failure of
+    `integrate<GaussLegendre<N>>` is a `Failure` with `best` empty: an end that is not finite (`invalid_argument`,
+    fn not called), fn not finite at a node and a sum that overflows (`non_finite`); the same two `non_finite` cases
+    from `GaussLegendre<N>::apply` called directly. A success is the value it is today (the existing cases, whose
+    references and tolerances stay). A rule of one's own: the reason it returns passes through with `best` empty; a
+    `Failure` that holds a `best` gives `non_finite` with `best` empty, for a < b and for b < a; a value that is not
+    finite gives `non_finite`. The concept: a rule whose `apply` returns `std::expected<T, error>` does not model
+    `fixed_rule` any more, beside `WrongReturn` (`test_quadrature_protocol.cpp` 449). The formatter writes the
+    reason of a fixed rule's failure. One function template reads `.error().reason` of
+    `integrate<GaussKronrod<15>>` and of `integrate<GaussLegendre<20>>`.
 - **Step 2.** Each refusal of A, from a bracket, from a guess and from `search`, with a counted fn, in the six types.
   The clamps (D-09), each with a `static_assert`: `abs_tol = -0.0` and `abs_tol = 0` are clamped, not refused;
   `abs_tol = -denorm_min` is `invalid_argument`; `rel_tol = 2` behaves as `rel_tol = 1`. `best` (C), on dyadic
@@ -642,8 +731,8 @@ templates, `cpp_dec_float_50`.
   - `not_converged`, each count derived in a comment. The Heaviside step at 0 with the default step: 32 levels of 2
     points, 64 calls; the levels are D_i = 1 / (2 h_i) in closed form, each tableau stalls after four, and `best` is
     the last tableau's first extrapolated entry, 7/3 of its first level, to a few eps. The Heaviside step at 1 with
-    h = 2^-39 and 2^-40: 14 and 13 levels, 28 and 26 calls; with Q12 as recommended both are `not_converged`, with
-    `best` 7/3 of 2^50 and of 2^47; by the letter of D-08 the first is a success. log at 1e-12 with
+    h = 2^-39 and 2^-40: 14 and 13 levels, 28 and 26 calls; both are `not_converged` (Q12), with `best` 7/3 of 2^50
+    and of 2^47. log at 1e-12 with
     `ForwardRidders`: 1 + 32 N calls, the steps staying far above the resolution of 1e-12; `best` is present with
     `abs_error >= |value| / 4`, and its value is compared with the prototype `ridders5.py` where the prototype gives
     one (as `test_onesided.cpp` 299-317), never with a value taken from Numerixx.
@@ -670,16 +759,17 @@ templates, `cpp_dec_float_50`.
 - **The reasons (D-17, Q9).** No test: the probe shows that each of the five compilers prints the reason, and each
   step's grep shows that no declaration is without one.
 
-Existing expectations that change (file:line at 6210a6d). In roots and deriv every comparison with an error also
-changes its form, since `r == std::unexpected(error::x)` no longer compiles against a `Failure`.
+Existing expectations that change (file:line at 6210a6d). In roots and deriv, and for quadrature's fixed rules (Q8),
+every comparison with an error also changes its form, since `r == std::unexpected(error::x)` no longer compiles
+against a `Failure`.
 
 - `non_finite` to `invalid_argument`, deriv: `test_deriv.cpp` 54-57, 132, 140-141, 237; `test_stencils.cpp` 135-136,
   138, 149-150, 154-155, 163-167, 281-282, 295-297, 301-306; `test_orders.cpp` 498-499; `test_onesided.cpp` 421,
   423, 425, 427; `test_ridders.cpp` 129-131, 133-134, 297-299, 305, 308, 310; `test_deriv_of.cpp` 63.
-- With Q3 as recommended, the counts of `test_onesided.cpp` 421-426 go from 1 call to 0.
+- By Q3, the counts of `test_onesided.cpp` 421-426 go from 1 call to 0.
 - Success to `not_converged` with `best`: `test_ridders.cpp` 145-147 and 186-189 (the `opposite_change` result, which
-  leaves through `fallback`), 321-328; `test_onesided.cpp` 299-309; with Q12 as recommended also `test_ridders.cpp`
-  313-319. Any other case that today passes on an untrusted result shows when Step 3 runs the suite, and is listed
+  leaves through `fallback`), 321-328; `test_onesided.cpp` 299-309; by Q12 also `test_ridders.cpp` 313-319. Any
+  other case that today passes on an untrusted result shows when Step 3 runs the suite, and is listed
   then.
 - Staying `non_finite`: `test_deriv.cpp` 52-53, 121, 124, 129; `test_stencils.cpp` 133-134, 242, 287;
   `test_orders.cpp` 287-298, 362-364, 453-482, 526-535; `test_onesided.cpp` 257, 268, 401-416; `test_ridders.cpp`
@@ -693,7 +783,13 @@ changes its form, since `r == std::unexpected(error::x)` no longer compiles agai
   `test_quadrature_infinite.cpp` 129-134, 138-139, 712; `test_quadrature_kronrod.cpp` 857 and the loops after it;
   `test_quadrature_protocol.cpp` 561-564, 582, 961. The rest of the 101 lines there that name `non_finite` are
   values of fn, overflows and broken results, and stay; Step 1 classifies each by the rule.
-- With Q13 as recommended, `not_converged` to `invalid_argument`, and one exhausted report to none:
+- The fixed rules' error type (Q8). Comparisons that change their form, whatever the reason:
+  `test_quadrature_gauss.cpp` 318-319, 360-362, 364, 451-453, 525, 538-542; `test_quadrature_infinite.cpp` 134;
+  `test_quadrature_protocol.cpp` 615, 622, 961, 978; `docs/sphinx/examples/quadrature_method_of_your_own.cpp` 115,
+  118. Rules of one's own that change their return type: `test_quadrature_protocol.cpp` 38-49 (`Midpoint`), 275
+  (`NaNRule`) and 290 (`NotConst`, so that it still fails the concept by its constness alone);
+  `docs/sphinx/examples/quadrature_method_of_your_own.cpp` 38-42. Any other is found when Step 1 builds.
+- By Q13, `not_converged` to `invalid_argument`, and one exhausted report to none:
   `test_quadrature_tanh_sinh.cpp` 420-427, 571; `test_quadrature_infinite.cpp` 469;
   `test_quadrature_infinite_capped.cpp` 64-73; `test_quadrature_kronrod.cpp` 976-994.
 
@@ -713,9 +809,12 @@ book's examples are tests, so they change with the step that breaks them.
   `deriv/index.md` 83 (`derivative(fn, x, h)`) and 90; `deriv/handle-failures.md` 11 (the one error and its causes);
   `deriv/step.md` 103; `deriv/one-sided.md` 23 stays true; `roots/tolerances.md` 23; `roots/handle-failures.md` 17;
   `quadrature/costs.md` 24, 86-92 (the table's entries for an infinite end); `quadrature/infinite-intervals.md` 32;
-  `quadrature/method-of-your-own.md` 54; `quadrature/handle-failures.md` 25; `quadrature/index.md` 140. The pages
-  that show `r.error()` of roots and deriv change with their examples.
-- **The headers' own text.** Beyond the Errors paragraphs: quadrature.hpp 4440, 4517, 5371; deriv.hpp 1721-1722
+  `quadrature/method-of-your-own.md` 54; `quadrature/handle-failures.md` 25; `quadrature/index.md` 140. By Q8 also
+  `quadrature/method-of-your-own.md` 37 (the return type `apply` must have), and whatever other sentence states the
+  fixed rules' error type, found by a grep of `docs/sphinx/quadrature/` in Step 1. The pages that show `r.error()`
+  of roots and deriv change with their examples.
+- **The headers' own text.** Beyond the Errors paragraphs: quadrature.hpp 4440, 4517, 5371, and the lines Q8 changes
+  (Public API, quadrature.hpp); deriv.hpp 1721-1722
   (`default_step`'s return), 1796-1804, 1961; `docs/deriv/design.md` 48-50 and 110-112. Each step's sweep finds the
   rest.
 - **The book (Q6).** 37 lines in `docs/deriv-book/chapters` name `non_finite` or the positional step, among them the
@@ -726,8 +825,13 @@ book's examples are tests, so they change with the step that breaks them.
 
 ## Questions for the user
 
+The user answered every question on 2026-12-16. Each answer follows its question; "as recommended" means that the
+recommendation stands as written, and the sections it cites are the specification. Q8 was answered against the
+recommendation.
+
 - **Q1. One document for the three modules, here.** The roadmap's criterion 1 writes
   `docs/<module>/PHASE10.1_API.md`. Recommended: this one document, with a pointer from each module's `design.md`.
+  **Answer (2026-12-16):** as recommended: one document, `docs/PHASE10.1_API.md`.
 - **Q2. `derivative_of`: the stored step, and D-14's call form** (E; S1, U1, U5). Two things to decide.
   (1) The type of a braced step. Recommended, changed from draft 1 by the review: **long double** (form b). The
   spike's second run built both: with double (draft 1), `derivative_of(fn, {.step = h})` with a long double h is
@@ -741,6 +845,13 @@ book's examples are tests, so they change with the step that breaks them.
   call is constrained so that a stored step is never narrowed silently. The alternative that keeps the braced form
   for every type names T at the factory, `derivative_of<M, N, T>(fn, {.step = h})`: one more template parameter, and
   a callable for one T only; it was not built.
+  **Answer (2026-12-16):** (1) as recommended: a braced step is stored as long double. The user asked whether S
+  could be deduced from fn's parameter type instead; that was considered and rejected (E): it works only for an fn
+  with one signature that is not a template, so it would be a trait with a fallback and one use, and it was not
+  built. (2) as recommended: a multiprecision step is passed as `derivative_of(fn, Options<T>{.step = h})`. The user
+  asked whether that form also works for the built-in types: it does (the spike's cases 4 and 8), so the
+  documentation presents `Options<T>{...}` as the general spelling, for every type, and the braced `{.step = h}` as
+  the shorthand for a step of a built-in type (E).
 - **Q3. Ridders, a step that leaves no two levels.** D-08 gives `invalid_argument` to what is refused before fn is
   called, and says `non_finite` is only the computation. Today fn is called once or twice before such a step is
   refused (B). Recommended: check the levels before fn is called, with the one check the loop uses, which gives
@@ -748,32 +859,54 @@ book's examples are tests, so they change with the step that breaks them.
   the order: `invalid_argument` only where fn was not called, `non_finite` elsewhere) is not open under D-08: it
   returns `non_finite` where nothing was non-finite (Ridders, N = 2, x = 1, h = 1e-300; S5), so choosing it means
   amending D-08.
+  **Answer (2026-12-16):** as recommended: the levels are checked before fn is called; `invalid_argument`, no call.
 - **Q4. roots' method protocol keeps `error`, and a reason it does not allow becomes `invalid_step`.** Recommended:
   yes to both. The loop holds the checked bracket, so it builds the `Failure`; methods of one's own written to Phase
   7's protocol keep compiling. (quadrature's protocol returns `Failure` because there the method owns its best
   estimate.) The protocol allows a method `non_finite` and `not_converged`; any other reason it returns becomes
   `invalid_step`, with `best` kept (C; N4). The alternative passes the reason through, as today, and empties `best`
   for it; `invalid_argument` could then be returned after fn was called.
+  **Answer (2026-12-16):** as recommended: the methods keep returning `error`, and a reason the protocol does not
+  allow becomes `invalid_step` with `best` kept.
 - **Q5. roots' `best`: the point and the bound** (C). Recommended: the point of the last step that passed the checks
   with a sign change, with the success's bound; the caller's validated bracket as the first checked bracket, its
   end with the smaller |fn| and the width. Draft 1's alternative (`best` empty until a step has passed) is not open
   under D-04, which fills `best` wherever a checked bracket with a sign change exists at the failure (S4): choosing
   it means amending D-04.
+  **Answer (2026-12-16):** as recommended: the last checked step's point with the success's bound, seeded from the
+  validated bracket.
 - **Q6. The deriv book.** Recommended: its example sources and their tests only, in the step that breaks them; the
   text and the PDF wait for Phase 12, which rebuilds the book. The alternative corrects the 37 lines and re-releases
   the PDF now.
+  **Answer (2026-12-16):** as recommended: the example sources and their tests only; the text and the PDF wait for
+  Phase 12.
 - **Q7. The manual.** Recommended: correct the false sentences listed under Callers in the step that changes the
   behaviour, so that the manual never states what the code does not do. The alternative leaves them to Phases 10
   and 11.
+  **Answer (2026-12-16):** as recommended: the false sentences are corrected in the step that changes the behaviour.
 - **Q8. quadrature's fixed rules keep `std::expected<T, error>`.** Recommended: yes. They have no estimate, so their
   `Failure` would never hold a `best`; they gain `invalid_argument` like the rest. The cost (U10): code that changes
   `integrate<GaussKronrod<15>>` to `integrate<GaussLegendre<20>>` must change `.error().reason` to `.error()`, and
   one generic helper cannot read the reason of both.
+  **Answer (2026-12-16): not as recommended.** The fixed rules return `Failure<T>` too: `integrate` with a fixed
+  rule (5279, 5402) and the public member `GaussLegendre<N>::apply` (4917) return `std::expected<T, Failure<T>>`;
+  the value stays T, and `best` is always empty for them. Every public function of the three modules that can fail
+  then has a `Failure` error type, and U10's cost is gone. Specified in the Public API (quadrature.hpp), the D-17
+  table, A, Step 1 and its tests. What the answer implies beyond the three declarations it names is listed there
+  and awaits the user's approval:
+  - the concept `fixed_rule` requires the new return type, so a rule of one's own changes its return type;
+  - `integrate` turns a `Failure` with a `best`, from a rule of one's own, into `non_finite` with `best` empty,
+    which is what makes "always empty" hold for every fixed rule (the alternative passes it through, negated for
+    b < a, and "always empty" then holds for the library's rule only);
+  - the members of roots' methods keep `error` (Q4), so "every public function" holds for the free functions of
+    the three modules and for the members of quadrature's methods, not for `start` and `advance` of roots' methods.
 - **Q9. The reason strings, and no build-failure test.** Recommended, changed from draft 1 by the review (S2): the
   strings of the table, and no `tests/nodiscard_warning.cpp`. Its three failing builds would cover three of about 50
   declarations and test that a compiler prints a standard attribute, which the probe shows for the five; a missing
   attribute is caught by each step's grep instead. A check of every declaration in `cmake/lint.py` is deferred. The
   alternative is draft 1's test: one failing build per module, with a control.
+  **Answer (2026-12-16):** as recommended: the table's strings, no build-failure test, each step greps its header,
+  and the lint check of every declaration is deferred.
 - **Q10. D-19: the citations, and no test of the axioms.** Recommended for the citations: Sterbenz, *Floating-Point
   Computation* (1974), for the lemma, and one standard text for exact scaling by the radix and exact negation
   (Higham, *Accuracy and Stability of Numerical Algorithms*, 2nd ed., or IEEE 754-2019), added to
@@ -782,10 +915,14 @@ book's examples are tests, so they change with the step that breaks them.
   algorithm. Recommended for the tests, changed from draft 1 by the review (S3): none. D-19 asks for the
   documentation; a test of the axioms tests the built-in arithmetic or Boost's, not the library. The alternative
   keeps tests for the multiprecision types only, with references in the same radix (N6; Deferred).
+  **Answer (2026-12-16):** as recommended: the axioms are documented with the citations (Sterbenz 1974; Higham or
+  IEEE 754-2019), marked UNVERIFIED until the source check, and not tested.
 - **Q11. The order of the steps.** Recommended: quadrature first, since it has `Failure` already and its step is the
   thinnest slice through code, tests, demo and manual; then roots; then deriv's error type; `Options` last, because
   it rewrites about 300 calls once and should do so when the error type is final; math.hpp and the statement at the
   end, since nothing depends on them.
+  **Answer (2026-12-16):** as recommended: quadrature, roots, deriv's error type, `Options`, then math.hpp and the
+  statement.
 - **Q12. An untrusted result where the tableau stopped at the resolution of x** (B). D-01 moves the untrusted result
   "returned through `fallback`" to the error track; D-08 says the stops at the resolution of x are unchanged. Read
   literally, this result stays a success, and the review's counterexample shows what follows: for the Heaviside step
@@ -794,6 +931,8 @@ book's examples are tests, so they change with the step that breaks them.
   Recommended: also `not_converged` with `best`, so that every successful Ridders estimate has passed the trust
   test; the stop itself stays a normal end of a tableau. This goes beyond the letter of D-08, so it is the user's to
   decide. The numerics and the simplicity review both support it.
+  **Answer (2026-12-16):** as recommended: an untrusted result at the resolution of x is `not_converged` with
+  `best`. D-08's "unchanged" then applies to the stop, not to the trust of the result it ends on.
 - **Q13. `TanhSinh`'s refusals before fn** (A; N3). `TanhSinh` returns without a call of fn where it can sample
   nothing: (1) an interval with no point of T strictly inside, such as [1, nextafter(1)]; (2) a half line whose
   centre rounds onto its end, such as `integrate<TanhSinh>(fn, 1e17, inf)` in double; both are `not_converged`
@@ -806,6 +945,7 @@ book's examples are tests, so they change with the step that breaks them.
   no report where it gets one exhausted report today, and five test locations change (Tests). The alternative keeps
   (1) and (2) as `not_converged`, a stated exception to the rule, and makes (3) `not_converged` like its run-time
   twin, since D-08 leaves it no `non_finite`.
+  **Answer (2026-12-16):** as recommended: `invalid_argument` for the three refusals.
 
 ## Decisions from the reviews
 
@@ -892,7 +1032,8 @@ From the usage review:
   under Callers.
 - **U9** Adopted: the comment of deriv's `Failure` states that `best` is filled exactly for `not_converged` and that
   its `abs_error` is then present, and the Summary's example tests `best` alone.
-- **U10** Adopted: Q8 states the cost of the two error types of `integrate`.
+- **U10** Adopted: Q8 states the cost of the two error types of `integrate`. (Draft 3: the user's answer to Q8
+  removes the cost; `integrate` has one error type.)
 - **U11** Adopted: one `detail` function for the loop and the walk (with S5), and a generated test of the walk
   against the loop, with its seed printed (Step 3).
 - **U12** Adopted in part: the note goes into `docs/deriv/design.md` (Step 4), and the Public API says where each
