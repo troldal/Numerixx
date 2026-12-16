@@ -61,8 +61,8 @@ as its own `error` entry in all three modules (backlog, Errors)
 **Depends on**: Phase 10
 **Requirements**: TBD (at discuss)
 **Success Criteria** (what must be TRUE):
-  1. `docs/<module>/PHASE10.1_API.md` reviewed by `numerics-reviewer`, `simplicity-critic` and `usage-sketcher`
-     and approved by the user before any code
+  1. `docs/PHASE10.1_API.md` (one document across the modules, Q1) reviewed by `numerics-reviewer`,
+     `simplicity-critic` and `usage-sketcher` and approved by the user before any code
   2. The versioning decision taken and recorded: a versioned inline namespace, or a stated rule that 1.x and 2 never
      meet in one program (F13, F16; `v1.1.0-legacy` also defines `nxx::deriv`)
   3. Every changed behaviour tested against independent references; the manual's and the book's examples updated
@@ -226,6 +226,13 @@ Complex numbers (2026-10-25; `docs/deriv/DERIV_TECHNIQUES.md` 2.5 and 2.7):
   tells the caller less than an entry of their own would, such as `invalid_argument`. A change to the public API.
   Until the next phase that touches an `error` enumeration; then for every module at once, so that the three
   enumerations stay alike.
+- quadrature: a filter on the reason a method or rule of one's own returns (2026-12-16, from Phase 10.1's API, Q8
+  in `docs/PHASE10.1_API.md`). `integrate` passes such a reason through unchanged, so a method of one's own can
+  return `invalid_argument` after fn was called, and "`invalid_argument`: fn was not called" holds for the library's
+  own methods only; roots has the filter (`invalid_step`). The filter: `invalid_argument` allowed from `start` only;
+  from `advance`, `settle` or `apply` turned into `non_finite` with `best` empty. A change of behaviour for methods
+  of one's own. Until a caller is misled by such a reason, or with the next phase that changes quadrature's method
+  protocol.
 
 ### Design-guide conformance (2026-12-13)
 

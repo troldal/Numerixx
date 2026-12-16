@@ -1,10 +1,12 @@
 # Phase 10.1 API proposal: API conformance with the C++ design guide
 
-Status: draft 3, 2026-12-16: the user's answers to Q1 to Q13 recorded (Questions for the user). Twelve are the
-recommendations; Q8 is not: the fixed rules return `Failure<T>` too, and that change, written here for the first time
-(Public API, quadrature.hpp), awaits the user's approval. Draft 2 folded in the review round (numerics, simplicity,
-usage; "Decisions from the reviews") and reran the spike in the form the reviews led to. Not approved: nothing under
-`include/` changes before the user approves this document. Line numbers are those of the headers at commit 6210a6d.
+Status: approved by the user on 2026-12-16, Q1 to Q13 as answered (draft 3): twelve as recommended, Q8 not, since the
+fixed rules return `Failure<T>` too. Each answer is recorded under its question (Questions for the user). What Q8's
+answer implied was decided before the approval and is recorded there: the concept `fixed_rule` requires the new
+return type; a fixed rule's `Failure` that holds a `best` becomes `non_finite` with `best` empty; and in quadrature
+the reason a method or rule of one's own returns passes through unchanged, with a filter deferred. Draft 1's review
+round (numerics, simplicity, usage) is folded in ("Decisions from the reviews"), and the spike was rerun in the form
+the reviews led to. Line numbers are those of the headers at commit 6210a6d.
 
 It builds on:
 - **`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`**, findings 1 (the positional step), 2 (Ridders' untrusted result
@@ -125,7 +127,8 @@ enum class error {
     /**
      * An argument was refused before fn was called: an end that is NaN, an infinite end given to a method that
      * takes none, an interval a method cannot sample (Q13), or a tolerance that is negative or not finite.
-     * Failure::best is empty. Correct the call.
+     * Failure::best is empty. Correct the call. A method or rule of your own may return it for what it refuses
+     * itself; integrate() passes its reason through and does not check that fn was not called (Q8).
      */
     invalid_argument
 };
@@ -170,14 +173,15 @@ Comments:
   - **The concept follows.** `GaussLegendre<N>` must still model `fixed_rule`, and `integrate` returns what `apply`
     returns, so the concept requires exactly `std::expected<T, Failure<T>>`. A rule of one's own written to today's
     concept stops modelling it until its return type is changed: a break of the method protocol of quadrature's
-    Phase 3a (`docs/quadrature/PHASE3A_API.md`, `docs/quadrature/design.md` 40-45), which the user's answer implies
-    but does not name, so it is listed for the approval. Run on GCC 16 against the header's `Failure`: such a rule
+    Phase 3a (`docs/quadrature/PHASE3A_API.md`, `docs/quadrature/design.md` 40-45), which the user's answer implied
+    but did not name; the user approved the break (Q8). Run on GCC 16 against the header's `Failure`: such a rule
     returns `std::unexpected(Failure<T>{error::non_finite})`; a bare `return std::unexpected(error::non_finite);`
     does not convert.
   - **`best` is always empty.** The library's rule never fills it. For a rule of one's own, `integrate` passes the
     reason through unchanged, as it passes the rule's error today (5387-5388), and treats a `Failure` that holds a
     `best` as a broken result: `non_finite` with `best` empty, as for a value that is not finite (5287) and for the
     broken result of a method with an estimate (5353-5356). So no `best` of a fixed rule is ever negated for b < a.
+    The user chose this over passing the `best` through (Q8).
   - What a caller writes: `g.error().reason == error::x`, as for every other `integrate`. `g == std::unexpected(
     error::x)` no longer compiles (run on GCC 16); `std::println("{}", g.error())` prints the reason's name as before.
   - `detail::apply` (1166) is used by this member alone and changes with it.
@@ -187,6 +191,14 @@ Comments:
   - Not changed by Q8: the members of roots' methods keep `error` (Q4). So "a `Failure` wherever a function can
     fail" holds for every free function of the three modules and for every member of quadrature's methods, not for
     `start` and `advance` of roots' methods.
+- **The reason a method or rule of one's own returns passes through unchanged** (Q8, the user's decision; it is
+  today's behaviour, 5387-5388 and 5452-5454). `integrate` checks the result of such a method (a value or an estimate
+  that is not finite, a negative estimate, a `best` beside a reason other than `not_converged`, any `best` of a
+  fixed rule), never its reason: quadrature has no filter like roots' `invalid_step` (Q4). So a method of one's own
+  can return `invalid_argument` from `advance`, `settle` or `apply` after fn was called, and the caller gets it.
+  D-08's rule, that `invalid_argument` means fn was not called, therefore holds for the library's own methods; for a
+  method of one's own it holds only if the method keeps to it. The concepts' comments, where a method's contract is
+  written once, say which reason means what (Step 1). A filter is deferred (Deferred).
 - `integrate`'s local `invalid` (5329) serves two meanings today: the refusals (5333, 5337, 5339), which become
   `invalid_argument`, and the broken result of a method (5356), which stays `non_finite`. It is split into two named
   locals, so that changing one reason cannot change the other.
@@ -406,6 +418,11 @@ Every refusal D-08 names, at 6210a6d. In each, fn has not been called, and `best
   own that returns a `Failure` holding a `best` (5287 gains that condition).
 - A fixed rule's refusal (the row of 5281) is a `Failure{invalid_argument}` with `best` empty, like every other row
   (Q8).
+- The rows are `integrate`'s own checks and the library's methods. In roots the rule holds for a method of one's own
+  too: the driver turns `invalid_argument` from a method into `invalid_step` (C, Q4). In quadrature the reason a
+  method or rule of one's own returns passes through unchanged, so there "`invalid_argument`: fn was not called"
+  holds only if that method keeps to it (Q8; Public API, quadrature.hpp). The filter that would make it hold for
+  every method is deferred (Deferred).
 - `detail::difference` (986) is shared with Ridders' first-derivative levels. There the driver's own check of the
   points comes first (1526-1533), so the entry it returns is reached from the two-node stencils only.
 - The clamps are unchanged (D-09): a tolerance that is finite and not negative is never refused. roots raises it to
@@ -631,6 +648,13 @@ a reason.
       `detail::apply`) and the two `integrate` overloads return it; a `Failure` with a `best` from a rule of one's
       own becomes `non_finite`; every rule of one's own in the tests and the manual's example changes its return type
 - [ ] `TanhSinh`'s three refusals become `invalid_argument` (Q13), with the protocol's text on `exhausted` (254)
+- [ ] The method protocol's text says which reason means what (Q8): in the contracts of `fixed_rule` (4473-4482),
+      `estimating_method` (4505-4512) and `iterative_method` (4577-4586), and in `integrate`'s Errors (5387-5388,
+      5452-5454). `invalid_argument`: what the method refuses before it calls fn, its own parameters included;
+      `non_finite`: what the computation produced; `not_converged`: it ran out before its estimate met the request.
+      The reason passes through unchanged, so the rule holds for a method of one's own only if the method keeps to
+      it. 4510-4512 ("integrate() turns anything else into error::non_finite") is reworded to what the check does:
+      with the new entry it would otherwise promise that a `Failure{invalid_argument}` without a `best` is changed
 - [ ] Tests (below); every caller in tests, demo and the manual's examples
 - [ ] The Doxygen comments, with the two sweeps (4440, 4517 and 5371 among the hits); `docs/quadrature/design.md`;
       the docs build
@@ -892,14 +916,25 @@ recommendation.
   rule (5279, 5402) and the public member `GaussLegendre<N>::apply` (4917) return `std::expected<T, Failure<T>>`;
   the value stays T, and `best` is always empty for them. Every public function of the three modules that can fail
   then has a `Failure` error type, and U10's cost is gone. Specified in the Public API (quadrature.hpp), the D-17
-  table, A, Step 1 and its tests. What the answer implies beyond the three declarations it names is listed there
-  and awaits the user's approval:
-  - the concept `fixed_rule` requires the new return type, so a rule of one's own changes its return type;
-  - `integrate` turns a `Failure` with a `best`, from a rule of one's own, into `non_finite` with `best` empty,
-    which is what makes "always empty" hold for every fixed rule (the alternative passes it through, negated for
-    b < a, and "always empty" then holds for the library's rule only);
-  - the members of roots' methods keep `error` (Q4), so "every public function" holds for the free functions of
+  table, A, Step 1 and its tests. What the answer implied beyond the three declarations it names was put to the
+  user point by point, and decided on 2026-12-16, before the approval:
+  - **The concept.** `fixed_rule` requires the new return type, so a rule of one's own written to Phase 3a's
+    protocol changes its return type. **Decided:** yes, the concept changes, as specified here.
+  - **A fixed rule's `Failure` that holds a `best`.** `integrate` turns it into `non_finite` with `best` empty, which
+    is what makes "always empty" hold for every fixed rule (the alternative passes it through, negated for b < a,
+    and "always empty" then holds for the library's rule only). **Decided:** `non_finite` with `best` empty, as
+    specified here.
+  - **roots' methods.** Their members keep `error` (Q4), so "every public function" holds for the free functions of
     the three modules and for the members of quadrature's methods, not for `start` and `advance` of roots' methods.
+    **Noted** by the user, as stated.
+  - **The reasons of a method or rule of one's own in quadrature.** Such a method can return any reason, for example
+    `invalid_argument` after fn was called, and quadrature has no filter like roots' `invalid_step`. **Decided:**
+    document and defer. The reason passes through unchanged, as today; the document says so, and that D-08's rule
+    then holds for the library's own methods and, for a method of one's own, only if the method keeps to it (Public
+    API, quadrature.hpp; A); the method protocol's text says which reason means what (Step 1); and the filter
+    (`invalid_argument` allowed from `start` only; from `advance`, `settle` or `apply` turned into `non_finite` with
+    `best` empty) goes to Deferred and to the backlog.
+  **Approval (2026-12-16):** with these decided, the user approved the API: "Approved".
 - **Q9. The reason strings, and no build-failure test.** Recommended, changed from draft 1 by the review (S2): the
   strings of the table, and no `tests/nodiscard_warning.cpp`. Its three failing builds would cover three of about 50
   declarations and test that a compiler prints a standard attribute, which the probe shows for the five; a missing
@@ -1061,6 +1096,10 @@ Filled at the close.
   comment's "fill it by name" keeps the addition from breaking a caller.
 - A check that every public declaration returning `std::expected` carries a nodiscard reason, for example in
   `cmake/lint.py` (Q9).
+- quadrature: a filter on the reason a method or rule of one's own returns, as roots has in `invalid_step` (Q8).
+  `invalid_argument` would be allowed from `start` only; from `advance`, `settle` or `apply` it would become
+  `non_finite` with `best` empty, so that "`invalid_argument`: fn was not called" held for every method. Until then
+  the reason passes through unchanged and the protocol's text states the rule. In the backlog (Errors).
 - Tests of the axioms for the multiprecision types, with references in the same radix: `cpp_dec_float_100` for the
   decimal type, `cpp_bin_float_50` for the built-in types, operands away from min() (Q10, N6).
 - The `detail` wrappers' attributes and the other internal findings of the review: Phase 10.2.
