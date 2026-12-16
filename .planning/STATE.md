@@ -5,16 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.1"
 current_phase_name: API conformance with the C++ design guide
 status: executing
-stopped_at: Phase 10.1 context gathered
-last_updated: "2026-12-13T22:06:49.102Z"
-last_activity: 2026-12-12
-last_activity_desc: stage 3 (draft) committed, 41db947, CI green (run 49002394020); the project moved to GSD
-state_head: 7a35905a6300e465a1ae79cb3fff17a3449113c8
+stopped_at: Completed 10.1-01-PLAN.md
+last_updated: "2026-12-16T17:18:16.753Z"
+last_activity: 2026-12-16
+last_activity_desc: Phase 10.1 execution started
+state_head: e84a39428c516c844be61c301083c1dc1574d0dc
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 9
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -26,14 +26,14 @@ See: .planning/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Correct numerical results with honest error estimates, on any real type, from algorithms traced to
 published mathematics.
-**Current focus:** Phase 10, the roots chapter of the manual
+**Current focus:** Phase 10.1 — API conformance with the C++ design guide
 
 ## Current Position
 
-Phase: 10.1 (API conformance with the C++ design guide) — READY TO EXECUTE
-Plan: stage 4 of 7 of the manual's workflow (edit), `docs/sphinx/CLAUDE.md`
+Phase: 10.1 (API conformance with the C++ design guide) — EXECUTING
+Plan: 2 of 9
 Status: Ready to execute
-Last activity: 2026-12-12 - stage 3 (draft) committed, 41db947, CI green (run 49002394020); the project moved to GSD
+Last activity: 2026-12-16 — Phase 10.1 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -45,6 +45,9 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 
 - 2026-12-12: D1 to D8, the move to GSD (milestones are releases, phases numbered on from 10, the old plan archived,
   the commit policy, research Zotero-first, the research capability, two project skills)
+- [Phase 10.1]: One API document for the three modules, docs/PHASE10.1_API.md, pending the user's approval (Q1); the roadmap's criterion names docs/<module>/PHASE10.1_API.md
+- [Phase 10.1]: The API document gives header locations at 6210a6d, the commit Plan 01 started from; the plans' pin 658b842 is stale and Plans 02 to 09 need it refreshed
+- [Phase 10.1]: In float the step is written {.step = 1e-3f}: the minimal fallback for cl's C4244 inside <optional> under /W4 /WX (the spike)
 
 ### Pending Todos
 
@@ -63,6 +66,12 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-13T21:09:51.096Z
-**Stopped at:** Phase 10.1 context gathered
-**Resume file:** .planning/phases/10.1-api-conformance-with-the-c-design-guide/10.1-CONTEXT.md
+**Last session:** 2026-12-16T17:18:16.654Z
+**Stopped at:** Completed 10.1-01-PLAN.md
+**Resume file:** None
+
+## Performance Metrics
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 10.1 P01 | 38 min | 3 tasks | 5 files |

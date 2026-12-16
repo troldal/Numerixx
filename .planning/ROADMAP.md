@@ -67,11 +67,11 @@ as its own `error` entry in all three modules (backlog, Errors)
      meet in one program (F13, F16; `v1.1.0-legacy` also defines `nxx::deriv`)
   3. Every changed behaviour tested against independent references; the manual's and the book's examples updated
   4. All five toolchains, CI; the Codex review and its adopted findings
-**Plans:** 9 plans
+**Plans:** 1/9 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 10.1-01-PLAN.md: the spike of `Options` on five toolchains, the API document (draft 1), the three reviews
+- [x] 10.1-01-PLAN.md: the spike of `Options` on five toolchains, the API document (draft 1), the three reviews
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 10.1-02-PLAN.md: the reviews folded in, the user's approval of the API
@@ -145,7 +145,7 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 10. The roots chapter of the manual | v2.0 | 0/4 | In progress | - |
-| 10.1. API conformance with the C++ design guide | v2.0 | 0/9 | Planned | - |
+| 10.1. API conformance with the C++ design guide | v2.0 | 1/9 | In Progress | - |
 | 10.2. deriv internals in the design guide's form | v2.0 | 0/0 | Not started | - |
 | 11. The quadrature chapter of the manual | v2.0 | 0/0 | Not started | - |
 | 12. From the deriv book to the general book | v2.0 | 0/0 | Not started | - |
