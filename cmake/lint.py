@@ -78,14 +78,21 @@ def needs_msvc(entries):
     return tool in {"cl", "clang-cl"} and "INCLUDE" not in os.environ
 
 
+def find_tool(name, given):
+    """The tool from --<name>, else the environment variable (CLANG_TIDY, CPPCHECK), else PATH."""
+    exe = given or os.environ.get(name.upper().replace("-", "_")) or shutil.which(name)
+    if not exe:
+        sys.exit(f"lint: {name} not found: put it on PATH, or set {name.upper().replace('-', '_')} to it")
+    return exe
+
+
 def find_cppcheck(given):
-    for candidate in (given, os.environ.get("CPPCHECK"), r"C:\Program Files\Cppcheck\cppcheck.exe",
-                      shutil.which("cppcheck")):
-        if candidate and Path(candidate).exists():
-            m = re.search(r"(\d+)\.(\d+)", run([candidate, "--version"]).stdout)
-            if m and (int(m.group(1)), int(m.group(2))) >= CPPCHECK_MIN:
-                return candidate
-    sys.exit(f"lint: cppcheck {CPPCHECK_MIN[0]}.{CPPCHECK_MIN[1]} or later not found; pass --cppcheck")
+    exe = find_tool("cppcheck", given)
+    m = re.search(r"(\d+)\.(\d+)", run([exe, "--version"]).stdout)
+    if not m or (int(m.group(1)), int(m.group(2))) < CPPCHECK_MIN:
+        sys.exit(f"lint: {exe} is not cppcheck {CPPCHECK_MIN[0]}.{CPPCHECK_MIN[1]} or later: put a newer one first "
+                 f"on PATH, or set CPPCHECK to it")
+    return exe
 
 
 def include_graph(root, files):
@@ -169,7 +176,7 @@ def main():
     ap.add_argument("--cppcheck-only", action="store_true", help="run cppcheck alone (other presets, A12)")
     ap.add_argument("--hook", action="store_true", help="run as the Claude Code Stop hook")
     ap.add_argument("--test-dir", default="tests", help="where the units that check a changed header live")
-    ap.add_argument("--clang-tidy", default=os.environ.get("CLANG_TIDY") or shutil.which("clang-tidy"))
+    ap.add_argument("--clang-tidy")
     ap.add_argument("--cppcheck")
     ap.add_argument("--timeout", type=int, default=600, help="seconds per clang-tidy unit")
     args = ap.parse_args()
@@ -219,10 +226,11 @@ def main():
         if needs_msvc(entries):
             env = msvc_environment() or env
         cppcheck_exe = find_cppcheck(args.cppcheck)
+        clang_tidy_exe = find_tool("clang-tidy", args.clang_tidy)
         keep = (lambda f: f.startswith(norm(root) + os.sep) and not f.startswith(skip)) if args.full \
             else (lambda f: f in changed)
         with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
-            jobs = [pool.submit(tidy, args.clang_tidy, db_dir, u, args.analyzer, env, args.timeout)
+            jobs = [pool.submit(tidy, clang_tidy_exe, db_dir, u, args.analyzer, env, args.timeout)
                     for u in ([] if args.cppcheck_only else sorted(picked))]
             text = "\n".join(j.result() for j in jobs)
         notes += [line for line in text.splitlines() if line.startswith("lint: note:")]

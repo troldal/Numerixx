@@ -31,5 +31,7 @@ description: Build and test Numerixx on its five toolchains (clang-cl, cl, gcc, 
 - **The docs build** cannot reach PyPI through Avast's TLS inspection: set `UV_SYSTEM_CERTS=1`.
 - **`g++` and `cmake` on PATH are Strawberry Perl's**: the scripts put `C:/Toolchains/GCC16/bin` and
   `C:/Program Files/CMake/bin` first.
+- **So is a cppcheck 2.14**, after `C:/Program Files/Cppcheck` on PATH. The lint targets take the first cppcheck on
+  PATH and stop if it is older than 2.22; set `CPPCHECK` to the right one if the order changes.
 - **A long path loses files** (MAX_PATH): keep `CPM_SOURCE_CACHE=C:/cpm`.
 - **WSL** builds from a copy of the tracked and new files, never from `/mnt/c` (`CLAUDE.md`, Build and test).

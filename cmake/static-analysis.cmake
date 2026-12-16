@@ -10,16 +10,10 @@
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)  # clang-tidy and cppcheck read compile_commands.json
 
 find_package(Python3 COMPONENTS Interpreter)
-find_program(CLANG_TIDY_EXE NAMES clang-tidy)
-# Program Files first: another cppcheck may come first on PATH (Strawberry Perl ships 2.14; lint.py needs 2.22).
-find_program(CPPCHECK_EXE NAMES cppcheck HINTS "C:/Program Files/Cppcheck" NO_SYSTEM_ENVIRONMENT_PATH)
-if(NOT CPPCHECK_EXE)
-    find_program(CPPCHECK_EXE NAMES cppcheck)
-endif()
 
-if(Python3_Interpreter_FOUND AND CLANG_TIDY_EXE AND CPPCHECK_EXE)
-    set(_lint ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/lint.py --build-dir ${CMAKE_BINARY_DIR}
-        --clang-tidy ${CLANG_TIDY_EXE} --cppcheck ${CPPCHECK_EXE})
+# lint.py finds clang-tidy and cppcheck itself, on PATH or through CLANG_TIDY and CPPCHECK, as the hook does.
+if(Python3_Interpreter_FOUND)
+    set(_lint ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/lint.py --build-dir ${CMAKE_BINARY_DIR})
     add_custom_target(lint COMMAND ${_lint} WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} USES_TERMINAL VERBATIM)
     add_custom_target(lint_full COMMAND ${_lint} --full WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} USES_TERMINAL VERBATIM)
     add_custom_target(lint_release COMMAND ${_lint} --full --analyzer
@@ -27,5 +21,5 @@ if(Python3_Interpreter_FOUND AND CLANG_TIDY_EXE AND CPPCHECK_EXE)
     add_custom_target(lint_cppcheck COMMAND ${_lint} --full --cppcheck-only
         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} USES_TERMINAL VERBATIM)
 else()
-    message(STATUS "lint targets off: needs Python 3, clang-tidy and cppcheck")
+    message(STATUS "lint targets off: needs Python 3")
 endif()

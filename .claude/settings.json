@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CLAUDE_PROJECT_DIR}/cmake/lint.py\" --hook --build-dir build/clang-cl",
+            "command": "\"$(command -v python || command -v python3)\" \"${CLAUDE_PROJECT_DIR}/cmake/lint.py\" --hook --build-dir build/clang-cl",
             "timeout": 600
           }
         ]
