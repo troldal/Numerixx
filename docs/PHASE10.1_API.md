@@ -1,16 +1,16 @@
 # Phase 10.1 API proposal: API conformance with the C++ design guide
 
-Status: draft 1, 2026-12-16. Not yet reviewed (numerics, simplicity, usage) and not approved: nothing under `include/`
-changes before the user approves this document. Line numbers are those of the headers at commit 6210a6d; the phase's
-plans were written against 658b842, and the Doxygen pass and the static-analysis cleanup have moved every line since.
+Status: draft 2, 2026-12-16: the review round (numerics, simplicity, usage) folded in ("Decisions from the reviews"),
+and the spike rerun in the form the reviews led to. Not approved: nothing under `include/` changes before the user
+approves this document. Line numbers are those of the headers at commit 6210a6d.
 
 It builds on:
 - **`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`**, findings 1 (the positional step), 2 (Ridders' untrusted result
   returned as a success), 3 (`[[nodiscard]]` without a reason), 4 (`root_epsilon`'s `static_assert`), 13 (the axioms
   behind `nxx::real`) and 15 (1.x and 2 both define `nxx::deriv`).
 - **`10.1-CONTEXT.md`** in the phase directory: the user's decisions D-01 to D-20. They are locked. This document
-  specifies them and cites each where it is implemented; where writing it showed that two of them meet, the case is a
-  question for the user (Q3, Q12), not a change.
+  specifies them and cites each where it is implemented; where writing or reviewing it showed that a decision does
+  not hold as written, or that two of them meet, the case is a question for the user (Q2, Q3, Q12, Q13), not a change.
 - **`.planning/decisions/2026-12-13.md`**: D9 (no throw, no catch; a bad argument returns `std::expected`) and D10
   (dependencies; none is added here).
 - **`docs/quadrature/PHASE1_API.md`** (approved, implemented): `nxx::quadrature::Failure<T>` and its formatter, the form
@@ -35,7 +35,7 @@ auto const fn = [](double x) { return std::exp(x) - 2.0; };
 // deriv: the step is an option; a failure has a reason and, for not_converged, the estimate that was reached.
 auto const d = dv::derivative<dv::Ridders>(fn, 1.0, {.step = 0.1});
 auto const d2 = dv::derivative_of<dv::Ridders, 2>(fn, {.step = 0.1}); // d2(x): the second derivative at x
-if (!d && d.error().reason == dv::error::not_converged && d.error().best) use(d.error().best->value);
+if (!d && d.error().best) use(d.error().best->value);                 // best is filled exactly for not_converged
 // dv::derivative(fn, 1e-5, 1.0); // does not compile any more: was "at 1e-5 with the step 1"
 
 // roots: the same form, and search() composes with solve().
@@ -50,13 +50,15 @@ assert(!q && q.error().reason == qd::error::invalid_argument && !q.error().best)
 
 - **A failure type per module** (D-01 to D-05): `derivative`, every `solve` and `search` return
   `std::expected<R, Failure<T>>` with the module's own `Failure<T>{reason, best}`, as `integrate` does.
-- **Ridders' untrusted result is `not_converged`** with the estimate in `best` (D-01, D-02).
+- **Ridders' untrusted result is `not_converged`** with the estimate in `best` (D-01, D-02; every untrusted result if
+  Q12 is answered as recommended).
 - **roots' `best`** is the last checked bracket's point with a true bound (D-04); roots never reads the error of a
   derivative callable (D-06).
 - **`invalid_argument`** in the three enumerations (D-07): whatever is refused before fn is first called (D-08).
   `non_finite` then means that the computation went non-finite. The documented clamps of the tolerances stay (D-09).
 - **`nxx::deriv::Options<T>`** with one member, `step` (D-10, D-11), taken as the third argument (D-12); the positional
-  step is removed (D-13); `derivative_of(fn, options)` (D-14).
+  step is removed (D-13); `derivative_of(fn, options)` (D-14), whose d(x) is `derivative(fn, x, {.step = ...})` with
+  the stored step converted to the type of x.
 - **No inline namespace**; a statement that 1.x and 2 must not meet in one program (D-15, D-16).
 - **`[[nodiscard("...")]]`** with a reason on everything that returns `std::expected` (D-17); `requires (N >= 2)` on
   `root_epsilon` (D-18); the axioms beside `nxx::real` (D-19).
@@ -75,7 +77,7 @@ template<int N, real T>
 constexpr T root_epsilon();
 ```
 
-The text added to the comment of `nxx::real` (D-19; the concept cannot check it, so it is documented and tested):
+The text added to the comment of `nxx::real` (D-19; the concept cannot check it, so it is documented):
 
 > Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and underflow:
 > - Multiplying and dividing by `radix` are exact: only the exponent changes. The overflow checks of `nxx::deriv`
@@ -85,15 +87,16 @@ The text added to the comment of `nxx::real` (D-19; the concept cannot check it,
 > - A difference x - y with y / 2 <= x <= 2 y is exact (Sterbenz's lemma). The differences of `nxx::deriv` divide by
 >   the distance between the points that were formed, and the distance bounds of `nxx::roots` rely on it.
 >
-> The built-in types hold these (IEEE 754), and the tests check them for the Boost.Multiprecision types the library
-> is tested with. A type that breaks one still compiles; its results lose the documented bounds.
+> The built-in types hold these (IEEE 754). A type that breaks the first or the third still compiles, and its results
+> lose the documented bounds; one whose rounding is not symmetric moves `BackwardRidders`' points by an ulp.
 
 Comments:
 - `root_epsilon<1, double>()` stops naming the function at the call ("constraints not satisfied") in place of a
   message-less assertion inside it; a call with N >= 2 is unchanged bit for bit.
-- The three axioms are D-19's. Where they are used: `sum_fits` (deriv.hpp:732), `product_fits` (820), `root_epsilon`
+- The three axioms are D-19's; "rounding is symmetric" extends its "exact negation", because the mirrored call
+  (deriv.hpp:1684) needs both. Where they are used: `sum_fits` (deriv.hpp:732), `product_fits` (820), `root_epsilon`
   (math.hpp:215), the mirrored call (deriv.hpp:1684), the actual-step differences (deriv.hpp:1024), roots' distance
-  bounds (roots.hpp:613, 671, 752). The citations are Q10.
+  bounds (roots.hpp:613, 671, 752). The citations, and whether the axioms are also tested, are Q10.
 
 ### quadrature.hpp
 
@@ -102,14 +105,16 @@ enum class error {
     /**
      * The computation produced a number that is not finite, so no estimate could be formed: a value of fn where the
      * method cannot step around one, or a sum that overflowed. A different tolerance does not help: the interval,
-     * the method or the way fn is written must change. Each method says where it steps around such a value.
+     * the method or the way fn is written must change. Each method says where it steps around such a value. Also
+     * returned where a method of your own returns a result that is not finite or has a negative estimate.
      */
     non_finite,
     /** (unchanged) The method ran out of work before its error estimate met the request. ... */
     not_converged,
     /**
      * An argument was refused before fn was called: an end that is NaN, an infinite end given to a method that
-     * takes none, or a tolerance that is negative or not finite. Failure::best is empty. Correct the call.
+     * takes none, an interval a method cannot sample (Q13), or a tolerance that is negative or not finite.
+     * Failure::best is empty. Correct the call.
      */
     invalid_argument
 };
@@ -119,7 +124,12 @@ Comments:
 - `Failure<T>`, both formatters and `detail::name(error)` exist (lines 131, 291); `name` gains the entry, and its
   switch has no default, so a forgotten entry is a compiler warning (D-05).
 - The fixed rules keep `std::expected<T, error>` (Q8): they have no estimate, so a `best` would always be empty.
-- `integrate`'s Errors paragraphs and each method's are reworded by the rule above.
+- `integrate`'s local `invalid` (5329) serves two meanings today: the refusals (5333, 5337, 5339), which become
+  `invalid_argument`, and the broken result of a method (5356), which stays `non_finite`. It is split into two named
+  locals, so that changing one reason cannot change the other.
+- `integrate`'s Errors paragraphs and each method's are reworded by the rule above, and so is every other sentence of
+  the header that names `non_finite` for a refusal (the concepts' text at 4440 and 4517, the `@code` comment at 5371):
+  each step sweeps its header (The work, in steps).
 
 ### roots.hpp
 
@@ -135,7 +145,7 @@ enum class error {
     no_sign_change,
     /** (unchanged) The method cannot go on, and has no root ... */
     not_converged,
-    /** (unchanged) A method of your own broke the contract ... */
+    /** A method of your own broke the contract ..., or returned a reason the protocol does not allow (Q4). */
     invalid_step,
     /**
      * An argument was refused before fn was called: an end of the bracket, the guess or search()'s start that is
@@ -170,7 +180,7 @@ struct std::formatter<nxx::roots::Failure<T>>; // the reason's name, with a stri
 
 Comments:
 - `search` shares `solve`'s error type so that `search(fn, x0).and_then(... solve ...)` composes (D-03). Its `best`
-  is always empty (D-04).
+  is always empty (D-04). `solve` is an overload set, so the composition takes a lambda.
 - The method protocol is unchanged (Q4): a method's `start` and `advance` keep returning `error`, and the concepts
   `bracketing_method` (2950) and `open_method` (3007) keep their text. The loop that checks every step is what holds
   the checked bracket, so it builds the `Failure`.
@@ -187,21 +197,23 @@ enum class error {
      */
     non_finite,
     /**
-     * An extrapolation method ran out of levels before its estimate could be trusted. Failure::best holds the last
-     * estimate it reached, with an abs_error of at least |value| / 4: use it only if that error is acceptable. The
-     * stencils never return it.
+     * An extrapolation method ran out of levels, or reached the resolution of x (Q12), before its estimate could be
+     * trusted. Failure::best holds the last estimate it reached, whose abs_error is at least |value| / 4: use it only
+     * if that error is acceptable. The stencils never return it.
      */
     not_converged,
     /**
      * An argument was refused before fn was called: x that is not finite, a step that is not positive and finite,
-     * a step too small for the points to differ from x and from each other, or a point x + k h beyond the largest
+     * a stencil's step too small for its points to differ from x and from each other, an initial step of an
+     * extrapolation method that leaves fewer than two consecutive levels, or a point x + k h beyond the largest
      * value. Failure::best is empty. Correct the call.
      */
     invalid_argument
 };
 
 /**
- * Why derivative() returned no Estimate. best holds the untrusted estimate for not_converged and is empty otherwise.
+ * Why derivative() returned no Estimate. best is filled exactly when reason is not_converged: it holds the untrusted
+ * estimate, and its abs_error is present. So `if (f.best)` is the one test a caller needs.
  * Formattable: std::format("{}", f) writes the reason's name.
  */
 template<real T>
@@ -213,7 +225,9 @@ struct Failure
 };
 
 /**
- * What derivative() may be told beyond fn and x. Fill it by name at the call: {.step = 0.1}.
+ * What derivative() may be told beyond fn and x. Fill it by name at the call: {.step = 0.1}. Members may be added in
+ * a later version, so never initialise it by position or bind it structurally. Where you name the type, name its
+ * argument too, Options<T>{.step = h}: Options{.step = h} does not deduce T.
  */
 template<real T>
 struct Options
@@ -229,10 +243,14 @@ struct Options
 [[deprecated("...as today...")]] [[nodiscard("...")]] constexpr std::expected<Estimate<T>, Failure<T>>
     derivative(F &&fn, T const &x, Options<std::type_identity_t<T>> const &options = {}); // detail::noisy<N, T>
 
-// The factory, in the form the spike proved (Q2). S is double for a braced list.
-template<typename M = Central<2>, auto N = 1, typename F, real S = double>
+// The factory (E; Q2). S is deduced from an Options<S> argument and is long double for a braced list or none.
+template<typename M = Central<2>, auto N = 1, typename F, real S = long double>
+requires detail::method<M> && detail::valid_order<N> && std::constructible_from<std::decay_t<F>, F>
 [[nodiscard]] constexpr auto derivative_of(F &&fn, Options<S> const &options = {});
-// Its callable: d(x) for x of a real type T.
+// Its callable: d(x) for x of a real type T. The first two conditions are today's (1964-1965).
+template<typename Self, real T>
+requires nxx::detail::callable</* fn as stored, with the callable's constness */, T>
+         && detail::exact_weights<M, N, T> && std::convertible_to<S const &, T>
 [[nodiscard("...")]] constexpr std::expected<Estimate<T>, Failure<T>> operator()(this Self &&self, T const &x);
 
 template<nxx::real T>
@@ -244,13 +262,23 @@ Comments:
   (D-01). The stencils never fill `best` (D-02). `Estimate<T>` gains no member.
 - `Options<T>` has one member (D-10, D-11). It is taken through `std::type_identity_t`, so T comes from x alone and
   `{.step = 0.1}` converts to a multiprecision T (D-12; proven by the spike). An empty `step` is the default step.
+- **One body behind both overloads and the callable**: x is checked, then the step is the given one or
+  `default_step<M, N>(x)`, then today's `detail::derivative_with_step` runs. `detail::derivative_default` (1755) goes:
+  it already does exactly this (1761), so every result is unchanged bit for bit (the spike's second run mirrors this
+  body). The x check of 1759 and of 1682 becomes one.
 - The positional step is removed, not deprecated (D-13): no release has shipped it. `derivative(fn, 1e-5, 1.0)` then
   fails to compile on the five toolchains (spike, case 5).
 - In float, give the step as a float (`{.step = 1e-3f}`): a double literal narrows inside `<optional>`, which MSVC
-  reports (C4244, an error under `/WX`); the other four compilers are silent there (Spike, finding 1).
-- `derivative_of` stores a copy of the options (D-14). Its doc text that recommends a lambda for another step
-  (1986-1990) is replaced by the options form.
-- `detail::name(error)` is new here too (D-05); the enumeration's formatter stays.
+  reports (C4244, an error under `/WX`); the other four compilers are silent there, where today's positional step
+  warns on all five. A form that refuses a double step for a float x needs a member type other than
+  `std::optional<T>`, which D-10 locks. `derivative_of(f, {.step = 1e-3})` warns nowhere: the step is stored in S and
+  converted explicitly. `docs/deriv/design.md` records this.
+- `derivative_of` stores a copy of the options (D-14; E). Its doc text that recommends a lambda for another step
+  (1986-1990) is replaced by the options form. The lambdas that pass a step today are D-14's current uses and take
+  the new form: `docs/sphinx/examples/deriv_derivative_of.cpp:42`, `tests/test_roots_examples.cpp:74`,
+  `tests/test_roots_numerical.cpp:224`.
+- `detail::name(error)` is new here too (D-05), and the formatter of `error` delegates to it, as quadrature's does
+  (quadrature.hpp:5597): the inline switch at deriv.hpp:2043-2048 goes, so there is one switch.
 
 ### The reasons (D-17)
 
@@ -264,18 +292,20 @@ of result keeps the strings few; the wording is open (Q9). None has a reason tod
 | deriv | `detail::DerivativeOf::operator()`, the callable of `derivative_of` (1966) | the same | the same |
 | roots | `solve` (12 overloads: 3374, 3409, 3448, 3479, 3545, 3575, 3609, 3640, 3710, 3747, 3792, 3841) | `expected<Root<T>, Failure<T>>` | "holds the root or why there is none: check it" |
 | roots | `search` (4012) | `expected<Bracket<T>, Failure<T>>` | "holds the bracket or why none was found: check it" |
-| roots | `start` of `Bisection` (2232), `Brent` (2309), `Toms748` (2368), `Ridders` (2580), `Secant` (2723), `Steffensen` (2793), and the one `AndersonBjorck`, `RegulaFalsi`, `Illinois`, `Newton` and `Halley` inherit | `expected<State, error>` | "holds the method's state or why it could not start: check it" |
-| roots | `advance` of the same methods (2258, 2331, 2400, 2610, 2756, 2818; inherited: 2448, 2489) | `expected<void, error>` | "a step that failed is reported only here: check it" |
+| roots | `start` of `Bisection` (2232), `Brent` (2309), `Toms748` (2368), `Ridders` (2580), `Secant` (2723), `Steffensen` (2793); of `detail::FalsePositionMethod` (2421), which `AndersonBjorck`, `RegulaFalsi` and `Illinois` inherit; of `detail::DerivativeMethod` on a bracket (2473) and from a guess (2501), which `Newton` and `Halley` inherit | `expected<State, error>` | "holds the method's state or why it could not start: check it" |
+| roots | `advance` of the same methods (2258, 2331, 2400, 2610, 2756, 2818); of `detail::FalsePositionMethod` (2448); of `detail::DerivativeMethod` on a bracket (2489) and from a guess (2521) | `expected<void, error>` | "a step that failed is reported only here: check it" |
 | quadrature | `integrate` with a method that estimates (5326, 5481, 5522, 5560) | `expected<Integral<T>, Failure<T>>` | "holds the integral or why there is none: check it" |
 | quadrature | `integrate` with a fixed rule (5279, 5402) | `expected<T, error>` | the same |
 | quadrature | `GaussLegendre<N>::apply` (4917) | `expected<T, error>` | the same |
 | quadrature | `start` of `Romberg` (4971), `GaussKronrod<N>` (5072), `TanhSinh` (5210) | `expected<State, Failure<T>>` | "holds the method's state or why it could not start: check it" |
 | quadrature | `advance` and `settle` of the same (4988, 4999, 5093, 5109, 5233, 5247) | `expected<void, Failure<T>>` | "a step that failed is reported only here: check it" |
 
-The `detail` types that wrap a method for an observer (`Observed`) are internal and called by the library only: they
-are Phase 10.2's. A probe shows that the reason reaches the user's diagnostic on MSVC 19.52 (C4858), clang-cl 22,
-GCC 16 and Clang 22, for a function and for a member with an explicit object parameter; Emscripten's Clang was not
-run (Spike).
+D-17 covers every function that returns `std::expected` in the three modules. The members of
+`detail::FalsePositionMethod` and `detail::DerivativeMethod` are in the table because they are the public members of
+public methods. The free functions of `detail` and the `detail` types that wrap a method for an observer (`Observed`)
+are left out by the phase's boundary (internals are Phase 10.2's), not by D-17. A probe shows that the reason reaches
+the user's diagnostic on the five compilers, for a function and for a member with an explicit object parameter
+(Spike).
 
 ## Behaviour
 
@@ -291,7 +321,7 @@ Every refusal D-08 names, at 6210a6d. In each, fn has not been called, and `best
 | deriv | stencil: the step is below the resolution of x (x + h or x - h is x) | deriv.hpp:1247 | `non_finite` | `invalid_argument` |
 | deriv | stencil: two neighbouring points coincide | deriv.hpp:1269 | `non_finite` | `invalid_argument` |
 | deriv | two-node stencil: its two points coincide (`detail::difference`) | deriv.hpp:986 | `non_finite` | `invalid_argument` |
-| deriv | Ridders: no step of the caller's leaves two levels (B, Q3) | deriv.hpp:1526-1533, 1604, 1632 | `non_finite` | `invalid_argument` |
+| deriv | Ridders: the initial step leaves fewer than two consecutive levels (B, Q3) | deriv.hpp:1526-1533, 1604, 1632 | `non_finite`, after 0, 1 or 2 calls of fn | `invalid_argument`, no call |
 | roots | a tolerance negative or not finite | roots.hpp:582-584 | `non_finite` | `invalid_argument` |
 | roots | an end of the bracket not finite | roots.hpp:913-914 | `non_finite` | `invalid_argument` |
 | roots | the guess not finite | roots.hpp:3292 | `non_finite` | `invalid_argument` |
@@ -300,81 +330,143 @@ Every refusal D-08 names, at 6210a6d. In each, fn has not been called, and `best
 | quadrature | a NaN end | quadrature.hpp:5337 | `non_finite` | `invalid_argument` |
 | quadrature | an infinite end for a method that takes none | quadrature.hpp:5339 | `non_finite` | `invalid_argument` |
 | quadrature | a fixed rule: an end not finite | quadrature.hpp:5281 | `non_finite` | `invalid_argument` |
+| quadrature | `TanhSinh`: no point of T strictly inside the interval | quadrature.hpp:3685-3687 | `not_converged`, no `best` | `invalid_argument` (Q13) |
+| quadrature | `TanhSinh`: a half line whose centre, a + 1 or b - 1, rounds onto its end | quadrature.hpp:4056-4064 | `not_converged`, no `best` | `invalid_argument` (Q13) |
+| quadrature | `TanhSinh`, constant evaluation only: a half line with a large origin | quadrature.hpp:4070 | `non_finite` | `invalid_argument` (Q13) |
 
 - What stays `non_finite`, because fn has been called or the computation produced it: fn not finite at a point
   (deriv.hpp:1251, 1495, and inside the differences and sums; roots.hpp:923, fn at the caller's own ends, and every
   method's check of a new value; `search`'s fn(x0)); an overflow of a difference, a weighted sum or a tableau entry;
-  quadrature's checks inside its methods and of a method's result (5287, 5356).
+  quadrature's checks inside its methods and of a method's result (5287, 5356). The last includes a result of a
+  method of one's own whose estimate is finite and negative (`detail::sound`, 4747-4748): not a number that is not
+  finite, so the comment of `non_finite` names it as its own cause.
 - `detail::difference` (986) is shared with Ridders' first-derivative levels. There the driver's own check of the
   points comes first (1526-1533), so the entry it returns is reached from the two-node stencils only.
 - The clamps are unchanged (D-09): a tolerance that is finite and not negative is never refused. roots raises it to
   denorm_min and 2 eps and caps it at max / 4 and 1; quadrature caps `rel_tol` at 1 (5336).
-- Not yet checked, and Step 1 and Step 2 do it before they change a line: whether a method of roots or quadrature
-  refuses anything else before its first call of fn. By D-08's rule such a refusal is `invalid_argument`; each one
-  found is listed for the user first.
+- The numerics review checked the three headers for further refusals before fn: no method's `start` in roots refuses
+  anything before fn (Secant 2723, Steffensen 2793 and the bracketing ones), `prepare` refuses nothing else (a
+  degenerate bracket calls fn and is `no_sign_change`), and Romberg (1380) and GaussKronrod (1894-1899) call fn
+  before any refusal. The three rows of `TanhSinh` are what draft 1's table missed; D-08's list does not name them,
+  so they are Q13. A refusal found later, while a step is implemented, is listed for the user before it is changed.
 
 ### B. Ridders: `not_converged`, and a step that leaves no tableau (D-01, D-02, D-08)
 
-`detail::ridders` (deriv.hpp:1480) ends in one of these ways. The first three rows are specified by the decisions;
-successful runs are unchanged bit for bit.
+`detail::ridders` (deriv.hpp:1480) ends in one of these ways. Successful runs that pass the trust test are unchanged
+bit for bit.
 
 | Way out | Location | Today | Proposed |
 |---|---|---|---|
 | A tableau's result passes the trust test | 1619-1620 | success | success |
-| A tableau's result is untrusted, and the tableau stopped at the resolution of x | 1619-1620 | success | success: D-08 leaves this stop unchanged (but see Q12) |
+| A tableau's result is untrusted, and the tableau stopped at the resolution of x | 1619-1620 | success | `Failure{not_converged, best}`, best this result (Q12, recommended); by the letter of D-08, a success |
 | The levels run out, or a later tableau cannot form two levels, after an untrusted result | 1631 (`fallback`) | success, the untrusted result | `Failure{not_converged, best}`, best the same result (D-01, D-02) |
-| No tableau ever had two levels | 1632 | `non_finite` | see below (Q3) |
+| No tableau ever had two levels | 1632 | `non_finite` | `invalid_argument` with no call of fn where the step allows no two consecutive levels (Q3); otherwise `non_finite` |
 | fn(x) is not finite, where the rule has a node at x | 1495 | `non_finite` | `non_finite` |
 
-- Untrusted is today's test, unchanged: `4 abs_error >= |value|` and `abs_error > 64 floor`. `best` is the last
-  untrusted result, the one from the smallest steps, as `fallback` is today.
+- Untrusted is today's test, unchanged, in the code's own expression (1618): `abs_error >= |value| / 4` and
+  `abs_error / 64 > floor`. The tests use that expression: in radix 10 the quotient rounds, and `4 abs_error >=
+  |value|` can differ from it by an ulp. `best` is the last untrusted result, the one from the smallest steps.
+- **Q12's counterexample.** The Heaviside step at x = 1 (`test_ridders.cpp:313`) has the levels D_i = 1 / (2 h_i);
+  each tableau stalls after four levels with an untrusted result, and 1 + 2^-53 rounds to 1, so the resolution stop
+  comes at h = 2^-53. By the loop, an initial step of 2^-39 or 2^-42 ends in a tableau of two or three levels that
+  meets the resolution (the second row: a success by the letter), and 2^-40 or 2^-41 ends with one level, then
+  `fallback` (the third row: `not_converged`). Today all four are successes, untrusted, after 28, 26, 24 and 22 calls
+  (run on GCC; Spike). So with D-01 and D-08 read literally, the same function and the same kind of result alternate
+  between a success and `not_converged` as the step halves, and a success could still be untrusted. Q12 as
+  recommended makes every untrusted result `not_converged`: the `resolution` flag then leaves the return condition
+  at 1619, and one rule is left, that every Ridders success has passed the trust test.
+- **`BackwardRidders`** negates the result of the mirrored run for odd N through `.transform` only (1688-1691). The
+  `best` of a `not_converged` gets the same sign change, through `.transform_error`, as quadrature negates its
+  `best` for b < a (quadrature.hpp:5346-5350).
 - The last-but-one row is reached in two ways, which today share one entry. (1) The computation went non-finite at
-  every level: fn's values, or an overflow. That stays `non_finite`. (2) The caller's step leaves no two levels: the
-  first or the second step is below the resolution of x, or no step of the 32 fits below the largest value (x = max).
-  That is D-08's "a step below the resolution of x" and "a point that would overflow". But a rule with a node at x
-  (an even N, or a one-sided base) evaluates fn(x) at 1494 before the first level is checked, so today fn has been
-  called once when the step is refused; for an odd N on a central base it has not.
-- **Proposed (Q3):** the levels the step allows are checked before fn(x) is evaluated. The steps tried are always
-  h, h / 2, h / 4, ..., one per level of the 32; the check walks them with the tests the levels use (`fits`, the
-  points differ) and no call of fn. If no two consecutive steps pass, the result is `invalid_argument` and fn has not
-  been called, for every N and base. Otherwise the run is today's. Line 1632 is then reached only after a level went
-  non-finite, so `non_finite` means what D-08 says. One combination changes beyond the entry: a step that is too
-  small where fn(x) is not finite was `non_finite` after one call and becomes `invalid_argument` after none.
+  every level: fn's values, or an overflow. That stays `non_finite`. (2) The caller's step leaves no two consecutive
+  levels: a step, or the one after it, is below the resolution of x, or no step of the 32 fits below the largest
+  value (x = max). That is D-08's "a step below the resolution of x" and "a point that would overflow". But today fn
+  has often been called when the step is refused: once, at 1494, for a rule with a node at x (an even N, or a
+  one-sided base); twice for an odd N on the central base where the first level forms and the second does not
+  (Ridders, N = 1, x = 1, h = 2^-52: `non_finite` after 2 calls; N = 2 with h = 1e-300: after 1 call; both run).
+  Draft 1's sentence that fn was not called for an odd N on the central base was wrong.
+- **Proposed (Q3): the levels the step allows are checked before fn is called.** The check of one step is one
+  `detail` function, used by the level loop (where it is inline today, 1526-1533) and by this walk, so the two cannot
+  drift: the step is positive, its points fit (`fits`), and the points x + k h, k from lo to hi, differ from their
+  neighbours. The walk mirrors the loop exactly:
+  - It forms the steps as the loop does, each as `T(h_k / T(2))` from the one before (not as h / 2^k: halving can
+    round in a decimal T), and counts at most 32, the levels' budget.
+  - It stops at the first step that is not positive or whose points coincide, as the loop stops there (`resolution`).
+  - A step whose points do not fit uses one of the 32 and passes no level, as in the loop.
+  - It returns at the first two consecutive steps that pass. Usually that is the first two, so the walk costs two
+    checks and no call of fn.
+  If no two consecutive steps pass, the result is `invalid_argument`, and fn has not been called, for every N and
+  base. Otherwise the run is today's. The walk is exact (numerics review): every step uses one unit of the budget
+  whatever fn returns, both kinds of restart continue at h_i / 2, and `fits` is monotone in h, so "no two consecutive
+  passing steps" holds exactly when line 1632 is reached whatever fn returns. Line 1632 is then reached only after a
+  level went non-finite, so `non_finite` means what D-08 says, and no successful run changes. What changes beyond
+  the entry: the calls of fn before the refusal go to 0, and a step that is too small where fn(x) is not finite was
+  `non_finite` after one call and becomes `invalid_argument` after none.
 
 ### C. roots: what `best` holds (D-04)
 
-- `best` is filled from **the last step that passed the loop's checks with a sign change** (`detail::run`,
-  roots.hpp:3207): its point, and as `abs_error` the expression a success uses, the smaller of the bound on the
-  bracket's width and the bound on the distance from the point to the farther end. Both bound the distance from the
-  point to the sign change, so `abs_error` keeps meaning a bound; it does not meet the tolerance.
-- On a bracket, **the caller's validated bracket is the first checked bracket** (after zero first): where the
-  method's `start` fails before any step, `best` is the end with the smaller |fn|, with the bound on the width.
-- So `best` is filled when fn returns a value that is not finite at a point the method tries, when a method of one's
-  own breaks the contract or returns an error of its own (`invalid_step`, or what it returns), and at the cap from a
-  guess if a sign change was found on the way. A sign change found from a guess and left behind by a later step is
-  kept: the bracket still holds a sign change of fn.
+- `best` is **one value**, kept by the driver. On a bracket, `on_bracket` seeds it from the caller's validated
+  bracket, which is the first checked bracket (the `Start` after zero first, where a bracket around 0 has been
+  halved): the end with the smaller |fn|, the lower end where they are equal, with the bound on the width. From a
+  guess it starts empty. `detail::run` (roots.hpp:3207) then replaces it at **each step that passes the loop's
+  checks with a sign change**: the step's point, and as `abs_error` the expression a success uses, the smaller of
+  the bound on the bracket's width and the bound on the distance from the point to the farther end. Both bound the
+  distance from the point to the sign change, so `abs_error` keeps meaning a bound; it does not meet the tolerance.
+- When the solve fails, the `Failure` holds that value. So `best` is filled when fn returns a value that is not
+  finite at a point the method tries, when a method of one's own breaks the contract (`invalid_step`), where its
+  `start` fails on a bracket, and at the cap from a guess if a sign change was found on the way.
+- A sign change found from a guess and left behind by a later step is kept: the bracket still holds a sign change of
+  fn. This is why `best` is its own value: `run` resets `previous` at a step without a sign change (3243), and the
+  cap fires only there.
 - `best` is empty for `invalid_argument`, for fn not finite at the caller's own ends, for `no_sign_change`, from a
-  guess before any sign change, and always from `search` (D-04).
+  guess before any sign change, and always from `search` (D-04). The first three arise before the seed exists.
+- **The reasons a method returns** (Q4). The protocol lets a method return `non_finite` and `not_converged` (2933).
+  `run` passes any reason through today (3247-3248), so a method of one's own that returned `invalid_argument` or
+  `no_sign_change` from `advance` after two bracketed steps would give that reason with a `best`, after fn was
+  called: against D-08 and the comment of `Failure`. The driver therefore turns any other reason a method returns,
+  from `start` or `advance`, into `invalid_step` (it broke the contract), which keeps its `best`.
+- **Reached only by a method of one's own** (simplicity review): a `start` that fails on a bracket (the library's
+  never do: 2228, 2305, 2364, 2576, and the inherited 2421 and 2473) and the cap with a sign change kept (the
+  library's open methods hand over to Brent at the first sign change, and the bracket loop has no cap). The library's
+  own model of `best` is fn turning non-finite mid-solve. The other two are D-04's written requirement ("a method of
+  one's own breaks the contract, a cap") and are tested with a scripted method.
 - The loop must keep `best` itself, before it calls `advance`: a failed `advance` may leave the state changed.
 - The method protocol keeps returning `error` (Q4); `on_bracket`, `on_guess` and `run` build the `Failure`.
 
 ### D. roots and a failed derivative (D-06)
 
 roots reads a derivative callable's result only through `*r`: a failed `std::expected`, whatever its error type, is
-"no usable step", as today. With a bracket the safeguard takes the step. From a guess the solve may now end in
-`not_converged` where Newton once stepped on Ridders' untrusted slope, returned as a success. Tests that relied on
-the old behaviour are updated, not the rule. No code in roots.hpp changes for this.
+stored as 0 (`derivative_value`, roots.hpp:831), as today. So a failed f' leaves no Newton step: with a bracket the
+safeguard takes the step, and from a guess the solve ends in `not_converged`. A failed f'' leaves Halley with
+Newton's step, which is usable, so that solve goes on (`docs/roots/design.md` 133-136). What changes is deriv's side:
+from a guess, a solve may now end in `not_converged` where Newton once stepped on Ridders' untrusted slope, returned
+as a success (run: from the guess 1 on H(x - 1) + x - 3, today's derivative at the guess is an untrusted 1.0e10 and
+Newton returns the root 2; with a derivative that fails there, `not_converged`). Tests that relied on the old
+behaviour are updated, not the rule. No code in roots.hpp changes for this; `docs/roots/design.md` 136 ("Final for
+behaviour: an error later would turn roots found today into errors") records that D-06 accepts exactly that for
+Ridders' untrusted results.
 
 ### E. `derivative_of` with options (D-14)
 
-- The callable stores `Options<S>`: S is deduced from an `Options<S>` argument and is double for a braced list. A
-  call at x of type T converts the stored step to T and returns `derivative<M, N>(fn, x, Options<T>{...})`.
-- Bit for bit, d(x) equals `derivative<M, N>(fn, x, options)` whenever S holds the step as T would: S the type of x,
-  or a double step for any T. The spike compared them in seven types on the five toolchains.
-- Two cases follow from "double for a braced list" (Spike, findings 2 and 3). `derivative_of(fn, {.step = h})` with
-  a long double h stores it as a double, silently, and then differs from `derivative` where long double is wider.
-  With a multiprecision h it does not compile. In both the caller names the type:
-  `derivative_of(fn, Options<T>{.step = h})`, which is bit for bit in every type tested. The documentation says so.
+- The callable stores a copy of fn and `Options<S>`. S is deduced from an `Options<S>` argument; for a braced list,
+  and where no options are given, it is long double (Q2).
+- d(x), for x of type T, is `derivative<M, N>(fn, x, {.step = T(*options.step)})`, an empty step staying empty, bit
+  for bit. It runs the body `derivative` runs, never the public overloads: their overload resolution would select the
+  deprecated twin for a coarse type above f', and that warning would fire inside a header of roots, where the user
+  cannot silence it (`docs/deriv/design.md` 129-134).
+- d(x) requires that S converts to T implicitly (`std::convertible_to<S const &, T>`), beside today's two
+  conditions, and converts explicitly. So it compiles exactly when `derivative(fn, x, {.step = s})` with an s of
+  type S does, the failure appears at the call, and no step is narrowed without the caller having named a narrower
+  type: a stored `cpp_bin_float_50` step called at a double x is rejected, as `derivative(fn, 1.0, {.step = hm})` is.
+- **What D-14's identity is.** D-14 writes d(x) as `derivative<M, N>(fn, x, options)`. That call type-checks only
+  when S is T: `Options<S>` is an aggregate and does not convert to `Options<T>`. The specification above states the
+  identity through the step. It holds, bit for bit, for every step the stored type holds exactly: with S long double,
+  a braced step of any built-in type, on every toolchain; and `Options<T>{.step = h}` in every type (spike, second
+  run).
+- **A braced multiprecision step does not compile**: `derivative_of(fn, {.step = hm})` has S long double, to which
+  a multiprecision type converts only explicitly. The caller names the type: `derivative_of(fn, Options<T>{.step =
+  hm})`. This is D-14's own call form, for the types the library is made for, so it is put to the user in Q2.
 
 ### F. Versioning (D-15, D-16)
 
@@ -389,9 +481,12 @@ Nothing else of the compatibility policy is written in this phase (D-16).
 
 `.scratch/spikes/phase10.1-options/` (git-ignored), against the headers at 6210a6d: `spike.cpp` mirrors the proposed
 `Options`, `derivative` and `derivative_of` in a namespace of its own and calls today's `nxx::deriv`; the full record
-is its `RESULTS.md`. Cases 1 to 4 run for `Central<2>` and `Ridders` on exp at 1 in float, double, long double,
-`cpp_bin_float_50` and `cpp_dec_float_50`, each multiprecision type with and without expression templates: 84
+of both runs is its `RESULTS.md`. Cases 1 to 4 run for `Central<2>` and `Ridders` on exp at 1 in float, double, long
+double, `cpp_bin_float_50` and `cpp_dec_float_50`, each multiprecision type with and without expression templates: 84
 comparisons per toolchain, each bit for bit against today's call.
+
+**The first run (draft 1)**: `derivative` calling today's two public overloads, `derivative_of` storing `Options<S>`
+with S double for a braced list and no constraint on the call.
 
 | Toolchain | 1 `{.step = 1e-3}` | 2 `{}` | 3 `{.step = h}`, h a T | 4 `derivative_of` | 5 positional rejected | 6 `static_assert` |
 |---|---|---|---|---|---|---|
@@ -412,41 +507,87 @@ comparisons per toolchain, each bit for bit against today's call.
    though the call written out is rejected (C2664): a negative compile test of a braced form cannot go through a
    concept on cl.
 
-Also probed (`probe_nodiscard.cpp`): the `[[nodiscard]]` reason is printed by cl, clang-cl, GCC and Clang.
-Not built: other forms of `derivative_of`'s stored type (Q2).
+**The second run (draft 2)**, required because the reviews changed the form of `derivative_of` (S1, U1, U5) and of
+`derivative`'s body (S6): the one body, the call operator constrained on `std::convertible_to<S const &, T>` with
+an explicit conversion, a float literal for a float step, and two programs from the one source, form a (S double for
+a braced list) and form b (S long double). Judged per toolchain: the 84 comparisons; case 4b, d(x) against
+`derivative(fn, x, {.step = h})` for a braced h = 1/3 of each built-in type the stored type holds; case 8, two.
+
+| Toolchain | Form a, S double | Form a, a braced long double step | Form b, S long double |
+|---|---|---|---|
+| gcc (GCC 16.1.0, long double 64 digits) | 90 of 90 | differs (stored as a double) | 92 of 92 |
+| clang (Clang 23.1.7, 64 digits) | 90 of 90 | differs | 92 of 92 |
+| emscripten (6.0.13, 113 digits) | 90 of 90 | differs | 92 of 92 |
+| cl (MSVC 19.52.37032, 53 digits) | 92 of 92 | the same (long double is double) | 92 of 92 |
+| clang-cl (22.1.3, 53 digits) | 92 of 92 | the same | 92 of 92 |
+
+- **All five toolchains pass, both forms.** The one body gives today's results bit for bit (S6).
+- **Form b removes finding 2**: a braced step of any built-in type is stored exactly, and d(x) equals `derivative`
+  bit for bit on every toolchain. A double literal still reproduces today's `T(1e-3)` in the four multiprecision
+  types. Finding 3 stands in both forms: a braced multiprecision step needs `Options<T>{...}`.
+- **The constraint** (case 7, `static_assert`s on the five): d(x) is callable for the built-in S and T in every
+  combination tried, for the default S at each multiprecision T, and for S = T; a stored `cpp_bin_float_50` or
+  `cpp_dec_float_50` step at a double or float x is rejected. The concept is over a plain call, and cl agrees there;
+  the call written out is rejected by cl (C3889) and GCC.
+- **Case 8**: `derivative_of(fn, Options<float>{.step = 0.25f})(1.0)` and f'' in float through the factory compile
+  without a warning under warnings as errors on the five.
+- **Case 9**: `Options{.step = h}` does not deduce its argument on any of the five (cl C2641): spell `Options<T>`.
+- cl's concept over a braced list is still unreliable: the negative compile tests go through plain calls.
+
+Also run:
+- `probe_nodiscard.cpp`: the `[[nodiscard]]` reason is printed by cl 19.52 (C4858), clang-cl 22, GCC 16, Clang 22
+  and Emscripten's Clang 24, for a function and for a member with an explicit object parameter.
+- `probe_ridders.cpp` (GCC): today's behaviour for the reviews' counterexamples, quoted in B and D.
 
 ## The work, in steps
 
 Each step is one plan: code, tests and comments together, every caller updated in the same step so that the tree
-builds, then the user's approval before the next. The order is Q11.
+builds, then the user's approval before the next. The order is Q11. Each step that changes an enumeration ends with
+two sweeps of its header: `grep -n non_finite include/numerixx/<module>.hpp`, every hit classified by the rule and
+reworded where it names a refusal; and a grep that no public declaration returning `std::expected` is left without
+a reason.
 
 **Step 1. quadrature: `invalid_argument` and the reasons** (D-07, D-08, D-09, D-17)
 - [ ] The error rule in `docs/design.md` (Errors): the three entries and what each means
-- [ ] `error::invalid_argument`, `detail::name`, the four refusals of A; the reasons of the D-17 table
+- [ ] `error::invalid_argument`, `detail::name`, the four refusals of A; `integrate`'s local split in two; the
+      reasons of the D-17 table
+- [ ] `TanhSinh`'s three refusals as Q13 is answered, with the protocol's text on `exhausted` (254) if they change
 - [ ] Tests (below); every caller in tests, demo and the manual's examples
-- [ ] The Doxygen comments; `docs/quadrature/design.md`; the docs build
+- [ ] The Doxygen comments, with the two sweeps (4440, 4517 and 5371 among the hits); `docs/quadrature/design.md`;
+      the docs build
 - [ ] The GCC test gate (`sh .planning/scripts/test.sh`)
 - [ ] The user's approval
 
 **Step 2. roots: `Failure`, `best`, `invalid_argument`, the reasons** (D-03, D-04, D-05, D-07, D-08, D-09, D-17)
-- [ ] `Failure<T>`, its formatter, `detail::name`; `solve` and `search` return it; `best` as in C
-- [ ] The four refusals of A; the reasons of the D-17 table
+- [ ] `Failure<T>`, its formatter, `detail::name`; `solve` and `search` return it; `best` as in C, one value; a
+      reason the protocol does not allow becomes `invalid_step` (Q4)
+- [ ] The four refusals of A; the reasons of the D-17 table, the inherited members included
 - [ ] Tests (below); every caller in tests, demo, the manual's examples and the book's examples
-- [ ] The Doxygen comments; `docs/roots/design.md`; the docs build
+- [ ] The Doxygen comments, with the two sweeps; `docs/roots/design.md`; the docs build
 - [ ] The GCC test gate
 - [ ] The user's approval
 
 **Step 3. deriv: `Failure`, `not_converged`, `invalid_argument`** (D-01, D-02, D-05, D-06, D-07, D-08)
-- [ ] `Failure<T>`, its formatter, `detail::name`; `derivative` returns it; Ridders as in B; the refusals of A
+- [ ] `Failure<T>`, its formatter, `detail::name` with the `error` formatter delegating to it; `derivative` returns
+      it; the refusals of A
+- [ ] Ridders as in B: the one check of a step shared by the loop and the walk (Q3); `not_converged` (Q12);
+      `BackwardRidders`' `best` negated for odd N
+- [ ] A scratch harness, not committed: the outputs of the header at 6210a6d and of the new one, in hexadecimal,
+      over the inputs of the Ridders tests; every success that passes the trust test is identical, and every `best`
+      equals the result the old header returned as a success
 - [ ] Tests (below), with roots' tests on a failed derivative (D); every caller
-- [ ] The Doxygen comments; `docs/deriv/design.md`; the docs build
+- [ ] The Doxygen comments, with the sweep (1721-1722, 1796-1804 and 1961 among the hits); `docs/deriv/design.md`
+      (48-50, 110-112); `docs/roots/design.md` 133-136 (D); the docs build
 - [ ] The GCC test gate
 - [ ] The user's approval
 
 **Step 4. deriv: `Options` and `derivative_of(fn, options)`, the reasons** (D-10, D-11, D-12, D-13, D-14, D-17)
-- [ ] `Options<T>`; the two `derivative` overloads; `derivative_of` and its callable; the reasons
-- [ ] Every positional step rewritten to `{.step = h}`; a float step given as a float
-- [ ] Tests (below); the Doxygen comments; `docs/deriv/design.md`; the docs build
+- [ ] `Options<T>`; the two `derivative` overloads over the one body, `detail::derivative_default` removed;
+      `derivative_of` and its callable with the constraint; the reasons
+- [ ] Every positional step rewritten to `{.step = h}`; a float step given as a float; the three lambdas that pass a
+      step to a derivative callable rewritten to `derivative_of(fn, {.step = h})`
+- [ ] Tests (below); the Doxygen comments, with the sweep for reasons; `docs/deriv/design.md`, with the note on a
+      float step and the compilers; the docs build
 - [ ] The GCC test gate
 - [ ] The user's approval
 
@@ -460,45 +601,74 @@ builds, then the user's approval before the next. The order is Q11.
 - [ ] The five toolchains (`sh .planning/scripts/check-toolchains.sh`), `lint_full` and `lint_cppcheck`
 - [ ] The push, with the user's approval, and CI
 - [ ] The Codex review of the phase's commits; each finding reproduced; the adopted ones recorded here
-- [ ] The backlog entries this phase closes removed (Deferred)
+- [ ] The backlog entries this phase closes removed, and the ones it defers added (Deferred)
 
 ## Tests
 
 Reference values come from closed forms or independent high-precision values, never from Numerixx. For an error case
-the reference is the rule of this document, with a counted fn that proves how often fn was called. A case that is a
-constant expression has a `static_assert` beside its run-time check. The types of a new behaviour: float, double,
-long double, `cpp_bin_float_50` with and without expression templates, `cpp_dec_float_50`.
+the reference is the rule of this document, with a counted fn that proves how often fn was called; each count is
+derived in a comment beside it. A case that is a constant expression has a `static_assert` beside its run-time
+check. The types of a new behaviour: float, double, long double, `cpp_bin_float_50` with and without expression
+templates, `cpp_dec_float_50`.
 
 - **Step 1.** Each refusal of A for every method (the edge template of `test_quadrature_kronrod.cpp`, the fixed
-  rules, a method of one's own): `invalid_argument`, `best` empty, fn not called, in double and `cpp_bin_float_50`.
-  A tolerance beyond the useful range is still clamped, not refused (D-09): `rel_tol = 2` gives the result of
-  `rel_tol = 1`. fn not finite stays `non_finite`. The formatter writes `invalid_argument`.
-- **Step 2.** Each refusal of A, from a bracket, from a guess and from `search`, with a counted fn. `best` (C): fn
-  NaN at Bisection's second midpoint on a bracket whose sign change is known in closed form: `best->value` lies in
-  the last bracket and `|best->value - root| <= best->abs_error`, the root from the closed form, no tolerance beyond
-  that bound; a scripted method that breaks the contract after two bracketed steps: `best` is the second step's
-  point; `start` failing: the end with the smaller |fn|; from a guess before a sign change, `no_sign_change`, and
-  `search`: empty. `search(...).and_then(solve)` compiles and gives the root (a `static_assert` too). The formatter
-  of `Failure`. In double; the `best` bound also in `cpp_bin_float_50` and `cpp_dec_float_50`.
-- **Step 3.** The refusals of A for every stencil and Ridders base, fn not called (for Ridders with every N, Q3).
-  `not_converged`: the Heaviside step at 0 (today's capped case, 64 calls) and log at 1e-12 with `ForwardRidders`
-  (1 + 32 N calls): `best` holds today's value, with `4 abs_error >= |value|`; these counts are today's, so the run
-  is shown unchanged. Every successful Ridders result of the existing suite is unchanged, bit for bit (the suite
-  itself). Newton with `derivative_of<Ridders>` of a function whose derivative is `not_converged`: on a bracket the
-  root is found within the bound; from a guess `not_converged` (D-06). In the six types where the behaviour is new.
+  rules, a method of one's own): `invalid_argument`, `best` empty, fn not called, in the six types. A tolerance
+  beyond the useful range is still clamped, not refused (D-09): `rel_tol = 2` gives the result of `rel_tol = 1`. fn
+  not finite stays `non_finite`. A method of one's own that returns a broken result, one not finite and one with a
+  finite negative estimate, gives `non_finite` with `best` empty: this pins the split local. `TanhSinh`'s three
+  refusals as Q13 is answered, with the observer's reports. The formatter writes `invalid_argument`.
+- **Step 2.** Each refusal of A, from a bracket, from a guess and from `search`, with a counted fn, in the six types.
+  The clamps (D-09), each with a `static_assert`: `abs_tol = -0.0` and `abs_tol = 0` are clamped, not refused;
+  `abs_tol = -denorm_min` is `invalid_argument`; `rel_tol = 2` behaves as `rel_tol = 1`. `best` (C), on dyadic
+  brackets, where every point and every distance bound is exact (roots.hpp:646), so each case asserts the exact
+  `Root{point, abs_error}` derived by hand, with a `static_assert` twin (fn returning `quiet_NaN()` is a constant):
+  fn NaN at Bisection's second midpoint; a scripted method that breaks the contract after two bracketed steps
+  (`best` is the second step's point); a scripted method whose `start` fails (the end with the smaller |fn|, and the
+  lower end where they tie); a scripted method that returns `invalid_argument` or `no_sign_change` from `advance`
+  after two bracketed steps (`invalid_step`, with that `best`); a scripted open method at the cap after a sign
+  change. Empty `best`: from a guess before a sign change, where the solve ends in `not_converged` (Newton on
+  x^2 + 1 from 0.5); `no_sign_change` on a bracket; always from `search`. `search(...).and_then(solve)` compiles and
+  gives the root (a `static_assert` too). The formatter of `Failure`. The `best` bound also in `cpp_bin_float_50`
+  and `cpp_dec_float_50`.
+- **Step 3.**
+  - The refusals of A for every stencil and Ridders base, fn not called. For Ridders, with every N: a step far below
+    the resolution in the six types (h = 1e-300 at x = 1; in `cpp_dec_float_50` the guard digits move the threshold
+    where x + h is x away from eps, so only this case runs there), and the boundary in the binary types, where the
+    threshold is known exactly: N = 1 at x = 1 with h = 2^-52, where the first step passes and the second does not,
+    0 calls where today there are 2.
+  - A generated test of the walk against the loop, with its seed printed: for x and h drawn over the range of
+    double, and fn finite and far from overflow, the result is `invalid_argument` exactly when fn was not called,
+    and never `non_finite`.
+  - `not_converged`, each count derived in a comment. The Heaviside step at 0 with the default step: 32 levels of 2
+    points, 64 calls; the levels are D_i = 1 / (2 h_i) in closed form, each tableau stalls after four, and `best` is
+    the last tableau's first extrapolated entry, 7/3 of its first level, to a few eps. The Heaviside step at 1 with
+    h = 2^-39 and 2^-40: 14 and 13 levels, 28 and 26 calls; with Q12 as recommended both are `not_converged`, with
+    `best` 7/3 of 2^50 and of 2^47; by the letter of D-08 the first is a success. log at 1e-12 with
+    `ForwardRidders`: 1 + 32 N calls, the steps staying far above the resolution of 1e-12; `best` is present with
+    `abs_error >= |value| / 4`, and its value is compared with the prototype `ridders5.py` where the prototype gives
+    one (as `test_onesided.cpp` 299-317), never with a value taken from Numerixx.
+  - `BackwardRidders`: the `best` of fn(-t) at -x equals `ForwardRidders`' `best` at x, negated for odd N, bit for
+    bit (log at 1e-12; the pattern of `test_onesided.cpp` 371-386).
+  - Unchanged results: the suite checks tolerances, so the bit-for-bit claim is shown by the scratch harness of
+    the step, over the suite's inputs.
+  - D-06, on H(x - 1) + x - 3, whose root is 2 exactly, with `derivative_of<Ridders>`: a wrapper around the
+    callable asserts that the derivative at the guess 1, at the jump, returned `not_converged`; from the guess the
+    solve is `not_converged` (today: the root 2, on the untrusted slope); on the bracket [1, 3] the root is 2 within
+    the bound. Halley with an f'' that fails still converges, by Newton's steps.
+  - In the six types where the behaviour is new.
 - **Step 4.** `{.step = h}` against the closed-form derivative with the tolerances the positional cases have today
   (the calls are rewritten, the references and tolerances stay). `Options{} == Options{}` and an empty step equals
-  `default_step` (the existing agreement test). `derivative_of(fn, options)(x) == derivative(fn, x, options)`, bit
-  for bit, in the six types, with a double step and with `Options<T>{...}`. Negative compile tests through concept
-  templates: `derivative(fn, x, h)` with a positional step is rejected. The float precision warning follows the
-  signature (`tests/precision_warning.cpp`).
+  `default_step` (the existing agreement test). `derivative_of(fn, options)(x) == derivative(fn, x, {.step = h})`,
+  bit for bit, in the six types: with a double step, with a braced step of each built-in type, and with
+  `Options<T>{...}`. `derivative_of(fn, Options<float>{...})(1.0)` and f'' in float through the callable compile
+  without a warning. Negative compile tests through concepts over plain calls (never over a braced list, which cl's
+  concepts misreport): `derivative(fn, x, h)` with a positional step is rejected; a callable with a stored
+  multiprecision step is not callable at a double x. The float precision warning follows the signature
+  (`tests/precision_warning.cpp`).
 - **Step 5.** `root_epsilon<1, T>` is rejected, through a concept template; `root_epsilon<2, T>` is unchanged. The
-  axioms, in each tested type: x radix and x / radix against the exact value from the type's exponent functions or a
-  wider type; `-(a + b) == (-a) + (-b)` for values that round; x - y for y / 2 <= x <= 2 y against the exact
-  difference in a wider type (`cpp_bin_float_100` for the 50-digit types, the 50-digit types for the built-in ones).
-- **The reasons (D-17, Q9).** `tests/nodiscard_warning.cpp`, built by tests that must fail, like
-  `tests/precision_warning.cpp`: one case per module discards a result, and its build must fail with the module's
-  reason in the output; a control case that uses the results builds. The cases arrive with Steps 1, 2 and 4.
+  axioms are documented, not tested (Q10).
+- **The reasons (D-17, Q9).** No test: the probe shows that each of the five compilers prints the reason, and each
+  step's grep shows that no declaration is without one.
 
 Existing expectations that change (file:line at 6210a6d). In roots and deriv every comparison with an error also
 changes its form, since `r == std::unexpected(error::x)` no longer compiles against a `Failure`.
@@ -507,8 +677,10 @@ changes its form, since `r == std::unexpected(error::x)` no longer compiles agai
   138, 149-150, 154-155, 163-167, 281-282, 295-297, 301-306; `test_orders.cpp` 498-499; `test_onesided.cpp` 421,
   423, 425, 427; `test_ridders.cpp` 129-131, 133-134, 297-299, 305, 308, 310; `test_deriv_of.cpp` 63.
 - With Q3 as recommended, the counts of `test_onesided.cpp` 421-426 go from 1 call to 0.
-- Success to `not_converged` with `best`: `test_ridders.cpp` 145-146 and 321-328; `test_onesided.cpp` 299-309. Any
-  other case that today passes on an untrusted result shows when Step 3 runs the suite, and is listed then.
+- Success to `not_converged` with `best`: `test_ridders.cpp` 145-147 and 186-189 (the `opposite_change` result, which
+  leaves through `fallback`), 321-328; `test_onesided.cpp` 299-309; with Q12 as recommended also `test_ridders.cpp`
+  313-319. Any other case that today passes on an untrusted result shows when Step 3 runs the suite, and is listed
+  then.
 - Staying `non_finite`: `test_deriv.cpp` 52-53, 121, 124, 129; `test_stencils.cpp` 133-134, 242, 287;
   `test_orders.cpp` 287-298, 362-364, 453-482, 526-535; `test_onesided.cpp` 257, 268, 401-416; `test_ridders.cpp`
   132, 302; `test_deriv_of.cpp` 141-142.
@@ -521,6 +693,9 @@ changes its form, since `r == std::unexpected(error::x)` no longer compiles agai
   `test_quadrature_infinite.cpp` 129-134, 138-139, 712; `test_quadrature_kronrod.cpp` 857 and the loops after it;
   `test_quadrature_protocol.cpp` 561-564, 582, 961. The rest of the 101 lines there that name `non_finite` are
   values of fn, overflows and broken results, and stay; Step 1 classifies each by the rule.
+- With Q13 as recommended, `not_converged` to `invalid_argument`, and one exhausted report to none:
+  `test_quadrature_tanh_sinh.cpp` 420-427, 571; `test_quadrature_infinite.cpp` 469;
+  `test_quadrature_infinite_capped.cpp` 64-73; `test_quadrature_kronrod.cpp` 976-994.
 
 ## Callers
 
@@ -540,6 +715,9 @@ book's examples are tests, so they change with the step that breaks them.
   `quadrature/costs.md` 24, 86-92 (the table's entries for an infinite end); `quadrature/infinite-intervals.md` 32;
   `quadrature/method-of-your-own.md` 54; `quadrature/handle-failures.md` 25; `quadrature/index.md` 140. The pages
   that show `r.error()` of roots and deriv change with their examples.
+- **The headers' own text.** Beyond the Errors paragraphs: quadrature.hpp 4440, 4517, 5371; deriv.hpp 1721-1722
+  (`default_step`'s return), 1796-1804, 1961; `docs/deriv/design.md` 48-50 and 110-112. Each step's sweep finds the
+  rest.
 - **The book (Q6).** 37 lines in `docs/deriv-book/chapters` name `non_finite` or the positional step, among them the
   API chapter (`08-api.tex` 25, 98-122, 189-195), "Using" (`07-using.tex` 27, 55-64) and the quick reference.
 - **Phase 10's roots chapter** (stage 4 of 7) is in progress on the same examples: its later stages use the new
@@ -550,23 +728,37 @@ book's examples are tests, so they change with the step that breaks them.
 
 - **Q1. One document for the three modules, here.** The roadmap's criterion 1 writes
   `docs/<module>/PHASE10.1_API.md`. Recommended: this one document, with a pointer from each module's `design.md`.
-- **Q2. `derivative_of` stores `Options<S>`, S double for a braced list** (the form the spike proved; E).
-  Recommended: yes, with the rule documented: a step of another type is given as `Options<T>{.step = h}`. The
-  alternatives were not built and need a spike first: S long double for a braced list, which removes the silent
-  narrowing of a long double step where that type is wider; or T named at the factory, `derivative_of<M, N, T>`.
+- **Q2. `derivative_of`: the stored step, and D-14's call form** (E; S1, U1, U5). Two things to decide.
+  (1) The type of a braced step. Recommended, changed from draft 1 by the review: **long double** (form b). The
+  spike's second run built both: with double (draft 1), `derivative_of(fn, {.step = h})` with a long double h is
+  stored as a double without a warning and differs from `derivative` on gcc, clang and emscripten; with long double
+  every braced built-in step is exact and d(x) equals `derivative` bit for bit on the five toolchains, at no cost in
+  the API. The simplicity review would keep double and defer long double, as a change that breaks no caller later.
+  (2) D-14 writes `derivative_of<M, N>(fn, {.step = h})` and "d(x) is `derivative<M, N>(fn, x, options)` bit for
+  bit". Neither holds as written for a multiprecision step: the braced form does not compile (S is a built-in type
+  for a braced list), and `Options<S>` is not `Options<T>`. Recommended: the caller writes `derivative_of(fn,
+  Options<T>{.step = h})` for a step of a multiprecision type, the identity is stated through the step (E), and the
+  call is constrained so that a stored step is never narrowed silently. The alternative that keeps the braced form
+  for every type names T at the factory, `derivative_of<M, N, T>(fn, {.step = h})`: one more template parameter, and
+  a callable for one T only; it was not built.
 - **Q3. Ridders, a step that leaves no two levels.** D-08 gives `invalid_argument` to what is refused before fn is
-  called, and says `non_finite` is only the computation. Today fn(x) is evaluated first for an even N and for the
-  one-sided methods, so the two sentences meet (B). Recommended: check the levels before fn(x), which gives
-  `invalid_argument` with no call for every N and base, and changes no successful run. The alternative keeps the
-  order: `invalid_argument` only where fn was not called (odd N, central), and `non_finite` after the one call
-  elsewhere, though nothing was non-finite.
-- **Q4. roots' method protocol keeps `error`.** Recommended: yes. The loop holds the checked bracket, so it builds
-  the `Failure`; methods of one's own written to Phase 7's protocol keep compiling. (quadrature's protocol returns
-  `Failure` because there the method owns its best estimate.)
+  called, and says `non_finite` is only the computation. Today fn is called once or twice before such a step is
+  refused (B). Recommended: check the levels before fn is called, with the one check the loop uses, which gives
+  `invalid_argument` with no call for every N and base, and changes no successful run. Draft 1's alternative (keep
+  the order: `invalid_argument` only where fn was not called, `non_finite` elsewhere) is not open under D-08: it
+  returns `non_finite` where nothing was non-finite (Ridders, N = 2, x = 1, h = 1e-300; S5), so choosing it means
+  amending D-08.
+- **Q4. roots' method protocol keeps `error`, and a reason it does not allow becomes `invalid_step`.** Recommended:
+  yes to both. The loop holds the checked bracket, so it builds the `Failure`; methods of one's own written to Phase
+  7's protocol keep compiling. (quadrature's protocol returns `Failure` because there the method owns its best
+  estimate.) The protocol allows a method `non_finite` and `not_converged`; any other reason it returns becomes
+  `invalid_step`, with `best` kept (C; N4). The alternative passes the reason through, as today, and empties `best`
+  for it; `invalid_argument` could then be returned after fn was called.
 - **Q5. roots' `best`: the point and the bound** (C). Recommended: the point of the last step that passed the checks
   with a sign change, with the success's bound; the caller's validated bracket as the first checked bracket, its
-  end with the smaller |fn| and the width. The alternative leaves `best` empty until a step has passed, which is
-  simpler by one case and drops the bracket where a method fails at its first point.
+  end with the smaller |fn| and the width. Draft 1's alternative (`best` empty until a step has passed) is not open
+  under D-04, which fills `best` wherever a checked bracket with a sign change exists at the failure (S4): choosing
+  it means amending D-04.
 - **Q6. The deriv book.** Recommended: its example sources and their tests only, in the step that breaks them; the
   text and the PDF wait for Phase 12, which rebuilds the book. The alternative corrects the 37 lines and re-releases
   the PDF now.
@@ -574,29 +766,142 @@ book's examples are tests, so they change with the step that breaks them.
   behaviour, so that the manual never states what the code does not do. The alternative leaves them to Phases 10
   and 11.
 - **Q8. quadrature's fixed rules keep `std::expected<T, error>`.** Recommended: yes. They have no estimate, so their
-  `Failure` would never hold a `best`; they gain `invalid_argument` like the rest.
-- **Q9. The reason strings and the build-failure test** (the D-17 table; Tests). Recommended: the strings of the
-  table, and one failing build per module, three in all, with a control. The alternative tests no reason: an
-  attribute that goes missing would then show nowhere.
-- **Q10. The citations for D-19.** Recommended: Sterbenz, *Floating-Point Computation* (1974), for the lemma, and
-  one standard text for exact scaling by the radix and exact negation (Higham, *Accuracy and Stability of Numerical
-  Algorithms*, 2nd ed., or IEEE 754-2019), added to `docs/references.bib` with `note = {UNVERIFIED}` until the
-  source check has read the pages, and `zotero_key` where the work is in the library. The migration of the modules'
-  other citations waits for the next phase that changes an algorithm.
+  `Failure` would never hold a `best`; they gain `invalid_argument` like the rest. The cost (U10): code that changes
+  `integrate<GaussKronrod<15>>` to `integrate<GaussLegendre<20>>` must change `.error().reason` to `.error()`, and
+  one generic helper cannot read the reason of both.
+- **Q9. The reason strings, and no build-failure test.** Recommended, changed from draft 1 by the review (S2): the
+  strings of the table, and no `tests/nodiscard_warning.cpp`. Its three failing builds would cover three of about 50
+  declarations and test that a compiler prints a standard attribute, which the probe shows for the five; a missing
+  attribute is caught by each step's grep instead. A check of every declaration in `cmake/lint.py` is deferred. The
+  alternative is draft 1's test: one failing build per module, with a control.
+- **Q10. D-19: the citations, and no test of the axioms.** Recommended for the citations: Sterbenz, *Floating-Point
+  Computation* (1974), for the lemma, and one standard text for exact scaling by the radix and exact negation
+  (Higham, *Accuracy and Stability of Numerical Algorithms*, 2nd ed., or IEEE 754-2019), added to
+  `docs/references.bib` with `note = {UNVERIFIED}` until the source check has read the pages, and `zotero_key` where
+  the work is in the library. The migration of the modules' other citations waits for the next phase that changes an
+  algorithm. Recommended for the tests, changed from draft 1 by the review (S3): none. D-19 asks for the
+  documentation; a test of the axioms tests the built-in arithmetic or Boost's, not the library. The alternative
+  keeps tests for the multiprecision types only, with references in the same radix (N6; Deferred).
 - **Q11. The order of the steps.** Recommended: quadrature first, since it has `Failure` already and its step is the
   thinnest slice through code, tests, demo and manual; then roots; then deriv's error type; `Options` last, because
   it rewrites about 300 calls once and should do so when the error type is final; math.hpp and the statement at the
   end, since nothing depends on them.
-- **Q12. An untrusted result where the tableau stopped at the resolution of x** (B, second row). D-01 moves the
-  untrusted result "returned through `fallback`" to the error track; D-08 says the stops at the resolution of x are
-  unchanged. Read literally, this result stays a success (the Heaviside step at 1 with h = 2^-51,
-  `test_ridders.cpp` 313-318), and a caller must still repeat the trust test to know. Recommended: also
-  `not_converged` with `best`, so that every successful Ridders estimate has passed the trust test; the stop itself
-  stays a normal end of a tableau. This goes beyond the letter of D-08, so it is the user's to decide.
+- **Q12. An untrusted result where the tableau stopped at the resolution of x** (B). D-01 moves the untrusted result
+  "returned through `fallback`" to the error track; D-08 says the stops at the resolution of x are unchanged. Read
+  literally, this result stays a success, and the review's counterexample shows what follows: for the Heaviside step
+  at 1 the outcome alternates with the initial step (2^-39 and 2^-42 a success, 2^-40 and 2^-41 `not_converged`),
+  the same untrusted kind of result each time, and a caller must still repeat the trust test on a success.
+  Recommended: also `not_converged` with `best`, so that every successful Ridders estimate has passed the trust
+  test; the stop itself stays a normal end of a tableau. This goes beyond the letter of D-08, so it is the user's to
+  decide. The numerics and the simplicity review both support it.
+- **Q13. `TanhSinh`'s refusals before fn** (A; N3). `TanhSinh` returns without a call of fn where it can sample
+  nothing: (1) an interval with no point of T strictly inside, such as [1, nextafter(1)]; (2) a half line whose
+  centre rounds onto its end, such as `integrate<TanhSinh>(fn, 1e17, inf)` in double; both are `not_converged`
+  without a `best` today, as documented (quadrature.hpp:5157-5158); (3) in constant evaluation only, a half line
+  with a large origin, `non_finite` today. D-08's rule is "anything refused before fn is first called"; its list for
+  quadrature does not name these. Recommended: `invalid_argument` for the three, returned from the method's
+  `start`. The rule then has no exception (no call of fn and no result is always `invalid_argument`), and the case
+  is the twin of a stencil's step below the resolution of x and of an infinite end given to a method that takes
+  none: an interval this method cannot use. It changes behaviour that Phases 3b and 4 documented: an observer gets
+  no report where it gets one exhausted report today, and five test locations change (Tests). The alternative keeps
+  (1) and (2) as `not_converged`, a stated exception to the rule, and makes (3) `not_converged` like its run-time
+  twin, since D-08 leaves it no `non_finite`.
 
 ## Decisions from the reviews
 
-Filled after the review round.
+The three reports on draft 1 are in the phase directory (`10.1-API-REVIEW-numerics.md`, `-simplicity.md`,
+`-usage.md`). The findings are numbered in the order of each report: N for numerics, S for simplicity (S k is its
+F k), U for usage. "Run" means `probe_ridders.cpp` or the spike's second run (Spike).
+
+From the numerics review:
+- **N1** Adopted, as the reason for Q12's recommendation; D-08 is locked, so the change itself is the user's (Q12).
+  The derivation was confirmed by a run: the four initial steps are successes today after 28, 26, 24 and 22 calls,
+  and by the loop two leave through the resolution stop and two through `fallback`. B has the counterexample and
+  says which result `best` is; the comment of `not_converged` names the resolution of x; Step 3's tests have 2^-39
+  and 2^-40 with their derived counts.
+- **N2** Adopted. Draft 1's sentence was wrong (run: N = 1 at x = 1 with h = 2^-52 is `non_finite` after 2 calls). B
+  and Q3 are corrected, the cause is worded "an initial step that leaves fewer than two consecutive levels" (A, the
+  comment of `invalid_argument`), the walk is specified to mirror the loop in the four points the review lists, its
+  exactness is recorded, and the input is in Step 3's tests.
+- **N3** Adopted as rows of A, and as Q13: D-08's list does not name these refusals, and two of them are behaviour
+  that approved phases documented, so the user decides. The side effects are in Q13 and Tests.
+- **N4** Adopted, by the first of the review's two forms: a reason the protocol does not allow becomes
+  `invalid_step`, with `best` kept (C, the comment of `invalid_step`, a Step 2 test). Put to the user in Q4, with
+  the other form as its alternative.
+- **N5** Adopted: `.transform_error` negates `best` for odd N (B), with the review's test (Step 3).
+- **N6** Answered: the axiom tests are cut (S3, Q10), so no reference is needed now. The correction is right and is
+  kept with the deferred entry: `cpp_dec_float_100` for the decimal type, `cpp_bin_float_50` for the built-in
+  types, operands away from min().
+- **N7** Adopted. The counts are derived in comments, not taken from a run. The values come from closed forms (the
+  Heaviside cases: 7/3 of the last tableau's first level) or the prototype, never from Numerixx. The bit-for-bit
+  claim is shown by a scratch harness that compares the old header's output with the new one's (Step 3).
+- **N8** Adopted: the guess is at the jump, and a wrapper asserts that the derivative there returned
+  `not_converged`. A run fixed the function: on H(x - 1) + x - 3 from the guess 1, today's Newton returns the root 2
+  on an untrusted slope of 1.0e10, and with a derivative that fails it is `not_converged` (D, Step 3).
+- **N9** Adopted: Steps 1 and 2 run their refusals in the six types; Q3's case in `cpp_dec_float_50` uses a step
+  far below the threshold and the boundary case stays with the binary types; Step 2 has the four clamp cases with
+  `static_assert`s (checked against roots.hpp:582-594: `-0.0 < 0` is false, so it is clamped).
+- **N10** Adopted: the `best` cases assert the exact `Root` on dyadic brackets, with `static_assert` twins, and C
+  says which end is taken when |fn| ties (the lower).
+- **N11** Adopted: the comment of quadrature's `non_finite` names the broken result of a method of one's own, and A
+  lists it as its own cause.
+- **N12** Adopted: `test_ridders.cpp` 147 and 186-189, 313-319 under Q12, deriv.hpp 1721-1722 and 1796-1804, and
+  `docs/deriv/design.md` 48-50 and 110-112 are in the lists (Tests, Callers, Step 3).
+
+From the simplicity review:
+- **S1** Adopted: the constraint `std::convertible_to<S const &, T>`, the explicit conversion, the identity stated
+  through the step, and `derivative_of`'s constraints written out (Public API, E). The spike was rerun in this form
+  on the five toolchains; the negative test is a concept over a plain call, where cl agrees, and the call written
+  out is rejected by cl and GCC. Not adopted: "do not spike the alternatives". The rerun was required by the change
+  of form, usage 1 asked for the long double default to be built, and it passed on the five toolchains, so Q2 now
+  recommends it; `derivative_of<M, N, T>` was not built, for the reason the review gives.
+- **S2** Adopted: Q9 now recommends no `tests/nodiscard_warning.cpp`; the probe is the evidence (run on Emscripten's
+  Clang too since), each step greps its header, and a check of every declaration is deferred.
+- **S3** Adopted: the axioms are documented and not tested, the sentence that the tests check them is gone, the
+  comment says that symmetric rounding extends D-19's exact negation, and the consequence is worded per axiom
+  (math.hpp). Since draft 1 proposed the tests, the cut is put to the user in Q10.
+- **S4** Adopted: `best` is one value seeded from the validated bracket, so a failing `start` is no branch of its
+  own; C says which cases only a method of one's own reaches; Q5 says that its alternative needs D-04 amended.
+- **S5** Adopted: Q3 says that the alternative is not open under D-08 (run: one call, then `non_finite`), and the
+  check of a step is one `detail` function for the loop and the walk, which mirrors the budget (B, Step 3).
+- **S6** Adopted: one body, `detail::derivative_default` removed, the callable calling the same body (Public API).
+  The spike's second run mirrors that body: bit for bit in seven types on the five toolchains.
+- **S7** Adopted: the table lists 2421, 2473 and 2501 for `start` and 2448, 2489 and 2521 for `advance`, and a
+  sentence says that `detail`'s free functions are out by the phase's boundary, not by D-17.
+- **S8** Adopted: the comment of `Options` says to fill it by name because members may be added.
+- **S9** Adopted: the formatter of `error` delegates to `detail::name`, so deriv has one switch.
+- **S10** Noted in Q12 and B: the recommendation leaves one rule and takes `resolution` out of the return condition.
+
+From the usage review:
+- **U1** Adopted. The Summary and the Public API no longer claim `d(x) == derivative(fn, x, options)`; E states what
+  holds. The alternative was built before the approval, as the review asked: with S long double the identity holds
+  for every braced built-in step on the five toolchains, and Q2 recommends it. Its second counterexample, a braced
+  multiprecision step, stands in every form built: D-14 does not hold there as written, which Q2 puts to the user.
+- **U2** Adopted, with S7: the five lines are in the table, and each step greps for a declaration without a reason.
+- **U3** Adopted: D says that a failed f' leaves no step and a failed f'' leaves Newton's step; `docs/roots/design.md`
+  133-136 is in Step 3's list; a Halley test with a failed f'' is in Step 3's tests.
+- **U4** Adopted. The review is right: from a guess the library returns `no_sign_change` nowhere (roots.hpp:927 is
+  the bracket's validation, 3944-3955 `search`). The test reads "`not_converged`, `best` empty".
+- **U5** Adopted, both parts: the callable runs the body, never the public overloads (E); the call operator is
+  constrained, so a stored multiprecision step at a double x is rejected at the call. Both tests are in Step 4, and
+  the spike's second run has them on the five toolchains.
+- **U6** Adopted: B and the tests use the code's expression, `abs_error >= |value| / 4`.
+- **U7** Adopted: the local is split in two, and a Step 1 test pins `non_finite` for a broken result of a method of
+  one's own.
+- **U8** Adopted: every step sweeps its header with `grep -n non_finite`, and the lines the review names are listed
+  under Callers.
+- **U9** Adopted: the comment of deriv's `Failure` states that `best` is filled exactly for `not_converged` and that
+  its `abs_error` is then present, and the Summary's example tests `best` alone.
+- **U10** Adopted: Q8 states the cost of the two error types of `integrate`.
+- **U11** Adopted: one `detail` function for the loop and the walk (with S5), and a generated test of the walk
+  against the loop, with its seed printed (Step 3).
+- **U12** Adopted in part: the note goes into `docs/deriv/design.md` (Step 4), and the Public API says where each
+  form warns. Not adopted: a form that refuses a double step for a float x. It needs a member type other than
+  `std::optional<T>`: locked by D-10 and D-12.
+- **U13** Adopted. A run confirms what the review expected: `Options{.step = h}` does not deduce on any of the five
+  toolchains. The comment of `Options` says to write `Options<T>{...}`.
+- **U14** No change, as the review proposes: `r.error().reason == ...` is the price of a `Failure` that has no
+  comparison with an `error`.
 
 ## The independent review
 
@@ -607,9 +912,16 @@ Filled at the close.
 - The full compatibility policy (what is public, what may change in a minor version, the accuracy contracts): Phase
   13, with the versioning decision (D-16).
 - A versioned inline namespace: rejected for 2.0 (D-15); one-way after a release.
-- `derivative_of`'s second call operator taking fn(x) from the caller: stays in the backlog.
+- `derivative_of`'s second call operator taking fn(x) from the caller: stays in the backlog. It breaks no caller
+  later: the callable's type is unspecified.
+- `derivative_of<M, N, T>`, the factory with T named, which would take a braced multiprecision step (Q2).
 - Thread safety and the version added in the public documentation: stays with the Doxygen pass in the backlog.
-- Further members of `Options` (fn's noise level, Ridders' cap): the backlog; the name leaves room (D-10).
+- Further members of `Options` (fn's noise level, Ridders' cap): the backlog; the name leaves room (D-10), and the
+  comment's "fill it by name" keeps the addition from breaking a caller.
+- A check that every public declaration returning `std::expected` carries a nodiscard reason, for example in
+  `cmake/lint.py` (Q9).
+- Tests of the axioms for the multiprecision types, with references in the same radix: `cpp_dec_float_100` for the
+  decimal type, `cpp_bin_float_50` for the built-in types, operands away from min() (Q10, N6).
 - The `detail` wrappers' attributes and the other internal findings of the review: Phase 10.2.
 - Backlog entries this phase closes, removed at the close: Errors (a bad argument as its own entry); Derivatives,
   "For derivative_of ... a step or scale" (D-14); the design-guide conformance items promoted to this phase.
