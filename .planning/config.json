@@ -62,7 +62,17 @@
   },
   "project_code": null,
   "phase_naming": "sequential",
-  "agent_skills": {},
+  "agent_skills": {
+    "gsd-phase-researcher": ["global:cpp-design"],
+    "gsd-planner":          ["global:cpp-design"],
+    "gsd-plan-checker":     ["global:cpp-design"],
+    "gsd-executor":         ["global:cpp-design", "global:cpp-analysis", "global:cpp-docs"],
+    "gsd-code-reviewer":    ["global:cpp-design", "global:cpp-analysis", "global:cpp-docs"],
+    "gsd-code-fixer":       ["global:cpp-design", "global:cpp-analysis"],
+    "gsd-verifier":         ["global:cpp-design", "global:cpp-analysis"],
+    "gsd-debugger":         ["global:troldal-bug-hunting", "global:cpp-analysis"],
+    "gsd-doc-writer":       ["global:cpp-docs"]
+  },
   "claude_md_path": "./CLAUDE.md",
   "plan_review": {
     "source_grounding": true,
