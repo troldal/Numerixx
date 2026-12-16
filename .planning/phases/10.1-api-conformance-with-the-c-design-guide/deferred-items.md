@@ -20,3 +20,23 @@ Found while executing a plan, outside its scope, and not fixed there.
    `build/emscripten` is already configured, so `check-toolchains.sh` does not show it; a new build directory does.
    Workaround used by the spike: `export EMSDK=C:/Toolchains/emsdk`. A candidate for the `numerixx-toolchains`
    skill's pitfalls, or for `check-toolchains.sh`.
+
+## From Plan 02 (2026-12-16)
+
+3. **Plans 03 to 07 were written against draft 1 and contradict the approved API.** They need replanning against
+   `docs/PHASE10.1_API.md` as approved (d8ee652) before any of them runs. Found by grep, not a full audit:
+   - Plan 03 keeps the fixed rules' `std::expected<T, error>` "per Q8's approved answer" (line 221); the answer is
+     `Failure<T>`, with the concept `fixed_rule`, `GaussLegendre<N>::apply`, the rules of one's own in the tests and
+     the manual's example, and the protocol's text on the reasons (Step 1's boxes). It has no `TanhSinh` refusals
+     (Q13).
+   - Plans 03, 04 and 06 create and extend `tests/nodiscard_warning.cpp`, which Q9 cut (each step greps its header
+     instead).
+   - Plan 05 keeps the untrusted result at the resolution of x a success (line 191); Q12 makes it `not_converged`.
+     It leaves Ridders' refused step to "Q3's approved answer" without planning the walk over the levels, the one
+     shared check of a step, `BackwardRidders`' negated `best` or the scratch harness (Step 3's boxes).
+   - Plan 06 stores a braced step in the spike's form (a), S double, "or the fallback the answer names" (line 218);
+     Q2 chose long double, with the call operator constrained on `std::convertible_to<S const &, T>`, the explicit
+     conversion and the one body.
+   - Plan 07 tests each axiom (line 30); Q10 documents them and tests none.
+   - Plan 04 follows Q4's and Q5's answers by reference and fills `best` from the caller's bracket, but does not
+     plan Q4's second half: a reason the protocol does not allow becomes `invalid_step` (N4), with its test (Step 2).
