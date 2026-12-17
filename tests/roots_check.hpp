@@ -80,15 +80,15 @@ namespace roots_check {
     // every failure of search() (docs/PHASE10.1_API.md, Behaviour C). The comparison is of the whole Failure, so it
     // fails if a best is there.
     template<typename T = double>
-    constexpr std::unexpected<rt::Failure<T>> failed(rt::error reason)
-    { return std::unexpected(rt::Failure<T>{ .reason = reason, .best = std::nullopt }); }
+    constexpr std::unexpected<rt::Failure<T>> failed(rt::error why)
+    { return std::unexpected(rt::Failure<T>{ .reason = why, .best = std::nullopt }); }
 
     // A failure that holds a best, to compare a result of solve() with: the point and its bound, each derived by
     // hand beside the case that names them (Behaviour C), never read off a run.
     template<typename T = double>
     constexpr std::unexpected<rt::Failure<T>>
-        failed_at(rt::error reason, std::type_identity_t<T> const &value, std::type_identity_t<T> const &abs_error)
-    { return std::unexpected(rt::Failure<T>{ .reason = reason, .best = rt::Root<T>{ value, abs_error } }); }
+        failed_at(rt::error why, std::type_identity_t<T> const &value, std::type_identity_t<T> const &abs_error)
+    { return std::unexpected(rt::Failure<T>{ .reason = why, .best = rt::Root<T>{ value, abs_error } }); }
 
     // The reason alone of a failure that may hold a best (fn not finite at a point a method tried, invalid_step,
     // not_converged), and no reason for a success: for the cases whose subject is the reason. The cases on what

@@ -1188,7 +1188,8 @@ TEST_CASE("roots:protocol:failure")
     CHECK(std::format("{}", wide) == "not_converged");
 
     // What a call that fails prints: the example of roots.hpp's file comment writes r.error().
-    auto const r = rt::solve<rt::Brent>([](double x) { return x * x - 2.0; }, rt::Bracket{ 2.0, 3.0 });
+    auto const r =
+        rt::solve<rt::Brent>([](double x) { return x * x - 2.0; }, rt::Bracket{ .lower = 2.0, .upper = 3.0 });
     REQUIRE(!r.has_value());
     CHECK(std::format("no root: {}", r.error()) == "no root: no_sign_change");
 }

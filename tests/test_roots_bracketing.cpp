@@ -295,7 +295,7 @@ TEST_CASE("roots: fn not finite inside the bracket")
     // Root{0.5, 0.5}. Brent's first point is its own, so its best is checked by the rule's bound alone: a point of
     // [0, 1] whose abs_error covers the hole's middle, 0.5, where the function without the hole has its root.
     CHECK(rt::solve<rt::Bisection>(hole, rt::Bracket{ 0.0, 1.0 }) == failed_at(rt::error::non_finite, 0.5, 0.5));
-    auto const brent = rt::solve<rt::Brent>(hole, rt::Bracket{ 0.0, 1.0 });
+    auto const brent = rt::solve<rt::Brent>(hole, rt::Bracket{ .lower = 0.0, .upper = 1.0 });
     CHECK(reason(brent) == rt::error::non_finite);
     REQUIRE((!brent && brent.error().best));
     CHECK(0.0 <= brent.error().best->value);
