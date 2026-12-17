@@ -20,7 +20,8 @@ namespace {
 #endif
 #endif
 #ifndef NUMERIXX_WARNING_DEFAULT_ONLY
-bool second_float_step() { return nxx::deriv::derivative<nxx::deriv::Central<2>, 2>(cube, 1.0f, 0.25f).has_value(); } // NOLINT(misc-use-internal-linkage): never linked; internal linkage would make it an unused function
+bool second_float_step() // NOLINT(misc-use-internal-linkage): never linked; internal linkage would make it an unused function
+{ return nxx::deriv::derivative<nxx::deriv::Central<2>, 2>(cube, 1.0f, { .step = 0.25f }).has_value(); }
 #endif
 #ifndef NUMERIXX_WARNING_STEP_ONLY
 bool second_float_default() { return nxx::deriv::derivative<nxx::deriv::ForwardRidders, 2>(cube, 1.0f).has_value(); } // NOLINT(misc-use-internal-linkage): never linked; internal linkage would make it an unused function
@@ -37,6 +38,6 @@ bool first_float() // NOLINT(misc-use-internal-linkage): never linked; internal 
 {
     using namespace nxx::deriv;
     return derivative<Central<2>>(cube, 1.0f).has_value() && derivative<Ridders>(cube, 1.0f).has_value()
-           && derivative<BackwardRidders, order::first>(cube, 1.0f, 0.25f).has_value();
+           && derivative<BackwardRidders, order::first>(cube, 1.0f, { .step = 0.25f }).has_value();
 }
 bool fourth_double() { return nxx::deriv::derivative<nxx::deriv::Ridders, 4>(cube, 1.0).has_value(); } // NOLINT(misc-use-internal-linkage): never linked; internal linkage would make it an unused function

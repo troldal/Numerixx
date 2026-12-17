@@ -68,9 +68,11 @@ namespace deriv_check {
         T const quarter = T(T(1) / T(4));
         auto const at = [&fn, &quarter](T const &x) {
             return deriv_check::refused(dv::derivative<M, N>(fn, x))
-                   && deriv_check::refused(dv::derivative<M, N>(fn, x, quarter));
+                   && deriv_check::refused(dv::derivative<M, N>(fn, x, { .step = quarter }));
         };
-        auto const with = [&fn](T const &h) { return deriv_check::refused(dv::derivative<M, N>(fn, T(1), h)); };
+        auto const with = [&fn](T const &h) {
+            return deriv_check::refused(dv::derivative<M, N>(fn, T(1), { .step = h }));
+        };
         return at(nan) && at(inf) && at(T(-inf)) && with(T(0)) && with(T(-T(0))) && with(T(-quarter)) && with(nan)
                && with(inf) && with(T(-inf));
     }
@@ -86,10 +88,10 @@ namespace deriv_check {
     {
         T const largest = (std::numeric_limits<T>::max)();
         T const smallest = (std::numeric_limits<T>::min)();
-        return deriv_check::refused(dv::derivative<M, N>(fn, T(0), largest))
-               && deriv_check::refused(dv::derivative<M, N>(fn, largest, T(largest / T(64))))
-               && deriv_check::refused(dv::derivative<M, N>(fn, T(-largest), T(largest / T(64))))
-               && deriv_check::refused(dv::derivative<M, N>(fn, T(1), smallest));
+        return deriv_check::refused(dv::derivative<M, N>(fn, T(0), { .step = largest }))
+               && deriv_check::refused(dv::derivative<M, N>(fn, largest, { .step = T(largest / T(64)) }))
+               && deriv_check::refused(dv::derivative<M, N>(fn, T(-largest), { .step = T(largest / T(64)) }))
+               && deriv_check::refused(dv::derivative<M, N>(fn, T(1), { .step = smallest }));
     }
 
     // Two neighbouring points of a stencil coincide, where x + h and x - h still differ from x. For a binary type
@@ -100,7 +102,7 @@ namespace deriv_check {
     constexpr bool stencil_refuses_coinciding_points(F const &fn, int x)
     {
         T const h = T(T(5) * std::numeric_limits<T>::epsilon() / T(8));
-        return deriv_check::refused(dv::derivative<M, N>(fn, T(x), h));
+        return deriv_check::refused(dv::derivative<M, N>(fn, T(x), { .step = h }));
     }
 
     // What an extrapolation method M refuses, for the order N in the type T, because the step leaves it no two
@@ -116,11 +118,11 @@ namespace deriv_check {
     {
         T const largest = (std::numeric_limits<T>::max)();
         T const smallest = (std::numeric_limits<T>::min)();
-        return deriv_check::refused(dv::derivative<M, N>(fn, T(1), smallest))
-               && deriv_check::refused(dv::derivative<M, N>(fn, T(-1), smallest))
+        return deriv_check::refused(dv::derivative<M, N>(fn, T(1), { .step = smallest }))
+               && deriv_check::refused(dv::derivative<M, N>(fn, T(-1), { .step = smallest }))
                && deriv_check::refused(dv::derivative<M, N>(fn, largest))
                && deriv_check::refused(dv::derivative<M, N>(fn, T(-largest)))
-               && deriv_check::refused(dv::derivative<M, N>(fn, largest, T(largest / T(64))));
+               && deriv_check::refused(dv::derivative<M, N>(fn, largest, { .step = T(largest / T(64)) }));
     }
 
     // The boundary of that refusal, in a binary built-in type, where the rounding is known exactly (IEEE, ties to
@@ -129,6 +131,6 @@ namespace deriv_check {
     // consecutive levels, so the step is refused. Pass x = -1 for BackwardRidders, whose points are -1 - k h.
     template<typename M, int N, typename T, typename F>
     constexpr bool extrapolation_refuses_at_boundary(F const &fn, int x)
-    { return deriv_check::refused(dv::derivative<M, N>(fn, T(x), std::numeric_limits<T>::epsilon())); }
+    { return deriv_check::refused(dv::derivative<M, N>(fn, T(x), { .step = std::numeric_limits<T>::epsilon() })); }
 
 } // namespace deriv_check

@@ -151,7 +151,8 @@ namespace {
     constexpr bool heaviside(T const &x, T const &h, T const &d, int expected)
     {
         int calls = 0;
-        return heaviside_best(derivative<Ridders>(Counted{ Heaviside<T>{ x }, &calls }, x, h), d) && calls == expected;
+        return heaviside_best(derivative<Ridders>(Counted{ Heaviside<T>{ x }, &calls }, x, { .step = h }), d)
+               && calls == expected;
     }
 
     // The same from the default step.
@@ -185,37 +186,37 @@ namespace {
 // Polynomials with dyadic x and h are exact at every level (binary types only: decimal division need not round
 // correctly). For x^3 at 2 with h = 1/16, A[2][2] equals its parent A[1][1] = 12 exactly, so the tableau stops there
 // with the rounding floor of level 2 (h = 1/64) as the estimate. For x^2, A[1][1] = A[0][0] = 4 at level 1 (h = 1/32).
-static_assert(derivative<Ridders>(cube, 2.0, 1.0 / 16)->value == 12.0);
-static_assert(*derivative<Ridders>(cube, 2.0, 1.0 / 16)->abs_error == floor_at(cube, 2.0, 1.0 / 64));
-static_assert(derivative<Ridders>(square, 2.0, 1.0 / 16)->value == 4.0);
-static_assert(*derivative<Ridders>(square, 2.0, 1.0 / 16)->abs_error == floor_at(square, 2.0, 1.0 / 32));
+static_assert(derivative<Ridders>(cube, 2.0, { .step = 1.0 / 16 })->value == 12.0);
+static_assert(*derivative<Ridders>(cube, 2.0, { .step = 1.0 / 16 })->abs_error == floor_at(cube, 2.0, 1.0 / 64));
+static_assert(derivative<Ridders>(square, 2.0, { .step = 1.0 / 16 })->value == 4.0);
+static_assert(*derivative<Ridders>(square, 2.0, { .step = 1.0 / 16 })->abs_error == floor_at(square, 2.0, 1.0 / 32));
 // float: x = 1/2 with h = 1/4 keeps every point and value exact in 24 bits.
-static_assert(derivative<Ridders>(cube, 0.5f, 0.25f)->value == 0.75f);
-static_assert(*derivative<Ridders>(cube, 0.5f, 0.25f)->abs_error == floor_at(cube, 0.5f, 1.0f / 16));
+static_assert(derivative<Ridders>(cube, 0.5f, { .step = 0.25f })->value == 0.75f);
+static_assert(*derivative<Ridders>(cube, 0.5f, { .step = 0.25f })->abs_error == floor_at(cube, 0.5f, 1.0f / 16));
 
 // Failures, also in constant expressions: invalid_argument for what is refused before fn is called, non_finite for
 // what the computation produced (docs/PHASE10.1_API.md, Behaviour A); failed() checks that the best is empty.
 static_assert(failed(derivative<Ridders>(identity, qnan), dv::error::invalid_argument));
 static_assert(failed(derivative<Ridders>(identity, inf), dv::error::invalid_argument));
-static_assert(failed(derivative<Ridders>(identity, -inf, 1.0), dv::error::invalid_argument));
+static_assert(failed(derivative<Ridders>(identity, -inf, { .step = 1.0 }), dv::error::invalid_argument));
 static_assert(failed(derivative<Ridders>(not_a_number, 1.0), dv::error::non_finite)); // never finite: 32 failing levels
 // A step that leaves no two consecutive levels is refused before fn is called (docs/PHASE10.1_API.md, Behaviour B).
 // Every step fails the overflow check.
 static_assert(failed(derivative<Ridders>(identity, dmax), dv::error::invalid_argument));
 // h below the resolution of x at once.
-static_assert(failed(derivative<Ridders>(identity, 1.0, 1e-300), dv::error::invalid_argument));
+static_assert(failed(derivative<Ridders>(identity, 1.0, { .step = 1e-300 }), dv::error::invalid_argument));
 // The boundary, in double: with h = 2^-52 the first step passes (1 - 2^-52, 1 and 1 + 2^-52 differ) and the second,
 // 2^-53, does not (1 + 2^-53 is a tie and rounds to 1), so one level is all the step allows. With h = 2^-51 the steps
 // 2^-51 and 2^-52 both pass: for fn(x) = x both levels are exactly 1, and the tableau ends on their agreement.
-static_assert(failed(derivative<Ridders>(identity, 1.0, 0x1p-52), dv::error::invalid_argument));
-static_assert(derivative<Ridders>(identity, 1.0, 0x1p-51) == 1.0);
+static_assert(failed(derivative<Ridders>(identity, 1.0, { .step = 0x1p-52 }), dv::error::invalid_argument));
+static_assert(derivative<Ridders>(identity, 1.0, { .step = 0x1p-51 }) == 1.0);
 // The levels' budget, in double: a step whose points do not fit below the largest value uses one of the 32 levels and
 // gives none. At x = max - 2^993 a step h fits exactly when 2h <= 2^993 (max - 2h is exact for these powers of two,
 // and h <= max / 4 holds from 2^1021 down). From h = 2^1023 the steps 0 to 30 do not fit, and step 31, 2^992, is the
 // last of the budget: one level, so the step is refused. From h = 2^1022 the steps 30 and 31 pass: two levels, both
 // exactly 1 for fn(x) = x.
-static_assert(failed(derivative<Ridders>(identity, dmax - 0x1p993, 0x1p1023), dv::error::invalid_argument));
-static_assert(derivative<Ridders>(identity, dmax - 0x1p993, 0x1p1022) == 1.0);
+static_assert(failed(derivative<Ridders>(identity, dmax - 0x1p993, { .step = 0x1p1023 }), dv::error::invalid_argument));
+static_assert(derivative<Ridders>(identity, dmax - 0x1p993, { .step = 0x1p1022 }) == 1.0);
 
 // x that is not finite, and a step that is not positive and finite, are refused for every order, as invalid_argument
 // with an empty best and before fn is called: these compile only because fn is not called
@@ -242,14 +243,18 @@ namespace {
         using deriv_check::refused;
         constexpr float nan = std::numeric_limits<float>::quiet_NaN();
         constexpr float infinite = std::numeric_limits<float>::infinity();
-        return refused(derivative<Ridders, 2>(fn, nan)) && refused(derivative<Ridders, 2>(fn, infinite, 0.25F))
-               && refused(derivative<Ridders, 2>(fn, 1.0F, 0.0F)) && refused(derivative<Ridders, 2>(fn, 1.0F, nan))
-               && refused(derivative<Ridders, 3>(fn, infinite)) && refused(derivative<Ridders, 3>(fn, nan, 0.25F))
-               && refused(derivative<Ridders, 3>(fn, 1.0F, -0.25F))
-               && refused(derivative<Ridders, 3>(fn, 1.0F, infinite))
-               && refused(derivative<Ridders, 4>(fn, -infinite)) && refused(derivative<Ridders, 4>(fn, nan, 0.25F))
-               && refused(derivative<Ridders, 4>(fn, 1.0F, -0.0F))
-               && refused(derivative<Ridders, 4>(fn, 1.0F, -infinite));
+        return refused(derivative<Ridders, 2>(fn, nan))
+               && refused(derivative<Ridders, 2>(fn, infinite, { .step = 0.25F }))
+               && refused(derivative<Ridders, 2>(fn, 1.0F, { .step = 0.0F }))
+               && refused(derivative<Ridders, 2>(fn, 1.0F, { .step = nan }))
+               && refused(derivative<Ridders, 3>(fn, infinite))
+               && refused(derivative<Ridders, 3>(fn, nan, { .step = 0.25F }))
+               && refused(derivative<Ridders, 3>(fn, 1.0F, { .step = -0.25F }))
+               && refused(derivative<Ridders, 3>(fn, 1.0F, { .step = infinite }))
+               && refused(derivative<Ridders, 4>(fn, -infinite))
+               && refused(derivative<Ridders, 4>(fn, nan, { .step = 0.25F }))
+               && refused(derivative<Ridders, 4>(fn, 1.0F, { .step = -0.0F }))
+               && refused(derivative<Ridders, 4>(fn, 1.0F, { .step = -infinite }));
     }
     NUMERIXX_SILENCE_END
 
@@ -294,11 +299,14 @@ namespace {
         constexpr float smallest = std::numeric_limits<float>::min();
         constexpr float eps = std::numeric_limits<float>::epsilon();
         constexpr float largest = std::numeric_limits<float>::max();
-        return refused(derivative<Ridders, 2>(fn, 1.0F, smallest)) && refused(derivative<Ridders, 2>(fn, 1.0F, eps))
+        return refused(derivative<Ridders, 2>(fn, 1.0F, { .step = smallest }))
+               && refused(derivative<Ridders, 2>(fn, 1.0F, { .step = eps }))
                && refused(derivative<Ridders, 2>(fn, largest))
-               && refused(derivative<Ridders, 3>(fn, 1.0F, smallest)) && refused(derivative<Ridders, 3>(fn, 1.0F, eps))
+               && refused(derivative<Ridders, 3>(fn, 1.0F, { .step = smallest }))
+               && refused(derivative<Ridders, 3>(fn, 1.0F, { .step = eps }))
                && refused(derivative<Ridders, 3>(fn, largest))
-               && refused(derivative<Ridders, 4>(fn, 1.0F, smallest)) && refused(derivative<Ridders, 4>(fn, 1.0F, eps))
+               && refused(derivative<Ridders, 4>(fn, 1.0F, { .step = smallest }))
+               && refused(derivative<Ridders, 4>(fn, 1.0F, { .step = eps }))
                && refused(derivative<Ridders, 4>(fn, largest));
     }
     NUMERIXX_SILENCE_END
@@ -313,8 +321,9 @@ static_assert(float_step_refusals_above_first(deriv_check::uncallable<float>));
 
 // Regression: the rounding floor of a large fn over a tiny step, eps 2e300 / 2e-300, overflows; it saturates at max,
 // and is computed for Ridders only, so the stencil result is a constant expression again.
-static_assert(derivative(huge, 0.0, 1e-300) == 0.0);
-static_assert(derivative<Ridders>(huge, 0.0, 1e-300) == Estimate<double>{ .value = 0.0, .abs_error = dmax });
+static_assert(derivative(huge, 0.0, { .step = 1e-300 }) == 0.0);
+static_assert(derivative<Ridders>(huge, 0.0, { .step = 1e-300 })
+              == Estimate<double>{ .value = 0.0, .abs_error = dmax });
 
 // Regression: finite tableau entries of opposite sign near max differ by more than max. The change from the parent
 // and the disagreement overflowed to an infinite estimate (a compile error here), and the tableau update overflowed
@@ -322,17 +331,17 @@ static_assert(derivative<Ridders>(huge, 0.0, 1e-300) == Estimate<double>{ .value
 // untrusted, and its tableau ended at the resolution of x (h_change is 2 ulp of 1), so no smaller step can do
 // better: not_converged, with that result in best (docs/PHASE10.1_API.md, Behaviour B and Q12). Its value is 0.9 max
 // to within the rounding of fn's few operations, a few eps relative, so 4 eps.
-static_assert(deriv_check::unconverged(derivative<Ridders>(opposite_change, 1.0, h_change)));
-static_assert(derivative<Ridders>(opposite_change, 1.0, h_change).error().best->abs_error == dmax);
-static_assert(
-    within(derivative<Ridders>(opposite_change, 1.0, h_change).error().best->value, 0.9 * dmax, 4 * deps * dmax));
+static_assert(deriv_check::unconverged(derivative<Ridders>(opposite_change, 1.0, { .step = h_change })));
+static_assert(derivative<Ridders>(opposite_change, 1.0, { .step = h_change }).error().best->abs_error == dmax);
+static_assert(within(derivative<Ridders>(opposite_change, 1.0, { .step = h_change }).error().best->value, 0.9 * dmax,
+                     4 * deps * dmax));
 // The tableau update that would exceed max counts as a non-finite level, so the tableau restarts below it at h/4,
 // where the cubic is exact up to rounding: the estimate covers the actual error and is near the rounding floor, about
 // eps relative to max / 2.
-static_assert(within(derivative<Ridders>(opposite_levels, 1.0, h_levels)->value,
+static_assert(within(derivative<Ridders>(opposite_levels, 1.0, { .step = h_levels })->value,
     dmax / 2,
-    *derivative<Ridders>(opposite_levels, 1.0, h_levels)->abs_error));
-static_assert(*derivative<Ridders>(opposite_levels, 1.0, h_levels)->abs_error <= 4 * deps * (dmax / 2));
+    *derivative<Ridders>(opposite_levels, 1.0, { .step = h_levels })->abs_error));
+static_assert(*derivative<Ridders>(opposite_levels, 1.0, { .step = h_levels })->abs_error <= 4 * deps * (dmax / 2));
 
 // A result that fails the trust test is not_converged, with that result in best (docs/PHASE10.1_API.md, Behaviour B
 // and Q12), on the Heaviside step, whose tableau has a closed form. With the jump at x and h a power of two, the
@@ -358,67 +367,67 @@ static_assert(heaviside_in<float>() && heaviside_in<double>() && heaviside_in<lo
 
 // The uniform return type: stencils leave the error estimate empty, Ridders fills it in (the claim of the example in
 // Estimate's comment, deriv.hpp).
-static_assert(!derivative(cube, 2.0, 0.25)->abs_error.has_value());
-static_assert(!derivative<Central<4>>(cube, 2.0, 0.25)->abs_error.has_value());
-static_assert(derivative<Ridders>(cube, 2.0, 1.0 / 16)->abs_error.has_value());
+static_assert(!derivative(cube, 2.0, { .step = 0.25 })->abs_error.has_value());
+static_assert(!derivative<Central<4>>(cube, 2.0, { .step = 0.25 })->abs_error.has_value());
+static_assert(derivative<Ridders>(cube, 2.0, { .step = 1.0 / 16 })->abs_error.has_value());
 
 // Estimate: an aggregate, convertible to T, compared member by member. The cases of the conversion spike.
 static_assert(std::is_aggregate_v<Estimate<double>>);
 namespace {
     constexpr Estimate<double> one{ .value = 1.0, .abs_error = std::nullopt };
-    constexpr double converted = *derivative(cube, 2.0, 0.25);
+    constexpr double converted = *derivative(cube, 2.0, { .step = 0.25 });
     constexpr double twice(double x) { return 2 * x; }
 } // namespace
 static_assert(one == 1.0 && one + 1.0 == 2.0 && converted == 12.0625 && twice(one) == 2.0);
-static_assert(derivative(cube, 2.0, 0.25) == 12.0625);
-static_assert(*derivative<Ridders>(cube, 2.0, 1.0 / 16) == 12.0);
-static_assert(derivative<Ridders>(cube, 2.0, 1.0 / 16).transform([](double d) { return d / 2; }) == 6.0);
+static_assert(derivative(cube, 2.0, { .step = 0.25 }) == 12.0625);
+static_assert(*derivative<Ridders>(cube, 2.0, { .step = 1.0 / 16 }) == 12.0);
+static_assert(derivative<Ridders>(cube, 2.0, { .step = 1.0 / 16 }).transform([](double d) { return d / 2; }) == 6.0);
 static_assert(one != Estimate<double>{ .value = 1.0, .abs_error = 0.5 }); // the error is compared too
 
 TEST_CASE("ridders: polynomials, the uniform type and the conversion at run time")
 {
     // The compile-time cases above.
-    CHECK(derivative<Ridders>(cube, 2.0, 1.0 / 16)->value == 12.0);
-    CHECK(*derivative<Ridders>(cube, 2.0, 1.0 / 16)->abs_error == floor_at(cube, 2.0, 1.0 / 64));
-    CHECK(derivative<Ridders>(square, 2.0, 1.0 / 16)->value == 4.0);
-    CHECK(*derivative<Ridders>(square, 2.0, 1.0 / 16)->abs_error == floor_at(square, 2.0, 1.0 / 32));
-    CHECK(derivative<Ridders>(cube, 0.5f, 0.25f)->value == 0.75f);
-    CHECK(*derivative<Ridders>(cube, 0.5f, 0.25f)->abs_error == floor_at(cube, 0.5f, 1.0f / 16));
-    CHECK(derivative(huge, 0.0, 1e-300) == 0.0);
-    CHECK(derivative<Ridders>(huge, 0.0, 1e-300) == Estimate<double>{ .value = 0.0, .abs_error = dmax });
-    auto const change = derivative<Ridders>(opposite_change, 1.0, h_change);
+    CHECK(derivative<Ridders>(cube, 2.0, { .step = 1.0 / 16 })->value == 12.0);
+    CHECK(*derivative<Ridders>(cube, 2.0, { .step = 1.0 / 16 })->abs_error == floor_at(cube, 2.0, 1.0 / 64));
+    CHECK(derivative<Ridders>(square, 2.0, { .step = 1.0 / 16 })->value == 4.0);
+    CHECK(*derivative<Ridders>(square, 2.0, { .step = 1.0 / 16 })->abs_error == floor_at(square, 2.0, 1.0 / 32));
+    CHECK(derivative<Ridders>(cube, 0.5f, { .step = 0.25f })->value == 0.75f);
+    CHECK(*derivative<Ridders>(cube, 0.5f, { .step = 0.25f })->abs_error == floor_at(cube, 0.5f, 1.0f / 16));
+    CHECK(derivative(huge, 0.0, { .step = 1e-300 }) == 0.0);
+    CHECK(derivative<Ridders>(huge, 0.0, { .step = 1e-300 }) == Estimate<double>{ .value = 0.0, .abs_error = dmax });
+    auto const change = derivative<Ridders>(opposite_change, 1.0, { .step = h_change });
     REQUIRE(deriv_check::unconverged(change));
     CHECK(change.error().best->abs_error == dmax);
     CHECK(within(change.error().best->value, 0.9 * dmax, 4 * deps * dmax));
-    auto const levels = derivative<Ridders>(opposite_levels, 1.0, h_levels);
+    auto const levels = derivative<Ridders>(opposite_levels, 1.0, { .step = h_levels });
     REQUIRE(levels.has_value());
     CHECK(within(levels->value, dmax / 2, *levels->abs_error));
     CHECK(*levels->abs_error <= 4 * deps * (dmax / 2));
     // Compile time and run time agree.
-    constexpr auto levels_at_compile_time = derivative<Ridders>(opposite_levels, 1.0, h_levels);
+    constexpr auto levels_at_compile_time = derivative<Ridders>(opposite_levels, 1.0, { .step = h_levels });
     CHECK(levels == levels_at_compile_time);
-    CHECK(!derivative(cube, 2.0, 0.25)->abs_error.has_value());
-    CHECK(!derivative<Central<4>>(cube, 2.0, 0.25)->abs_error.has_value());
-    CHECK(derivative<Ridders>(cube, 2.0, 1.0 / 16)->abs_error.has_value());
+    CHECK(!derivative(cube, 2.0, { .step = 0.25 })->abs_error.has_value());
+    CHECK(!derivative<Central<4>>(cube, 2.0, { .step = 0.25 })->abs_error.has_value());
+    CHECK(derivative<Ridders>(cube, 2.0, { .step = 1.0 / 16 })->abs_error.has_value());
 
     // The exact stop costs 3 levels for x^3 and 2 for x^2.
     int calls = 0;
-    CHECK(derivative<Ridders>(Counted{ cube, &calls }, 2.0, 1.0 / 16).has_value());
+    CHECK(derivative<Ridders>(Counted{ cube, &calls }, 2.0, { .step = 1.0 / 16 }).has_value());
     CHECK(calls == 6);
     calls = 0;
-    CHECK(derivative<Ridders>(Counted{ square, &calls }, 2.0, 1.0 / 16).has_value());
+    CHECK(derivative<Ridders>(Counted{ square, &calls }, 2.0, { .step = 1.0 / 16 }).has_value());
     CHECK(calls == 4);
 
     // The conversion and structured bindings.
-    auto const [value, abs_error] = *derivative<Ridders>(cube, 2.0, 1.0 / 16);
+    auto const [value, abs_error] = *derivative<Ridders>(cube, 2.0, { .step = 1.0 / 16 });
     CHECK(value == 12.0);
     CHECK(abs_error.has_value());
-    double const d = *derivative(cube, 2.0, 0.25);
+    double const d = *derivative(cube, 2.0, { .step = 0.25 });
     CHECK(d == 12.0625);
     CHECK(one + 1.0 == 2.0);
     CHECK(twice(one) == 2.0);
-    CHECK(some_function(*derivative<Ridders>(cube, 2.0, 1.0 / 16)) == 13.0);
-    CHECK(derivative<Ridders>(cube, 2.0, 1.0 / 16).transform([](double v) { return v / 2; }) == 6.0);
+    CHECK(some_function(*derivative<Ridders>(cube, 2.0, { .step = 1.0 / 16 })) == 13.0);
+    CHECK(derivative<Ridders>(cube, 2.0, { .step = 1.0 / 16 }).transform([](double v) { return v / 2; }) == 6.0);
     CHECK(one != Estimate<double>{ .value = 1.0, .abs_error = 0.5 });
 }
 
@@ -499,7 +508,7 @@ TEST_CASE("ridders: failures, untrusted results and the level cap")
     // The constant-expression failures above.
     CHECK(failed(derivative<Ridders>(identity, qnan), dv::error::invalid_argument));
     CHECK(failed(derivative<Ridders>(identity, inf), dv::error::invalid_argument));
-    CHECK(failed(derivative<Ridders>(identity, -inf, 1.0), dv::error::invalid_argument));
+    CHECK(failed(derivative<Ridders>(identity, -inf, { .step = 1.0 }), dv::error::invalid_argument));
 
     // fn never finite: every level fails, and the cap ends it after 32 levels.
     CHECK(failed(derivative<Ridders>(counted(not_a_number), 1.0), dv::error::non_finite));
@@ -508,7 +517,7 @@ TEST_CASE("ridders: failures, untrusted results and the level cap")
     CHECK(failed(derivative<Ridders>(counted(identity), dmax), dv::error::invalid_argument));
     CHECK(calls == 0);
     // h below the resolution of x, and a non-finite x: no evaluation, no assert.
-    CHECK(failed(derivative<Ridders>(counted(identity), 1.0, 1e-300), dv::error::invalid_argument));
+    CHECK(failed(derivative<Ridders>(counted(identity), 1.0, { .step = 1e-300 }), dv::error::invalid_argument));
     CHECK(calls == 0);
     CHECK(failed(derivative<Ridders>(counted(identity), qnan), dv::error::invalid_argument));
     CHECK(calls == 0);
@@ -587,10 +596,10 @@ TEST_CASE("ridders: a step that leaves no two levels is refused before fn is cal
 
     // The boundary in double. h = 2^-52 allows one level (the static_assert above says why): refused with no call,
     // where the header at 6210a6d formed that level and returned non_finite after its 2 calls.
-    CHECK(failed(derivative<Ridders>(counted(identity), 1.0, 0x1p-52), dv::error::invalid_argument));
+    CHECK(failed(derivative<Ridders>(counted(identity), 1.0, { .step = 0x1p-52 }), dv::error::invalid_argument));
     CHECK(calls == 0);
     // h = 2^-51 allows two: both levels are exactly 1 for fn(x) = x, so the tableau ends after them, 2 calls each.
-    auto const two_levels = derivative<Ridders>(counted(identity), 1.0, 0x1p-51);
+    auto const two_levels = derivative<Ridders>(counted(identity), 1.0, { .step = 0x1p-51 });
     REQUIRE(two_levels.has_value());
     CHECK(two_levels->value == 1.0);
     CHECK(calls == 4);
@@ -598,9 +607,10 @@ TEST_CASE("ridders: a step that leaves no two levels is refused before fn is cal
     // The levels' budget (the static_asserts above say why): from h = 2^1023 only the last of the 32 steps passes,
     // which is refused with no call, where the header at 6210a6d formed that level and returned non_finite after its
     // 2 calls; from h = 2^1022 the last two pass, 2 calls each.
-    CHECK(failed(derivative<Ridders>(counted(identity), dmax - 0x1p993, 0x1p1023), dv::error::invalid_argument));
+    CHECK(failed(derivative<Ridders>(counted(identity), dmax - 0x1p993, { .step = 0x1p1023 }),
+                 dv::error::invalid_argument));
     CHECK(calls == 0);
-    auto const last_two = derivative<Ridders>(counted(identity), dmax - 0x1p993, 0x1p1022);
+    auto const last_two = derivative<Ridders>(counted(identity), dmax - 0x1p993, { .step = 0x1p1022 });
     REQUIRE(last_two.has_value());
     CHECK(last_two->value == 1.0);
     CHECK(calls == 4);
@@ -608,7 +618,7 @@ TEST_CASE("ridders: a step that leaves no two levels is refused before fn is cal
     // A step that is too small where fn(x) is not finite: the step is refused first, with no call. For f'' the rule
     // has a node at x, and the header at 6210a6d called fn(x) once and returned non_finite.
     auto const hole_at_1 = [](double t) { return t == 1.0 ? qnan : t; };
-    CHECK(failed(derivative<Ridders, 2>(counted(hole_at_1), 1.0, 1e-300), dv::error::invalid_argument));
+    CHECK(failed(derivative<Ridders, 2>(counted(hole_at_1), 1.0, { .step = 1e-300 }), dv::error::invalid_argument));
     CHECK(calls == 0);
     // With a usable step the same fn is called, and what it returns at x is the computation's: non_finite, 1 call.
     CHECK(failed(derivative<Ridders, 2>(counted(hole_at_1), 1.0), dv::error::non_finite));
@@ -668,7 +678,7 @@ namespace {
     void walk_agrees(double x, double h, Tally &tally)
     {
         int calls = 0;
-        auto const r = derivative<M, N>(Fn{ .calls = &calls }, x, h);
+        auto const r = derivative<M, N>(Fn{ .calls = &calls }, x, { .step = h });
         bool const refused = deriv_check::refused(r);
         ++(refused ? tally.refused : tally.ran);
         if (refused == (calls == 0) && (!Fn::never_non_finite || !failed(r, dv::error::non_finite))) return;

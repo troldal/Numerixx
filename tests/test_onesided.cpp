@@ -144,8 +144,8 @@ namespace {
     template<int N, typename M>
     constexpr bool exact_on_polynomials()
     {
-        auto const low = derivative<M, N>(power<N>, 2.0, 0.125);
-        auto const high = derivative<M, N>(power<N + 1>, 2.0, 0.125);
+        auto const low = derivative<M, N>(power<N>, 2.0, { .step = 0.125 });
+        auto const high = derivative<M, N>(power<N + 1>, 2.0, { .step = 0.125 });
         return low && low->value == static_cast<double>(factorial(N)) && high
                && high->value == 2.0 * static_cast<double>(factorial(N + 1));
     }
@@ -156,7 +156,7 @@ namespace {
     {
         double const eps = std::numeric_limits<double>::epsilon();
         auto const f0 = [eps](double h) { return (eps * 2.0 + eps * (2.0 + h)) / h; };
-        auto const r = derivative<ForwardRidders>(power<1>, 2.0, 0.125);
+        auto const r = derivative<ForwardRidders>(power<1>, 2.0, { .step = 0.125 });
         return r && r->value == 1.0 && *r->abs_error == 2.0 * f0(0.0625) + f0(0.125);
     }
 
@@ -177,12 +177,12 @@ static_assert(exact_on_polynomials<3, ForwardRidders>() && exact_on_polynomials<
 static_assert(exact_on_polynomials<1, BackwardRidders>() && exact_on_polynomials<2, BackwardRidders>());
 static_assert(exact_on_polynomials<3, BackwardRidders>() && exact_on_polynomials<4, BackwardRidders>());
 static_assert(floor_of_exact_stop());
-static_assert(derivative<ForwardRidders>(kink, 1.0, 1.0 / 32)->value == 3.0);
-static_assert(derivative<BackwardRidders>(kink, 1.0, 1.0 / 32)->value == 2.0);
+static_assert(derivative<ForwardRidders>(kink, 1.0, { .step = 1.0 / 32 })->value == 3.0);
+static_assert(derivative<BackwardRidders>(kink, 1.0, { .step = 1.0 / 32 })->value == 2.0);
 // float, where the values stay exact: x^4 at 1 with h = 1/8 and 1/16 (at most (20/16)^4 = 160000 / 2^16, below 2^24).
 // Deliberate: a float f'''' warns, so it is silenced.
 NUMERIXX_SILENCE_BEGIN
-static_assert(derivative<ForwardRidders, 4>(power<4>, 1.0f, 0.125f)->value == 24.0f);
+static_assert(derivative<ForwardRidders, 4>(power<4>, 1.0f, { .step = 0.125f })->value == 24.0f);
 NUMERIXX_SILENCE_END
 
 TEST_CASE("onesided: exact on polynomials, with the evaluations")
@@ -195,8 +195,8 @@ TEST_CASE("onesided: exact on polynomials, with the evaluations")
     auto const evaluations = []<int N>(std::integral_constant<int, N>) {
         int low = 0;
         int high = 0;
-        auto const a = derivative<ForwardRidders, N>(Counted{ power<N>, &low }, 2.0, 0.125);
-        auto const b = derivative<ForwardRidders, N>(Counted{ power<N + 1>, &high }, 2.0, 0.125);
+        auto const a = derivative<ForwardRidders, N>(Counted{ power<N>, &low }, 2.0, { .step = 0.125 });
+        auto const b = derivative<ForwardRidders, N>(Counted{ power<N + 1>, &high }, 2.0, { .step = 0.125 });
         return a && b && low == 1 + 2 * N && high == 1 + 3 * N;
     };
     CHECK(evaluations(std::integral_constant<int, 1>{}));
@@ -373,9 +373,9 @@ TEST_CASE("onesided: fn is evaluated on one side of x only, restarts included")
         REQUIRE(d(Recorded{ [](double t) { return std::exp(t); }, &lowest, &highest }).has_value());
         return std::pair{ lowest, highest };
     };
-    CHECK(extent([](auto fn) { return derivative<nxx::deriv::Central<2>, order::third>(fn, 1.0, 0.125); })
+    CHECK(extent([](auto fn) { return derivative<nxx::deriv::Central<2>, order::third>(fn, 1.0, { .step = 0.125 }); })
           == std::pair{ 0.75, 1.25 });
-    CHECK(extent([](auto fn) { return derivative<nxx::deriv::Backward<2>, 4>(fn, 1.0, 0.125); })
+    CHECK(extent([](auto fn) { return derivative<nxx::deriv::Backward<2>, 4>(fn, 1.0, { .step = 0.125 }); })
           == std::pair{ 0.375, 1.0 });
 }
 
@@ -500,17 +500,18 @@ namespace {
         using deriv_check::refused;
         constexpr float nan = std::numeric_limits<float>::quiet_NaN();
         constexpr float infinite = std::numeric_limits<float>::infinity();
-        return refused(derivative<ForwardRidders, 2>(fn, nan)) && refused(derivative<ForwardRidders, 2>(fn, 1.0F, 0.0F))
-               && refused(derivative<ForwardRidders, 3>(fn, infinite, 0.25F))
-               && refused(derivative<ForwardRidders, 3>(fn, 1.0F, nan))
+        return refused(derivative<ForwardRidders, 2>(fn, nan))
+               && refused(derivative<ForwardRidders, 2>(fn, 1.0F, { .step = 0.0F }))
+               && refused(derivative<ForwardRidders, 3>(fn, infinite, { .step = 0.25F }))
+               && refused(derivative<ForwardRidders, 3>(fn, 1.0F, { .step = nan }))
                && refused(derivative<ForwardRidders, 4>(fn, -infinite))
-               && refused(derivative<ForwardRidders, 4>(fn, 1.0F, -0.25F))
+               && refused(derivative<ForwardRidders, 4>(fn, 1.0F, { .step = -0.25F }))
                && refused(derivative<BackwardRidders, 2>(fn, infinite))
-               && refused(derivative<BackwardRidders, 2>(fn, 1.0F, infinite))
-               && refused(derivative<BackwardRidders, 3>(fn, nan, 0.25F))
-               && refused(derivative<BackwardRidders, 3>(fn, 1.0F, -0.0F))
+               && refused(derivative<BackwardRidders, 2>(fn, 1.0F, { .step = infinite }))
+               && refused(derivative<BackwardRidders, 3>(fn, nan, { .step = 0.25F }))
+               && refused(derivative<BackwardRidders, 3>(fn, 1.0F, { .step = -0.0F }))
                && refused(derivative<BackwardRidders, 4>(fn, nan))
-               && refused(derivative<BackwardRidders, 4>(fn, 1.0F, -infinite));
+               && refused(derivative<BackwardRidders, 4>(fn, 1.0F, { .step = -infinite }));
     }
     NUMERIXX_SILENCE_END
 
@@ -551,12 +552,12 @@ namespace {
         constexpr float smallest = std::numeric_limits<float>::min();
         constexpr float eps = std::numeric_limits<float>::epsilon();
         constexpr float largest = std::numeric_limits<float>::max();
-        return refused(derivative<ForwardRidders, 2>(fn, 1.0F, smallest))
-               && refused(derivative<ForwardRidders, 3>(fn, 1.0F, eps))
+        return refused(derivative<ForwardRidders, 2>(fn, 1.0F, { .step = smallest }))
+               && refused(derivative<ForwardRidders, 3>(fn, 1.0F, { .step = eps }))
                && refused(derivative<ForwardRidders, 4>(fn, largest))
-               && refused(derivative<BackwardRidders, 2>(fn, -1.0F, eps))
+               && refused(derivative<BackwardRidders, 2>(fn, -1.0F, { .step = eps }))
                && refused(derivative<BackwardRidders, 3>(fn, -largest))
-               && refused(derivative<BackwardRidders, 4>(fn, 1.0F, smallest));
+               && refused(derivative<BackwardRidders, 4>(fn, 1.0F, { .step = smallest }));
     }
     NUMERIXX_SILENCE_END
 
@@ -591,10 +592,10 @@ TEST_CASE("onesided: a step that leaves no two levels is refused before fn is ca
     // The other side of the boundary, in double: with h = 2^-51 at x = 1 the steps 2^-51 and 2^-52 both pass (the
     // points 1 + k 2^-52 differ), so the step is not refused, and fn is called.
     deriv_check::CountedIdentity<double> const counted{ &calls };
-    CHECK(!deriv_check::refused(derivative<ForwardRidders>(counted, 1.0, 0x1p-51)));
+    CHECK(!deriv_check::refused(derivative<ForwardRidders>(counted, 1.0, { .step = 0x1p-51 })));
     CHECK(calls > 0);
     calls = 0;
-    CHECK(!deriv_check::refused(derivative<BackwardRidders>(counted, -1.0, 0x1p-51)));
+    CHECK(!deriv_check::refused(derivative<BackwardRidders>(counted, -1.0, { .step = 0x1p-51 })));
     CHECK(calls > 0);
 }
 
@@ -658,16 +659,17 @@ TEST_CASE("onesided: failures and cost")
     CHECK(calls == 0);
     CHECK(failed(derivative<BackwardRidders>(counted(identity), dmax), dv::error::invalid_argument));
     CHECK(calls == 0);
-    CHECK(failed(derivative<ForwardRidders>(counted(identity), 1.0, 1e-300), dv::error::invalid_argument));
+    CHECK(failed(derivative<ForwardRidders>(counted(identity), 1.0, { .step = 1e-300 }), dv::error::invalid_argument));
     CHECK(calls == 0);
     CHECK(failed(derivative<BackwardRidders>(counted(identity), qnan), dv::error::invalid_argument));
     CHECK(calls == 0);
     // A step that is too small where fn(x) is not finite: the step is refused first, with no call (the header at
     // 6210a6d returned non_finite after its call of fn(x)). With a usable step fn(x) decides, after 1 call, as above.
     auto const hole_at_1 = [qnan](double t) { return t == 1.0 ? qnan : t; };
-    CHECK(failed(derivative<ForwardRidders>(counted(hole_at_1), 1.0, 1e-300), dv::error::invalid_argument));
+    CHECK(failed(derivative<ForwardRidders>(counted(hole_at_1), 1.0, { .step = 1e-300 }), dv::error::invalid_argument));
     CHECK(calls == 0);
-    CHECK(failed(derivative<BackwardRidders, 2>(counted(hole_at_1), 1.0, 1e-300), dv::error::invalid_argument));
+    CHECK(failed(derivative<BackwardRidders, 2>(counted(hole_at_1), 1.0, { .step = 1e-300 }),
+                 dv::error::invalid_argument));
     CHECK(calls == 0);
     CHECK(failed(derivative<ForwardRidders>(counted(hole_at_1), 1.0), dv::error::non_finite));
     CHECK(calls == 1);

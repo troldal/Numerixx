@@ -41,8 +41,8 @@ namespace {
 
 // The central difference is exact for quadratics, and has error h^2 for x^3: with steps that are powers of two the
 // results are exact in binary floating point.
-static_assert(derivative(square, 3.0, 0.5) == 6.0);
-static_assert(derivative(cube, 2.0, 0.25) == 12.0 + 0.0625);
+static_assert(derivative(square, 3.0, { .step = 0.5 }) == 6.0);
+static_assert(derivative(cube, 2.0, { .step = 0.25 }) == 12.0 + 0.0625);
 static_assert(nxx::math::abs(*derivative(cube, 2.0) - 12.0) < 1e-8);
 
 // Failures are error values in constant expressions too: they are detected before the arithmetic that would produce
@@ -58,15 +58,16 @@ namespace {
 
 // What the computation produced is non_finite; what is refused before fn is called is invalid_argument
 // (docs/PHASE10.1_API.md, Behaviour A). Neither holds a best: failed() compares the whole Failure.
-static_assert(failed(derivative(infinite, 1.0, 0.5), dv::error::non_finite)); // inf - inf is never formed
-static_assert(failed(derivative(not_a_number, 1.0, 0.5), dv::error::non_finite));
+static_assert(failed(derivative(infinite, 1.0, { .step = 0.5 }), dv::error::non_finite)); // inf - inf is never formed
+static_assert(failed(derivative(not_a_number, 1.0, { .step = 0.5 }), dv::error::non_finite));
 // x + h == x - h == x: no division by zero.
-static_assert(failed(derivative(cube, 1.0, 1e-300), dv::error::invalid_argument));
+static_assert(failed(derivative(cube, 1.0, { .step = 1e-300 }), dv::error::invalid_argument));
 // The distance between x +- h would overflow.
-static_assert(failed(derivative(half, 0.0, dmax), dv::error::invalid_argument));
-static_assert(failed(derivative(half, dmax, 1.0), dv::error::invalid_argument)); // x + h == x - h == max
-static_assert(failed(derivative(half, -dmax * 0.9, dmax / 5), dv::error::invalid_argument)); // x - h would overflow
-static_assert(derivative(half, 0.0, dmax / 8) == 0.5); // large but representable steps still work
+static_assert(failed(derivative(half, 0.0, { .step = dmax }), dv::error::invalid_argument));
+static_assert(failed(derivative(half, dmax, { .step = 1.0 }), dv::error::invalid_argument)); // x + h == x - h == max
+// x - h would overflow.
+static_assert(failed(derivative(half, -dmax * 0.9, { .step = dmax / 5 }), dv::error::invalid_argument));
+static_assert(derivative(half, 0.0, { .step = dmax / 8 }) == 0.5); // large but representable steps still work
 
 // Integer arguments are not real numbers.
 template<typename X>
@@ -112,7 +113,7 @@ TEST_CASE("deriv: multiprecision types")
 
     // The step converts to the argument's type.
     auto const square_bin = [](bin50 const &x) { return bin50(x * x); };
-    CHECK(derivative(square_bin, bin50(3), 0.5) == bin50(6));
+    CHECK(derivative(square_bin, bin50(3), { .step = 0.5 }) == bin50(6));
 }
 
 TEST_CASE("deriv: fn is called twice")
@@ -137,10 +138,10 @@ TEST_CASE("deriv: a non-finite estimate is an error")
     auto const huge = [](double x) {
         return x < 0.0 ? -std::numeric_limits<double>::max() : std::numeric_limits<double>::max();
     };
-    CHECK(failed(derivative(huge, 0.0, 0.5), dv::error::non_finite)); // the difference overflows
+    CHECK(failed(derivative(huge, 0.0, { .step = 0.5 }), dv::error::non_finite)); // the difference overflows
 
     // Before the fix, the distance between the points overflowed to infinity and the result was a successful 0.
-    CHECK(failed(derivative(half, 0.0, dmax), dv::error::invalid_argument));
+    CHECK(failed(derivative(half, 0.0, { .step = dmax }), dv::error::invalid_argument));
 
     // fn is not called at a point that would overflow, nor when h is below the resolution of x.
     int calls = 0;
@@ -148,8 +149,8 @@ TEST_CASE("deriv: a non-finite estimate is an error")
         ++calls;
         return x;
     };
-    CHECK(failed(derivative(counted, dmax, 1.0), dv::error::invalid_argument));
-    CHECK(failed(derivative(counted, 1.0, 1e-300), dv::error::invalid_argument));
+    CHECK(failed(derivative(counted, dmax, { .step = 1.0 }), dv::error::invalid_argument));
+    CHECK(failed(derivative(counted, 1.0, { .step = 1e-300 }), dv::error::invalid_argument));
     CHECK(calls == 0);
 }
 
@@ -246,7 +247,7 @@ namespace {
     constexpr bool rejects_bad_steps(F const &fn)
     {
         auto const rejected = [&fn](double h) {
-            return failed(derivative<M, N>(fn, 1.0, h), dv::error::invalid_argument);
+            return failed(derivative<M, N>(fn, 1.0, { .step = h }), dv::error::invalid_argument);
         };
         return rejected(0.0) && rejected(-0.0) && rejected(-0.25) && rejected(nan_step) && rejected(inf_step)
                && rejected(-inf_step);
@@ -265,9 +266,10 @@ static_assert(
 // calls return invalid_argument. (A NaN x gives a NaN step, which Clang does not compute in a constant expression:
 // below.)
 static_assert(failed(derivative(cube, inf_step), dv::error::invalid_argument));
-static_assert(derivative(cube, inf_step) == derivative(cube, inf_step, default_step(inf_step)));
-static_assert(derivative<nxx::deriv::Ridders>(cube, -inf_step)
-              == derivative<nxx::deriv::Ridders>(cube, -inf_step, default_step<nxx::deriv::Ridders>(-inf_step)));
+static_assert(derivative(cube, inf_step) == derivative(cube, inf_step, { .step = default_step(inf_step) }));
+static_assert(
+    derivative<nxx::deriv::Ridders>(cube, -inf_step)
+    == derivative<nxx::deriv::Ridders>(cube, -inf_step, { .step = default_step<nxx::deriv::Ridders>(-inf_step) }));
 
 TEST_CASE("deriv: a step that is not positive and finite is an error, and fn is not called")
 {
@@ -289,16 +291,17 @@ TEST_CASE("deriv: a step that is not positive and finite is an error, and fn is 
 
     // default_step at a NaN x: a NaN step, and invalid_argument from both calls.
     CHECK(failed(derivative(cube, nan_step), dv::error::invalid_argument));
-    CHECK(derivative(cube, nan_step) == derivative(cube, nan_step, default_step(nan_step)));
+    CHECK(derivative(cube, nan_step) == derivative(cube, nan_step, { .step = default_step(nan_step) }));
     CHECK(derivative<nxx::deriv::Ridders, 2>(cube, nan_step)
-          == derivative<nxx::deriv::Ridders, 2>(cube, nan_step, default_step<nxx::deriv::Ridders, 2>(nan_step)));
+          == derivative<nxx::deriv::Ridders, 2>(cube, nan_step,
+                                                { .step = default_step<nxx::deriv::Ridders, 2>(nan_step) }));
 }
 
 
 // derivative() returns its module's Failure as the error type, for every method and for the default step (D-01).
 static_assert(std::same_as<decltype(derivative(cube, 1.0)), std::expected<dv::Estimate<double>, dv::Failure<double>>>);
-static_assert(
-    std::same_as<decltype(derivative(cube, 1.0, 0.5)), std::expected<dv::Estimate<double>, dv::Failure<double>>>);
+static_assert(std::same_as<decltype(derivative(cube, 1.0, { .step = 0.5 })),
+                           std::expected<dv::Estimate<double>, dv::Failure<double>>>);
 static_assert(std::same_as<decltype(derivative<dv::Ridders, 2>(cube, 1.0)),
                            std::expected<dv::Estimate<double>, dv::Failure<double>>>);
 static_assert(std::same_as<decltype(derivative<dv::Forward<2>>([](bin50 const &x) { return x; }, bin50(1))),
@@ -350,7 +353,7 @@ TEST_CASE("deriv: error and Failure format as the reason's name")
     CHECK(std::format("[{:>12}]", dv::error::non_finite) == "[  non_finite]");
 
     // fn is infinite at both points: what the computation produced.
-    auto const d = derivative(infinite, 1.0, 0.5);
+    auto const d = derivative(infinite, 1.0, { .step = 0.5 });
     REQUIRE(!d);
     CHECK(std::format("no estimate: {}", d.error()) == "no estimate: non_finite");
     CHECK(std::format("no estimate: {}", d.error().reason) == "no estimate: non_finite");

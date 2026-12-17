@@ -71,7 +71,7 @@ TEST_CASE("roots: the examples of the header comments")
               .has_value());
 
     CHECK(rt::solve<rt::Newton>(fn, nxx::deriv::derivative_of(fn), rt::Bracket{ 0.0, 1.0 }).has_value());
-    CHECK(rt::solve<rt::Newton>(fn, [&](double x) { return nxx::deriv::derivative(fn, x, 1e-4); }, 1.0).has_value());
+    CHECK(rt::solve<rt::Newton>(fn, nxx::deriv::derivative_of(fn, { .step = 1e-4 }), 1.0).has_value());
     auto const d = nxx::deriv::derivative_of(fn);
     auto const fd = [&](double x) {
         auto const df = d(x);

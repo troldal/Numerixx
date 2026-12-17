@@ -164,7 +164,7 @@ namespace {
         double const x = A / 4.0;
         double expected = falling(d, N);
         for (int i = 0; i < d - N; ++i) expected *= x;
-        return derivative<S, N>(power<d>, x, 0.25)->value == expected;
+        return derivative<S, N>(power<d>, x, { .step = 0.25 })->value == expected;
     }
 
     template<int N>
@@ -217,9 +217,10 @@ static_assert(!nxx::deriv::detail::noisy<2, double> && !nxx::deriv::detail::nois
 static_assert(!nxx::deriv::detail::noisy<4, long double> && !nxx::deriv::detail::noisy<4, bin50>);
 static_assert(static_cast<int>(order::first) == 1 && static_cast<int>(order::fourth) == 4);
 static_assert(!std::is_convertible_v<order, int>); // scoped: no implicit conversion elsewhere
-static_assert(
-    derivative<Central<2>, order::second>(power<3>, 1.0, 0.25) == derivative<Central<2>, 2>(power<3>, 1.0, 0.25));
-static_assert(derivative<Central<4>, order::first>(power<3>, 1.0, 0.25) == derivative<Central<4>>(power<3>, 1.0, 0.25));
+static_assert(derivative<Central<2>, order::second>(power<3>, 1.0, { .step = 0.25 })
+              == derivative<Central<2>, 2>(power<3>, 1.0, { .step = 0.25 }));
+static_assert(derivative<Central<4>, order::first>(power<3>, 1.0, { .step = 0.25 })
+              == derivative<Central<4>>(power<3>, 1.0, { .step = 0.25 }));
 
 // Every table of every order satisfies its moment conditions and fits 24 bits.
 static_assert(valid_tables<1>() && valid_tables<2>() && valid_tables<3>() && valid_tables<4>());
@@ -248,14 +249,14 @@ static_assert(all_exact<1>() && all_exact<2>() && all_exact<3>() && all_exact<4>
 // float, for the low orders, whose values fit 24 bits: x^3 under Central<2> for f'' and x^2 under Forward<1> for f''
 // at 1 with h = 1/4 (at most 5^3 = 125 in units of 4^-3). Deliberate: the low-precision warning is silenced.
 NUMERIXX_SILENCE_BEGIN
-static_assert(derivative<Central<2>, 2>([](float x) { return x * x * x; }, 1.0f, 0.25f)->value == 6.0f);
-static_assert(derivative<Forward<1>, 2>([](float x) { return x * x; }, 1.0f, 0.25f)->value == 2.0f);
+static_assert(derivative<Central<2>, 2>([](float x) { return x * x * x; }, 1.0f, { .step = 0.25f })->value == 6.0f);
+static_assert(derivative<Forward<1>, 2>([](float x) { return x * x; }, 1.0f, { .step = 0.25f })->value == 2.0f);
 NUMERIXX_SILENCE_END
 
 // The actual offsets of Central<2> for f'': at x = 1 with h = 0x1.4p-53 the points round to 1 + 2^-52 and 1 - 2^-53,
 // unequal offsets. For fn(t) = t, f+ - f0 and f0 - f- are exactly the offsets, so f'' = 0 exactly; a formula with the
 // nominal h would give 2^-53 / h^2 = 5.8e15.
-static_assert(derivative<Central<2>, 2>(power<1>, 1.0, 0x1.4p-53) == 0.0);
+static_assert(derivative<Central<2>, 2>(power<1>, 1.0, { .step = 0x1.4p-53 }) == 0.0);
 
 // h^N is never formed: each step below is outside the range of h^N, and the results are exact. N = 2: f(+-h) =
 // 2^-600, so (1 - -1) / 2^-600 = 2^601.
@@ -267,12 +268,12 @@ namespace {
     constexpr auto wide4 = [](double t) { return power<4>(0x1p100 * t); };
     constexpr auto narrow4 = [](double t) { return power<4>(t * 0x1p-100); };
 } // namespace
-static_assert(derivative<Central<2>, 2>(wide2, 0.0, 0x1p-600) == 0x1p601);
-static_assert(derivative<Central<2>, 2>(narrow2, 0.0, 0x1p600) == 0x1p-599);
-static_assert(derivative<Central<2>, 3>(wide3, 0.0, 0x1p-600) == 6 * 0x1p900);
-static_assert(derivative<Central<2>, 3>(narrow3, 0.0, 0x1p600) == 6 * 0x1p-780);
-static_assert(derivative<Central<2>, 4>(wide4, 0.0, 0x1p-300) == 24 * 0x1p400);
-static_assert(derivative<Central<2>, 4>(narrow4, 0.0, 0x1p300) == 24 * 0x1p-400);
+static_assert(derivative<Central<2>, 2>(wide2, 0.0, { .step = 0x1p-600 }) == 0x1p601);
+static_assert(derivative<Central<2>, 2>(narrow2, 0.0, { .step = 0x1p600 }) == 0x1p-599);
+static_assert(derivative<Central<2>, 3>(wide3, 0.0, { .step = 0x1p-600 }) == 6 * 0x1p900);
+static_assert(derivative<Central<2>, 3>(narrow3, 0.0, { .step = 0x1p600 }) == 6 * 0x1p-780);
+static_assert(derivative<Central<2>, 4>(wide4, 0.0, { .step = 0x1p-300 }) == 24 * 0x1p400);
+static_assert(derivative<Central<2>, 4>(narrow4, 0.0, { .step = 0x1p300 }) == 24 * 0x1p-400);
 
 // Overflow before the final quotient is an error value, also in constant expressions. Regression: a constant 1e308
 // under Central<4> (f') formed -8e308 and then inf - inf, which GCC and Clang rejected at compile time; the true
@@ -287,18 +288,18 @@ namespace {
         return t < 0.0 ? -1e300 : 0.0;
     };
 } // namespace
-static_assert(failed(derivative<Central<4>>(big, 0.0, 1.0), dv::error::non_finite));
-static_assert(failed(derivative<Central<2>, 4>(big, 0.0, 1.0), dv::error::non_finite));
-static_assert(failed(derivative<Forward<3>, 3>(big, 0.0, 1.0), dv::error::non_finite));
-static_assert(failed(derivative<Central<2>, 2>(spike, 0.0, 1.0), dv::error::non_finite));
-static_assert(failed(derivative<Central<2>, 2>(jump, 0.0, 1e-10), dv::error::non_finite));
+static_assert(failed(derivative<Central<4>>(big, 0.0, { .step = 1.0 }), dv::error::non_finite));
+static_assert(failed(derivative<Central<2>, 4>(big, 0.0, { .step = 1.0 }), dv::error::non_finite));
+static_assert(failed(derivative<Forward<3>, 3>(big, 0.0, { .step = 1.0 }), dv::error::non_finite));
+static_assert(failed(derivative<Central<2>, 2>(spike, 0.0, { .step = 1.0 }), dv::error::non_finite));
+static_assert(failed(derivative<Central<2>, 2>(jump, 0.0, { .step = 1e-10 }), dv::error::non_finite));
 // Regression: fl(max / 6) rounds up, and 6 times it ties to infinity, so the term check must be >=, not >.
 namespace {
     constexpr auto sixth = [](double) { return dmax / 6; };
 } // namespace
-static_assert(failed(derivative<Central<2>, 4>(sixth, 0.0, 1.0), dv::error::non_finite));
-static_assert(failed(derivative<Ridders, 4>(sixth, 0.0, 1.0), dv::error::non_finite));
-static_assert(failed(derivative<Ridders, 2>(jump, 0.0, 1e-10), dv::error::non_finite));
+static_assert(failed(derivative<Central<2>, 4>(sixth, 0.0, { .step = 1.0 }), dv::error::non_finite));
+static_assert(failed(derivative<Ridders, 4>(sixth, 0.0, { .step = 1.0 }), dv::error::non_finite));
+static_assert(failed(derivative<Ridders, 2>(jump, 0.0, { .step = 1e-10 }), dv::error::non_finite));
 
 // Regressions from an independent review (Codex), each reproduced first.
 namespace {
@@ -327,21 +328,21 @@ namespace {
     constexpr double a_tiny = 0x1.0000000000002p-1020;
     constexpr auto tiny4 = [](double t) { return (((a_tiny * t) * t) * t) * t; };
 } // namespace
-static_assert(derivative<Central<4>>(top, 0.0, 1.0)->value == dmax / 12);
-static_assert(
-    nxx::math::abs(derivative<Central<10>, 4>(sparse, 0.0, h_sparse)->value - sparse_exact) <= 3e-6 * sparse_exact);
+static_assert(derivative<Central<4>>(top, 0.0, { .step = 1.0 })->value == dmax / 12);
+static_assert(nxx::math::abs(derivative<Central<10>, 4>(sparse, 0.0, { .step = h_sparse })->value - sparse_exact)
+              <= 3e-6 * sparse_exact);
 static_assert(nxx::math::abs(derivative<Ridders, 4>(tiny4, 0.0)->value - 24 * a_tiny)
               <= *derivative<Ridders, 4>(tiny4, 0.0)->abs_error);
 static_assert(*derivative<Ridders, 4>(tiny4, 0.0)->abs_error > 0.0);
 
 // Ridders on polynomials, x = 2 and h = 1/8, every value dyadic: x^(N+1) is exact at level 1, where the base is exact
 // (5, 8 and 9 evaluations); x^(N+2) needs column 1 of the extrapolation (7, 12 and 13 evaluations).
-static_assert(derivative<Ridders, 2>(power<3>, 2.0, 0.125)->value == 12.0);
-static_assert(derivative<Ridders, 3>(power<4>, 2.0, 0.125)->value == 48.0);
-static_assert(derivative<Ridders, 4>(power<5>, 2.0, 0.125)->value == 240.0);
-static_assert(derivative<Ridders, 2>(power<4>, 2.0, 0.125)->value == 48.0);
-static_assert(derivative<Ridders, 3>(power<5>, 2.0, 0.125)->value == 240.0);
-static_assert(derivative<Ridders, 4>(power<6>, 2.0, 0.125)->value == 1440.0);
+static_assert(derivative<Ridders, 2>(power<3>, 2.0, { .step = 0.125 })->value == 12.0);
+static_assert(derivative<Ridders, 3>(power<4>, 2.0, { .step = 0.125 })->value == 48.0);
+static_assert(derivative<Ridders, 4>(power<5>, 2.0, { .step = 0.125 })->value == 240.0);
+static_assert(derivative<Ridders, 2>(power<4>, 2.0, { .step = 0.125 })->value == 48.0);
+static_assert(derivative<Ridders, 3>(power<5>, 2.0, { .step = 0.125 })->value == 240.0);
+static_assert(derivative<Ridders, 4>(power<6>, 2.0, { .step = 0.125 })->value == 1440.0);
 
 // The floor saturates at max at every step: a constant has every base value exactly 0, so the tableau stops on exact
 // agreement with the floor as the estimate. fn = 1e300 with h = 1e-300 overflows the first division of the floor,
@@ -351,34 +352,34 @@ namespace {
     constexpr auto unit = [](double) { return 1.0; };
     constexpr Estimate<double> saturated{ .value = 0.0, .abs_error = dmax };
 } // namespace
-static_assert(derivative<Ridders, 2>(huge, 0.0, 1e-300) == saturated);
-static_assert(derivative<Ridders, 3>(huge, 0.0, 1e-300) == saturated);
-static_assert(derivative<Ridders, 4>(huge, 0.0, 1e-300) == saturated);
-static_assert(derivative<Ridders, 2>(unit, 0.0, 1e-170) == saturated);
-static_assert(derivative<Ridders, 3>(unit, 0.0, 1e-130) == saturated);
-static_assert(derivative<Ridders, 4>(unit, 0.0, 1e-100) == saturated);
+static_assert(derivative<Ridders, 2>(huge, 0.0, { .step = 1e-300 }) == saturated);
+static_assert(derivative<Ridders, 3>(huge, 0.0, { .step = 1e-300 }) == saturated);
+static_assert(derivative<Ridders, 4>(huge, 0.0, { .step = 1e-300 }) == saturated);
+static_assert(derivative<Ridders, 2>(unit, 0.0, { .step = 1e-170 }) == saturated);
+static_assert(derivative<Ridders, 3>(unit, 0.0, { .step = 1e-130 }) == saturated);
+static_assert(derivative<Ridders, 4>(unit, 0.0, { .step = 1e-100 }) == saturated);
 
 // fn(x) not finite: every rule with a node at x fails, odd-order central rules and Ridders never evaluate x.
 namespace {
     constexpr auto hole = [](double t) { return t == 0.0 ? qnan : 1.0; };
 } // namespace
-static_assert(failed(derivative<Central<2>, 2>(hole, 0.0, 0.5), dv::error::non_finite));
+static_assert(failed(derivative<Central<2>, 2>(hole, 0.0, { .step = 0.5 }), dv::error::non_finite));
 static_assert(failed(derivative<Ridders, 2>(hole, 0.0), dv::error::non_finite));
 static_assert(failed(derivative<Ridders, 4>(hole, 0.0), dv::error::non_finite));
-static_assert(derivative<Central<2>, 3>(hole, 0.0, 0.5) == 0.0);
-static_assert(derivative<Ridders, 3>(hole, 0.0, 0.5)->value == 0.0);
+static_assert(derivative<Central<2>, 3>(hole, 0.0, { .step = 0.5 }) == 0.0);
+static_assert(derivative<Ridders, 3>(hole, 0.0, { .step = 0.5 })->value == 0.0);
 
 // The default steps: eps^(1/(p+N)) max(|x|, 1) for a stencil, max(|x|, 1) / 4 for Ridders of order 2 to 4.
 static_assert(derivative<Central<2>, 2>(power<5>, 3.0)
-              == derivative<Central<2>, 2>(power<5>, 3.0, nxx::math::root_epsilon<4, double>() * 3.0));
+              == derivative<Central<2>, 2>(power<5>, 3.0, { .step = nxx::math::root_epsilon<4, double>() * 3.0 }));
 static_assert(derivative<Forward<2>, 3>(power<5>, 0.5)
-              == derivative<Forward<2>, 3>(power<5>, 0.5, nxx::math::root_epsilon<5, double>()));
+              == derivative<Forward<2>, 3>(power<5>, 0.5, { .step = nxx::math::root_epsilon<5, double>() }));
 static_assert(derivative<Central<4>, 4>(power<7>, -2.0)
-              == derivative<Central<4>, 4>(power<7>, -2.0, nxx::math::root_epsilon<8, double>() * 2.0));
-static_assert(derivative<Ridders, 2>(power<5>, 3.0) == derivative<Ridders, 2>(power<5>, 3.0, 0.75));
-static_assert(derivative<Ridders, 3>(power<5>, 3.0) == derivative<Ridders, 3>(power<5>, 3.0, 0.75));
-static_assert(derivative<Ridders, 4>(power<6>, 0.5) == derivative<Ridders, 4>(power<6>, 0.5, 0.25));
-static_assert(derivative<Ridders>(power<5>, 3.0) == derivative<Ridders>(power<5>, 3.0, 3.0 / 32));
+              == derivative<Central<4>, 4>(power<7>, -2.0, { .step = nxx::math::root_epsilon<8, double>() * 2.0 }));
+static_assert(derivative<Ridders, 2>(power<5>, 3.0) == derivative<Ridders, 2>(power<5>, 3.0, { .step = 0.75 }));
+static_assert(derivative<Ridders, 3>(power<5>, 3.0) == derivative<Ridders, 3>(power<5>, 3.0, { .step = 0.75 }));
+static_assert(derivative<Ridders, 4>(power<6>, 0.5) == derivative<Ridders, 4>(power<6>, 0.5, { .step = 0.25 }));
+static_assert(derivative<Ridders>(power<5>, 3.0) == derivative<Ridders>(power<5>, 3.0, { .step = 3.0 / 32 }));
 
 namespace {
 
@@ -436,70 +437,72 @@ namespace {
 
 TEST_CASE("orders: the compile-time cases at run time")
 {
-    CHECK(derivative<Central<2>, order::second>(power<3>, 1.0, 0.25) == derivative<Central<2>, 2>(power<3>, 1.0, 0.25));
-    CHECK(derivative<Central<4>, order::first>(power<3>, 1.0, 0.25) == derivative<Central<4>>(power<3>, 1.0, 0.25));
+    CHECK(derivative<Central<2>, order::second>(power<3>, 1.0, { .step = 0.25 })
+          == derivative<Central<2>, 2>(power<3>, 1.0, { .step = 0.25 }));
+    CHECK(derivative<Central<4>, order::first>(power<3>, 1.0, { .step = 0.25 })
+          == derivative<Central<4>>(power<3>, 1.0, { .step = 0.25 }));
     CHECK(all_exact<1>());
     CHECK(all_exact<2>());
     CHECK(all_exact<3>());
     CHECK(all_exact<4>());
     NUMERIXX_SILENCE_BEGIN
-    CHECK(derivative<Central<2>, 2>([](float x) { return x * x * x; }, 1.0f, 0.25f)->value == 6.0f);
-    CHECK(derivative<Forward<1>, 2>([](float x) { return x * x; }, 1.0f, 0.25f)->value == 2.0f);
+    CHECK(derivative<Central<2>, 2>([](float x) { return x * x * x; }, 1.0f, { .step = 0.25f })->value == 6.0f);
+    CHECK(derivative<Forward<1>, 2>([](float x) { return x * x; }, 1.0f, { .step = 0.25f })->value == 2.0f);
     NUMERIXX_SILENCE_END
-    CHECK(derivative<Central<2>, 2>(power<1>, 1.0, 0x1.4p-53) == 0.0);
-    CHECK(derivative<Central<2>, 2>(wide2, 0.0, 0x1p-600) == 0x1p601);
-    CHECK(derivative<Central<2>, 2>(narrow2, 0.0, 0x1p600) == 0x1p-599);
-    CHECK(derivative<Central<2>, 3>(wide3, 0.0, 0x1p-600) == 6 * 0x1p900);
-    CHECK(derivative<Central<2>, 3>(narrow3, 0.0, 0x1p600) == 6 * 0x1p-780);
-    CHECK(derivative<Central<2>, 4>(wide4, 0.0, 0x1p-300) == 24 * 0x1p400);
-    CHECK(derivative<Central<2>, 4>(narrow4, 0.0, 0x1p300) == 24 * 0x1p-400);
-    CHECK(failed(derivative<Central<4>>(big, 0.0, 1.0), dv::error::non_finite));
-    CHECK(failed(derivative<Central<2>, 4>(big, 0.0, 1.0), dv::error::non_finite));
-    CHECK(failed(derivative<Forward<3>, 3>(big, 0.0, 1.0), dv::error::non_finite));
-    CHECK(failed(derivative<Central<2>, 2>(spike, 0.0, 1.0), dv::error::non_finite));
-    CHECK(failed(derivative<Central<2>, 2>(jump, 0.0, 1e-10), dv::error::non_finite));
-    CHECK(failed(derivative<Ridders, 2>(jump, 0.0, 1e-10), dv::error::non_finite));
-    CHECK(failed(derivative<Central<2>, 4>(sixth, 0.0, 1.0), dv::error::non_finite));
-    CHECK(failed(derivative<Ridders, 4>(sixth, 0.0, 1.0), dv::error::non_finite));
-    CHECK(derivative<Central<4>>(top, 0.0, 1.0)->value == dmax / 12);
-    CHECK(
-        nxx::math::abs(derivative<Central<10>, 4>(sparse, 0.0, h_sparse)->value - sparse_exact) <= 3e-6 * sparse_exact);
+    CHECK(derivative<Central<2>, 2>(power<1>, 1.0, { .step = 0x1.4p-53 }) == 0.0);
+    CHECK(derivative<Central<2>, 2>(wide2, 0.0, { .step = 0x1p-600 }) == 0x1p601);
+    CHECK(derivative<Central<2>, 2>(narrow2, 0.0, { .step = 0x1p600 }) == 0x1p-599);
+    CHECK(derivative<Central<2>, 3>(wide3, 0.0, { .step = 0x1p-600 }) == 6 * 0x1p900);
+    CHECK(derivative<Central<2>, 3>(narrow3, 0.0, { .step = 0x1p600 }) == 6 * 0x1p-780);
+    CHECK(derivative<Central<2>, 4>(wide4, 0.0, { .step = 0x1p-300 }) == 24 * 0x1p400);
+    CHECK(derivative<Central<2>, 4>(narrow4, 0.0, { .step = 0x1p300 }) == 24 * 0x1p-400);
+    CHECK(failed(derivative<Central<4>>(big, 0.0, { .step = 1.0 }), dv::error::non_finite));
+    CHECK(failed(derivative<Central<2>, 4>(big, 0.0, { .step = 1.0 }), dv::error::non_finite));
+    CHECK(failed(derivative<Forward<3>, 3>(big, 0.0, { .step = 1.0 }), dv::error::non_finite));
+    CHECK(failed(derivative<Central<2>, 2>(spike, 0.0, { .step = 1.0 }), dv::error::non_finite));
+    CHECK(failed(derivative<Central<2>, 2>(jump, 0.0, { .step = 1e-10 }), dv::error::non_finite));
+    CHECK(failed(derivative<Ridders, 2>(jump, 0.0, { .step = 1e-10 }), dv::error::non_finite));
+    CHECK(failed(derivative<Central<2>, 4>(sixth, 0.0, { .step = 1.0 }), dv::error::non_finite));
+    CHECK(failed(derivative<Ridders, 4>(sixth, 0.0, { .step = 1.0 }), dv::error::non_finite));
+    CHECK(derivative<Central<4>>(top, 0.0, { .step = 1.0 })->value == dmax / 12);
+    CHECK(nxx::math::abs(derivative<Central<10>, 4>(sparse, 0.0, { .step = h_sparse })->value - sparse_exact)
+          <= 3e-6 * sparse_exact);
     auto const tiny = derivative<Ridders, 4>(tiny4, 0.0);
     REQUIRE(tiny.has_value());
     CHECK(nxx::math::abs(tiny->value - 24 * a_tiny) <= *tiny->abs_error);
     CHECK(*tiny->abs_error > 0.0);
-    CHECK(derivative<Ridders, 2>(power<3>, 2.0, 0.125)->value == 12.0);
-    CHECK(derivative<Ridders, 3>(power<4>, 2.0, 0.125)->value == 48.0);
-    CHECK(derivative<Ridders, 4>(power<5>, 2.0, 0.125)->value == 240.0);
-    CHECK(derivative<Ridders, 2>(power<4>, 2.0, 0.125)->value == 48.0);
-    CHECK(derivative<Ridders, 3>(power<5>, 2.0, 0.125)->value == 240.0);
-    CHECK(derivative<Ridders, 4>(power<6>, 2.0, 0.125)->value == 1440.0);
-    CHECK(derivative<Ridders, 2>(huge, 0.0, 1e-300) == saturated);
-    CHECK(derivative<Ridders, 3>(huge, 0.0, 1e-300) == saturated);
-    CHECK(derivative<Ridders, 4>(huge, 0.0, 1e-300) == saturated);
-    CHECK(derivative<Ridders, 2>(unit, 0.0, 1e-170) == saturated);
-    CHECK(derivative<Ridders, 3>(unit, 0.0, 1e-130) == saturated);
-    CHECK(derivative<Ridders, 4>(unit, 0.0, 1e-100) == saturated);
-    CHECK(failed(derivative<Central<2>, 2>(hole, 0.0, 0.5), dv::error::non_finite));
+    CHECK(derivative<Ridders, 2>(power<3>, 2.0, { .step = 0.125 })->value == 12.0);
+    CHECK(derivative<Ridders, 3>(power<4>, 2.0, { .step = 0.125 })->value == 48.0);
+    CHECK(derivative<Ridders, 4>(power<5>, 2.0, { .step = 0.125 })->value == 240.0);
+    CHECK(derivative<Ridders, 2>(power<4>, 2.0, { .step = 0.125 })->value == 48.0);
+    CHECK(derivative<Ridders, 3>(power<5>, 2.0, { .step = 0.125 })->value == 240.0);
+    CHECK(derivative<Ridders, 4>(power<6>, 2.0, { .step = 0.125 })->value == 1440.0);
+    CHECK(derivative<Ridders, 2>(huge, 0.0, { .step = 1e-300 }) == saturated);
+    CHECK(derivative<Ridders, 3>(huge, 0.0, { .step = 1e-300 }) == saturated);
+    CHECK(derivative<Ridders, 4>(huge, 0.0, { .step = 1e-300 }) == saturated);
+    CHECK(derivative<Ridders, 2>(unit, 0.0, { .step = 1e-170 }) == saturated);
+    CHECK(derivative<Ridders, 3>(unit, 0.0, { .step = 1e-130 }) == saturated);
+    CHECK(derivative<Ridders, 4>(unit, 0.0, { .step = 1e-100 }) == saturated);
+    CHECK(failed(derivative<Central<2>, 2>(hole, 0.0, { .step = 0.5 }), dv::error::non_finite));
     CHECK(failed(derivative<Ridders, 2>(hole, 0.0), dv::error::non_finite));
     CHECK(failed(derivative<Ridders, 4>(hole, 0.0), dv::error::non_finite));
-    CHECK(derivative<Central<2>, 3>(hole, 0.0, 0.5) == 0.0);
-    CHECK(derivative<Ridders, 3>(hole, 0.0, 0.5)->value == 0.0);
+    CHECK(derivative<Central<2>, 3>(hole, 0.0, { .step = 0.5 }) == 0.0);
+    CHECK(derivative<Ridders, 3>(hole, 0.0, { .step = 0.5 })->value == 0.0);
     CHECK(derivative<Central<2>, 2>(power<5>, 3.0)
-          == derivative<Central<2>, 2>(power<5>, 3.0, nxx::math::root_epsilon<4, double>() * 3.0));
+          == derivative<Central<2>, 2>(power<5>, 3.0, { .step = nxx::math::root_epsilon<4, double>() * 3.0 }));
     CHECK(derivative<Forward<2>, 3>(power<5>, 0.5)
-          == derivative<Forward<2>, 3>(power<5>, 0.5, nxx::math::root_epsilon<5, double>()));
+          == derivative<Forward<2>, 3>(power<5>, 0.5, { .step = nxx::math::root_epsilon<5, double>() }));
     CHECK(derivative<Central<4>, 4>(power<7>, -2.0)
-          == derivative<Central<4>, 4>(power<7>, -2.0, nxx::math::root_epsilon<8, double>() * 2.0));
-    CHECK(derivative<Ridders, 2>(power<5>, 3.0) == derivative<Ridders, 2>(power<5>, 3.0, 0.75));
-    CHECK(derivative<Ridders, 3>(power<5>, 3.0) == derivative<Ridders, 3>(power<5>, 3.0, 0.75));
-    CHECK(derivative<Ridders, 4>(power<6>, 0.5) == derivative<Ridders, 4>(power<6>, 0.5, 0.25));
-    CHECK(derivative<Ridders>(power<5>, 3.0) == derivative<Ridders>(power<5>, 3.0, 3.0 / 32));
+          == derivative<Central<4>, 4>(power<7>, -2.0, { .step = nxx::math::root_epsilon<8, double>() * 2.0 }));
+    CHECK(derivative<Ridders, 2>(power<5>, 3.0) == derivative<Ridders, 2>(power<5>, 3.0, { .step = 0.75 }));
+    CHECK(derivative<Ridders, 3>(power<5>, 3.0) == derivative<Ridders, 3>(power<5>, 3.0, { .step = 0.75 }));
+    CHECK(derivative<Ridders, 4>(power<6>, 0.5) == derivative<Ridders, 4>(power<6>, 0.5, { .step = 0.25 }));
+    CHECK(derivative<Ridders>(power<5>, 3.0) == derivative<Ridders>(power<5>, 3.0, { .step = 3.0 / 32 }));
 
     // Coinciding points: at x = 1 with h = 0x1.4p-53 (0.6 ulp above 1), x + h and x + 2h both round to 1 + 2^-52, so
     // the rules that use both are refused, before fn is called, rather than returning a finite wrong value.
-    CHECK(failed(derivative<Central<2>, 4>(power<2>, 1.0, 0x1.4p-53), dv::error::invalid_argument));
-    CHECK(failed(derivative<Forward<1>, 2>(power<2>, 1.0, 0x1.4p-53), dv::error::invalid_argument));
+    CHECK(failed(derivative<Central<2>, 4>(power<2>, 1.0, { .step = 0x1.4p-53 }), dv::error::invalid_argument));
+    CHECK(failed(derivative<Forward<1>, 2>(power<2>, 1.0, { .step = 0x1.4p-53 }), dv::error::invalid_argument));
 }
 
 // The refusals of an argument for f'' to f'''', for every stencil of every accuracy order (docs/PHASE10.1_API.md,
@@ -565,23 +568,26 @@ namespace {
         constexpr float largest = std::numeric_limits<float>::max();
         constexpr float smallest = std::numeric_limits<float>::min();
         constexpr float pair = 5.0F * std::numeric_limits<float>::epsilon() / 8.0F;
-        return refused(derivative<Central<2>, 2>(fn, nan)) && refused(derivative<Central<2>, 2>(fn, inf, 0.25F))
-               && refused(derivative<Central<2>, 2>(fn, 1.0F, 0.0F))
-               && refused(derivative<Central<2>, 2>(fn, 1.0F, nan))
-               && refused(derivative<Central<2>, 2>(fn, 0.0F, largest))
-               && refused(derivative<Central<2>, 2>(fn, 1.0F, smallest))
-               && refused(derivative<Forward<1>, 3>(fn, nan)) && refused(derivative<Forward<1>, 3>(fn, -inf, 0.25F))
-               && refused(derivative<Forward<1>, 3>(fn, 1.0F, -0.25F))
-               && refused(derivative<Forward<1>, 3>(fn, 1.0F, inf))
-               && refused(derivative<Forward<1>, 3>(fn, 0.0F, largest))
-               && refused(derivative<Forward<1>, 3>(fn, 1.0F, smallest))
-               && refused(derivative<Forward<1>, 3>(fn, 1.0F, pair))
-               && refused(derivative<Backward<1>, 4>(fn, inf)) && refused(derivative<Backward<1>, 4>(fn, nan, 0.25F))
-               && refused(derivative<Backward<1>, 4>(fn, 1.0F, -0.0F))
-               && refused(derivative<Backward<1>, 4>(fn, 1.0F, -inf))
-               && refused(derivative<Backward<1>, 4>(fn, largest, largest / 64.0F))
-               && refused(derivative<Backward<1>, 4>(fn, 1.0F, smallest))
-               && refused(derivative<Backward<1>, 4>(fn, -1.0F, pair));
+        return refused(derivative<Central<2>, 2>(fn, nan))
+               && refused(derivative<Central<2>, 2>(fn, inf, { .step = 0.25F }))
+               && refused(derivative<Central<2>, 2>(fn, 1.0F, { .step = 0.0F }))
+               && refused(derivative<Central<2>, 2>(fn, 1.0F, { .step = nan }))
+               && refused(derivative<Central<2>, 2>(fn, 0.0F, { .step = largest }))
+               && refused(derivative<Central<2>, 2>(fn, 1.0F, { .step = smallest }))
+               && refused(derivative<Forward<1>, 3>(fn, nan))
+               && refused(derivative<Forward<1>, 3>(fn, -inf, { .step = 0.25F }))
+               && refused(derivative<Forward<1>, 3>(fn, 1.0F, { .step = -0.25F }))
+               && refused(derivative<Forward<1>, 3>(fn, 1.0F, { .step = inf }))
+               && refused(derivative<Forward<1>, 3>(fn, 0.0F, { .step = largest }))
+               && refused(derivative<Forward<1>, 3>(fn, 1.0F, { .step = smallest }))
+               && refused(derivative<Forward<1>, 3>(fn, 1.0F, { .step = pair }))
+               && refused(derivative<Backward<1>, 4>(fn, inf))
+               && refused(derivative<Backward<1>, 4>(fn, nan, { .step = 0.25F }))
+               && refused(derivative<Backward<1>, 4>(fn, 1.0F, { .step = -0.0F }))
+               && refused(derivative<Backward<1>, 4>(fn, 1.0F, { .step = -inf }))
+               && refused(derivative<Backward<1>, 4>(fn, largest, { .step = largest / 64.0F }))
+               && refused(derivative<Backward<1>, 4>(fn, 1.0F, { .step = smallest }))
+               && refused(derivative<Backward<1>, 4>(fn, -1.0F, { .step = pair }));
     }
     NUMERIXX_SILENCE_END
 
@@ -628,22 +634,22 @@ TEST_CASE("orders: Ridders' evaluations")
 {
     int calls = 0;
     // The exact stops of the polynomials above.
-    CHECK(derivative<Ridders, 2>(Counted{ power<3>, &calls }, 2.0, 0.125)->value == 12.0);
+    CHECK(derivative<Ridders, 2>(Counted{ power<3>, &calls }, 2.0, { .step = 0.125 })->value == 12.0);
     CHECK(calls == 5);
     calls = 0;
-    CHECK(derivative<Ridders, 3>(Counted{ power<4>, &calls }, 2.0, 0.125)->value == 48.0);
+    CHECK(derivative<Ridders, 3>(Counted{ power<4>, &calls }, 2.0, { .step = 0.125 })->value == 48.0);
     CHECK(calls == 8);
     calls = 0;
-    CHECK(derivative<Ridders, 4>(Counted{ power<5>, &calls }, 2.0, 0.125)->value == 240.0);
+    CHECK(derivative<Ridders, 4>(Counted{ power<5>, &calls }, 2.0, { .step = 0.125 })->value == 240.0);
     CHECK(calls == 9);
     calls = 0;
-    CHECK(derivative<Ridders, 2>(Counted{ power<4>, &calls }, 2.0, 0.125)->value == 48.0);
+    CHECK(derivative<Ridders, 2>(Counted{ power<4>, &calls }, 2.0, { .step = 0.125 })->value == 48.0);
     CHECK(calls == 7);
     calls = 0;
-    CHECK(derivative<Ridders, 3>(Counted{ power<5>, &calls }, 2.0, 0.125)->value == 240.0);
+    CHECK(derivative<Ridders, 3>(Counted{ power<5>, &calls }, 2.0, { .step = 0.125 })->value == 240.0);
     CHECK(calls == 12);
     calls = 0;
-    CHECK(derivative<Ridders, 4>(Counted{ power<6>, &calls }, 2.0, 0.125)->value == 1440.0);
+    CHECK(derivative<Ridders, 4>(Counted{ power<6>, &calls }, 2.0, { .step = 0.125 })->value == 1440.0);
     CHECK(calls == 13);
 
     // fn(x) not finite costs one evaluation for even N; for odd N x is never evaluated.
@@ -665,16 +671,16 @@ TEST_CASE("orders: Ridders' evaluations")
     // values round: 129^8 needs 56 bits. So the result carries the rounding of the level-3 base, at most about
     // 1.5 S eps |f| / h^4 = 1.5 * 16 * eps * 2.2^8 * 64^4 = 2.6e-5 (S = 16), and the observed error is 6.9e-7 (2.6e-11
     // relative, as in the prototype). The estimate must cover it.
-    auto const r = derivative<Ridders, 4>(power<8>, 2.0, 0.125);
+    auto const r = derivative<Ridders, 4>(power<8>, 2.0, { .step = 0.125 });
     REQUIRE(r.has_value());
     CHECK(std::abs(r->value - 26880.0) <= 3e-5);
     CHECK(std::abs(r->value - 26880.0) <= *r->abs_error);
     // The same for N = 3, x^7: here the rounding happens to cancel, and the result is exact.
-    auto const r3 = derivative<Ridders, 3>(power<7>, 2.0, 0.125);
+    auto const r3 = derivative<Ridders, 3>(power<7>, 2.0, { .step = 0.125 });
     REQUIRE(r3.has_value());
     CHECK(std::abs(r3->value - 3360.0) <= 1e-5);
     CHECK(std::abs(r3->value - 3360.0) <= *r3->abs_error);
-    auto const r2 = derivative<Ridders, 2>(power<6>, 2.0, 0.125);
+    auto const r2 = derivative<Ridders, 2>(power<6>, 2.0, { .step = 0.125 });
     REQUIRE(r2.has_value());
     CHECK(r2->value == 480.0); // exact for N = 2 (the divisions by 3 and 15 happen to be exact here), 9 evaluations
 }
@@ -821,7 +827,7 @@ TEST_CASE("orders: multiprecision types")
         T const largest = (std::numeric_limits<T>::max)();
         T const eps = std::numeric_limits<T>::epsilon();
         auto const flat = [largest](T const &) { return T(largest / T(4)); };
-        auto const r = derivative<Ridders, 2>(flat, T(0), eps);
+        auto const r = derivative<Ridders, 2>(flat, T(0), { .step = eps });
         REQUIRE(r.has_value());
         CHECK(r->value == T(0));
         CHECK(*r->abs_error == largest);

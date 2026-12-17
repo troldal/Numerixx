@@ -132,11 +132,11 @@ static_assert(nxx::real<Plain>);
 
 // x^2 at 3 with h = 1/2: exact for every rule of order >= 2 and for Ridders (6; the second derivative is 2, the
 // third 0).
-static_assert(derivative(plain_square, Plain(3), Plain(0.5))->value.v == 6.0);
-static_assert(derivative<Forward<2>>(plain_square, Plain(3), Plain(0.5))->value.v == 6.0);
-static_assert(derivative<nxx::deriv::Ridders>(plain_square, Plain(3), Plain(0.5))->value.v == 6.0);
-static_assert(derivative<Central<2>, 2>(plain_square, Plain(3), Plain(0.5))->value.v == 2.0);
-static_assert(derivative<Central<4>, 3>(plain_square, Plain(3), Plain(0.5))->value.v == 0.0);
+static_assert(derivative(plain_square, Plain(3), { .step = Plain(0.5) })->value.v == 6.0);
+static_assert(derivative<Forward<2>>(plain_square, Plain(3), { .step = Plain(0.5) })->value.v == 6.0);
+static_assert(derivative<nxx::deriv::Ridders>(plain_square, Plain(3), { .step = Plain(0.5) })->value.v == 6.0);
+static_assert(derivative<Central<2>, 2>(plain_square, Plain(3), { .step = Plain(0.5) })->value.v == 2.0);
+static_assert(derivative<Central<4>, 3>(plain_square, Plain(3), { .step = Plain(0.5) })->value.v == 0.0);
 
 namespace {
 
@@ -165,8 +165,11 @@ namespace {
     template<typename M, int N, typename T>
     constexpr bool accepted = requires { derivative<M, N>(narrow_square<T>, T(1)); };
 
+    // The options are a parameter of the requires-expression, so that it holds a plain call: MSVC's concepts
+    // misreport a braced list inside one (docs/PHASE10.1_API.md, Spike, finding 3).
     template<typename M, int N, typename T>
-    constexpr bool accepted_with_step = requires { derivative<M, N>(narrow_square<T>, T(1), T(1)); };
+    constexpr bool accepted_with_step =
+        requires(nxx::deriv::Options<T> const &options) { derivative<M, N>(narrow_square<T>, T(1), options); };
 
 } // namespace
 
@@ -220,79 +223,84 @@ static_assert(!std::is_invocable_v<
 static_assert(!std::is_invocable_v<decltype(nxx::deriv::derivative_of(narrow_square<Narrow<11>>)) const &,
     Narrow<11> const &>);
 // A narrow type differentiates where its digits suffice: x^2 at 3 with h = 1/2 is exact.
-static_assert(derivative(narrow_square<Narrow<11>>, Narrow<11>(3), Narrow<11>(0.5))->value.v == 6.0);
+static_assert(derivative(narrow_square<Narrow<11>>, Narrow<11>(3), { .step = Narrow<11>(0.5) })->value.v == 6.0);
 
 // Ridders on the user types: x^2 at 3 with h = 1/2 is exact at level 1 (A[1][1] equals its parent), so 6 exactly.
-static_assert(derivative<nxx::deriv::Ridders>(&Real::square, Real(3), Real(0.5))->value.v == 6.0);
+static_assert(derivative<nxx::deriv::Ridders>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 6.0);
 static_assert(
-    derivative<nxx::deriv::Ridders>([](NoDefault const &x) { return x * x; }, NoDefault(3), NoDefault(0.5))->value.v
+    derivative<nxx::deriv::Ridders>([](NoDefault const &x) { return x * x; }, NoDefault(3), { .step = NoDefault(0.5) })
+        ->value.v
     == 6.0);
 
 // Higher orders on the user types: x^2 has f'' = 2, and the second difference is exact for it whatever the step (2 at
 // every Ridders level, so the tableau stops on exact agreement); f''' and f'''' of x^2 are 0.
-static_assert(derivative<Central<2>, 2>(&Real::square, Real(3), Real(0.5))->value.v == 2.0);
-static_assert(derivative<nxx::deriv::Ridders, 2>(&Real::square, Real(3), Real(0.5))->value.v == 2.0);
-static_assert(derivative<Central<4>, 3>(&Real::square, Real(3), Real(0.5))->value.v == 0.0);
-static_assert(
-    derivative<nxx::deriv::Ridders, 4>([](NoDefault const &x) { return x * x; }, NoDefault(3), NoDefault(0.5))->value.v
-    == 0.0);
+static_assert(derivative<Central<2>, 2>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 2.0);
+static_assert(derivative<nxx::deriv::Ridders, 2>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 2.0);
+static_assert(derivative<Central<4>, 3>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 0.0);
+static_assert(derivative<nxx::deriv::Ridders, 4>([](NoDefault const &x) { return x * x; }, NoDefault(3),
+                                                 { .step = NoDefault(0.5) })
+                  ->value.v
+              == 0.0);
 
 // The one-sided extrapolations on the user types, and BackwardRidders through its mirrored callable, which passes fn
 // a T const lvalue too. x^2 at 3 with h = 1/2: the forward rule's error is linear in h for a quadratic, so the first
 // column is exact, 6; f'' is exact at every level, 2.
-static_assert(derivative<nxx::deriv::ForwardRidders>(&Real::square, Real(3), Real(0.5))->value.v == 6.0);
-static_assert(derivative<nxx::deriv::BackwardRidders>(&Real::square, Real(3), Real(0.5))->value.v == 6.0);
-static_assert(derivative<nxx::deriv::BackwardRidders, 2>(&Real::square, Real(3), Real(0.5))->value.v == 2.0);
-static_assert(
-    derivative<nxx::deriv::ForwardRidders>([](NoDefault const &x) { return x * x; }, NoDefault(3), NoDefault(0.5))
-        ->value.v
-    == 6.0);
-static_assert(derivative<nxx::deriv::BackwardRidders>(plain_square, Plain(3), Plain(0.5))->value.v == 6.0);
-static_assert(derivative<nxx::deriv::BackwardRidders>(LvalueOnly{}, 1.0, 0.5) == 2.0);
+static_assert(derivative<nxx::deriv::ForwardRidders>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 6.0);
+static_assert(derivative<nxx::deriv::BackwardRidders>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 6.0);
+static_assert(derivative<nxx::deriv::BackwardRidders, 2>(&Real::square, Real(3), { .step = Real(0.5) })->value.v
+              == 2.0);
+static_assert(derivative<nxx::deriv::ForwardRidders>([](NoDefault const &x) { return x * x; }, NoDefault(3),
+                                                     { .step = NoDefault(0.5) })
+                  ->value.v
+              == 6.0);
+static_assert(derivative<nxx::deriv::BackwardRidders>(plain_square, Plain(3), { .step = Plain(0.5) })->value.v == 6.0);
+static_assert(derivative<nxx::deriv::BackwardRidders>(LvalueOnly{}, 1.0, { .step = 0.5 }) == 2.0);
 
 static_assert(std::invocable<LvalueOnly &, double const &> && !std::invocable<LvalueOnly &, double>);
 static_assert(nxx::real<Real> && std::invocable<decltype(&Real::square) &, Real const &>);
 
 // x^2 at x = 1 with h = 1/2: the rules of order >= 2 are exact (2), Backward<1> has the error -h f''/2 = -1/2.
-static_assert(derivative<Central<2>>(LvalueOnly{}, 1.0, 0.5) == 2.0);
-static_assert(derivative<Central<4>>(LvalueOnly{}, 1.0, 0.5) == 2.0);
-static_assert(derivative<Forward<2>>(LvalueOnly{}, 1.0, 0.5) == 2.0);
-static_assert(derivative<Backward<1>>(LvalueOnly{}, 1.0, 0.5) == 1.5);
+static_assert(derivative<Central<2>>(LvalueOnly{}, 1.0, { .step = 0.5 }) == 2.0);
+static_assert(derivative<Central<4>>(LvalueOnly{}, 1.0, { .step = 0.5 }) == 2.0);
+static_assert(derivative<Forward<2>>(LvalueOnly{}, 1.0, { .step = 0.5 }) == 2.0);
+static_assert(derivative<Backward<1>>(LvalueOnly{}, 1.0, { .step = 0.5 }) == 1.5);
 
 // x^2 at x = 3 with h = 1/2, through the member-function pointer: exact, 6.
-static_assert(derivative(&Real::square, Real(3), Real(0.5))->value.v == 6.0);
-static_assert(derivative<Central<4>>(&Real::square, Real(3), Real(0.5))->value.v == 6.0);
-static_assert(derivative<Forward<2>>(&Real::square, Real(3), Real(0.5))->value.v == 6.0);
+static_assert(derivative(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 6.0);
+static_assert(derivative<Central<4>>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 6.0);
+static_assert(derivative<Forward<2>>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 6.0);
 
 TEST_CASE("deriv: callables are invoked with a T const lvalue through std::invoke")
 {
     // The compile-time cases above, at run time.
-    CHECK(derivative<Central<2>>(LvalueOnly{}, 1.0, 0.5) == 2.0);
-    CHECK(derivative<Central<4>>(LvalueOnly{}, 1.0, 0.5) == 2.0);
-    CHECK(derivative<Forward<2>>(LvalueOnly{}, 1.0, 0.5) == 2.0);
-    CHECK(derivative<Backward<1>>(LvalueOnly{}, 1.0, 0.5) == 1.5);
-    CHECK(derivative(&Real::square, Real(3), Real(0.5))->value.v == 6.0);
-    CHECK(derivative<Central<4>>(&Real::square, Real(3), Real(0.5))->value.v == 6.0);
-    CHECK(derivative<Forward<2>>(&Real::square, Real(3), Real(0.5))->value.v == 6.0);
+    CHECK(derivative<Central<2>>(LvalueOnly{}, 1.0, { .step = 0.5 }) == 2.0);
+    CHECK(derivative<Central<4>>(LvalueOnly{}, 1.0, { .step = 0.5 }) == 2.0);
+    CHECK(derivative<Forward<2>>(LvalueOnly{}, 1.0, { .step = 0.5 }) == 2.0);
+    CHECK(derivative<Backward<1>>(LvalueOnly{}, 1.0, { .step = 0.5 }) == 1.5);
+    CHECK(derivative(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 6.0);
+    CHECK(derivative<Central<4>>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 6.0);
+    CHECK(derivative<Forward<2>>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 6.0);
 
     // Ridders on the user types, as in the static_asserts above.
-    CHECK(derivative<nxx::deriv::Ridders>(&Real::square, Real(3), Real(0.5))->value.v == 6.0);
-    CHECK(
-        derivative<nxx::deriv::Ridders>([](NoDefault const &x) { return x * x; }, NoDefault(3), NoDefault(0.5))->value.v
-        == 6.0);
+    CHECK(derivative<nxx::deriv::Ridders>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 6.0);
+    CHECK(derivative<nxx::deriv::Ridders>([](NoDefault const &x) { return x * x; }, NoDefault(3),
+                                          { .step = NoDefault(0.5) })
+              ->value.v
+          == 6.0);
 
     // The one-sided extrapolations above.
-    CHECK(derivative<nxx::deriv::ForwardRidders>(&Real::square, Real(3), Real(0.5))->value.v == 6.0);
-    CHECK(derivative<nxx::deriv::BackwardRidders>(&Real::square, Real(3), Real(0.5))->value.v == 6.0);
-    CHECK(derivative<nxx::deriv::BackwardRidders, 2>(&Real::square, Real(3), Real(0.5))->value.v == 2.0);
-    CHECK(derivative<nxx::deriv::BackwardRidders>(LvalueOnly{}, 1.0, 0.5) == 2.0);
-    CHECK(derivative<nxx::deriv::BackwardRidders>(plain_square, Plain(3), Plain(0.5))->value.v == 6.0);
+    CHECK(derivative<nxx::deriv::ForwardRidders>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 6.0);
+    CHECK(derivative<nxx::deriv::BackwardRidders>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 6.0);
+    CHECK(derivative<nxx::deriv::BackwardRidders, 2>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 2.0);
+    CHECK(derivative<nxx::deriv::BackwardRidders>(LvalueOnly{}, 1.0, { .step = 0.5 }) == 2.0);
+    CHECK(derivative<nxx::deriv::BackwardRidders>(plain_square, Plain(3), { .step = Plain(0.5) })->value.v == 6.0);
 
     // The higher orders above.
-    CHECK(derivative<Central<2>, 2>(&Real::square, Real(3), Real(0.5))->value.v == 2.0);
-    CHECK(derivative<nxx::deriv::Ridders, 2>(&Real::square, Real(3), Real(0.5))->value.v == 2.0);
-    CHECK(derivative<Central<4>, 3>(&Real::square, Real(3), Real(0.5))->value.v == 0.0);
-    CHECK(derivative<nxx::deriv::Ridders, 4>([](NoDefault const &x) { return x * x; }, NoDefault(3), NoDefault(0.5))
+    CHECK(derivative<Central<2>, 2>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 2.0);
+    CHECK(derivative<nxx::deriv::Ridders, 2>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 2.0);
+    CHECK(derivative<Central<4>, 3>(&Real::square, Real(3), { .step = Real(0.5) })->value.v == 0.0);
+    CHECK(derivative<nxx::deriv::Ridders, 4>([](NoDefault const &x) { return x * x; }, NoDefault(3),
+                                             { .step = NoDefault(0.5) })
               ->value.v
           == 0.0);
 
@@ -307,11 +315,11 @@ TEST_CASE("deriv: callables are invoked with a T const lvalue through std::invok
 TEST_CASE("deriv: a user type with numeric_limits written member by member")
 {
     // The compile-time cases above, at run time, and the default step, whose bound is the one argued for Real.
-    CHECK(derivative(plain_square, Plain(3), Plain(0.5))->value.v == 6.0);
-    CHECK(derivative<Forward<2>>(plain_square, Plain(3), Plain(0.5))->value.v == 6.0);
-    CHECK(derivative<nxx::deriv::Ridders>(plain_square, Plain(3), Plain(0.5))->value.v == 6.0);
-    CHECK(derivative<Central<2>, 2>(plain_square, Plain(3), Plain(0.5))->value.v == 2.0);
-    CHECK(derivative<Central<4>, 3>(plain_square, Plain(3), Plain(0.5))->value.v == 0.0);
+    CHECK(derivative(plain_square, Plain(3), { .step = Plain(0.5) })->value.v == 6.0);
+    CHECK(derivative<Forward<2>>(plain_square, Plain(3), { .step = Plain(0.5) })->value.v == 6.0);
+    CHECK(derivative<nxx::deriv::Ridders>(plain_square, Plain(3), { .step = Plain(0.5) })->value.v == 6.0);
+    CHECK(derivative<Central<2>, 2>(plain_square, Plain(3), { .step = Plain(0.5) })->value.v == 2.0);
+    CHECK(derivative<Central<4>, 3>(plain_square, Plain(3), { .step = Plain(0.5) })->value.v == 0.0);
     auto const d = derivative(plain_square, Plain(3));
     REQUIRE(d.has_value());
     CHECK(d->value.v == doctest::Approx(6.0).epsilon(2e-10));
@@ -397,7 +405,7 @@ namespace {
     template<typename F, typename T>
     constexpr bool differentiable = requires(F const &fn, T const &x) {
         nxx::deriv::derivative(fn, x);
-        nxx::deriv::derivative(fn, x, x);
+        nxx::deriv::derivative(fn, x, { .step = x });
         nxx::deriv::derivative<nxx::deriv::Ridders>(fn, x);
     };
 

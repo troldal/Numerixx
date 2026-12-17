@@ -221,9 +221,8 @@ TEST_CASE("roots:numerical: derivative_of, accuracy")
     CHECK(brackets(rt::solve<rt::Newton>(dottie_fn, dv::derivative_of<dv::Ridders>(dottie_fn), 1.0), dottie, 1.4e-16));
     CHECK(brackets(rt::solve<rt::Newton>(kepler_fn, dv::derivative_of<dv::Ridders>(kepler_fn), 1.0), kepler_root,
         2.9e-16));
-    // A step of one's own: a lambda around derivative(fn, x, h).
-    CHECK(brackets(
-        rt::solve<rt::Newton>(dottie_fn, [&](double x) { return dv::derivative(dottie_fn, x, 1e-4); }, 1.0), dottie,
+    // A step of one's own: derivative_of with options.
+    CHECK(brackets(rt::solve<rt::Newton>(dottie_fn, dv::derivative_of(dottie_fn, { .step = 1e-4 }), 1.0), dottie,
         1.4e-16));
 
     // ln(x / 1e-12) on [1e-20, 1]: every point below 6e-6 has a failed f', the root's neighbourhood included, so Newton

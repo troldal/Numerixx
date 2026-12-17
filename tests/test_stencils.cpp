@@ -120,32 +120,32 @@ static_assert(!usable<double>);
 // A rule of order p is exact for polynomials of degree <= p. With x = 1 and h = 1/4 every value is a short binary
 // fraction and the evaluator divides once, so the results are exact. Degree p + 1 leaves exactly the truncation term
 // M_(p+1) / ((p+1)! den) h^p f^(p+1).
-static_assert(derivative<Central<4>>(power<4>, 1.0, 0.25) == 4.0);
-static_assert(derivative<Central<6>>(power<6>, 1.0, 0.25) == 6.0);
-static_assert(derivative<Central<10>>(power<10>, 1.0, 0.25) == 10.0);
-static_assert(derivative<Forward<4>>(power<4>, 1.0, 0.25) == 4.0);
-static_assert(derivative<Backward<6>>(power<6>, 1.0, 0.25) == 6.0);
-static_assert(derivative<Central<4>>(power<5>, 1.0, 0.25) == 5.0 - 4.0 / 256); // -h^4/30 * 120
-static_assert(derivative<Central<6>>(power<7>, 1.0, 0.25) == 7.0 + 36.0 / 4096); // +h^6/140 * 5040
-static_assert(derivative<Forward<4>>(power<5>, 1.0, 0.25) == 5.0 - 24.0 / 256); // -h^4/5 * 120
-static_assert(derivative<Backward<4>>(power<5>, 1.0, 0.25) == 5.0 - 24.0 / 256); // the same, mirrored
-static_assert(derivative<Forward<2>>(power<3>, 1.0, 0.25) == 3.0 - 2.0 / 16); // -h^2/3 * 6
-static_assert(derivative<Forward<1>>(power<2>, 1.0, 0.25) == 2.0 + 0.25); // +h/2 * 2
-static_assert(derivative<Backward<1>>(power<2>, 1.0, 0.25) == 2.0 - 0.25); // -h/2 * 2
+static_assert(derivative<Central<4>>(power<4>, 1.0, { .step = 0.25 }) == 4.0);
+static_assert(derivative<Central<6>>(power<6>, 1.0, { .step = 0.25 }) == 6.0);
+static_assert(derivative<Central<10>>(power<10>, 1.0, { .step = 0.25 }) == 10.0);
+static_assert(derivative<Forward<4>>(power<4>, 1.0, { .step = 0.25 }) == 4.0);
+static_assert(derivative<Backward<6>>(power<6>, 1.0, { .step = 0.25 }) == 6.0);
+static_assert(derivative<Central<4>>(power<5>, 1.0, { .step = 0.25 }) == 5.0 - 4.0 / 256); // -h^4/30 * 120
+static_assert(derivative<Central<6>>(power<7>, 1.0, { .step = 0.25 }) == 7.0 + 36.0 / 4096); // +h^6/140 * 5040
+static_assert(derivative<Forward<4>>(power<5>, 1.0, { .step = 0.25 }) == 5.0 - 24.0 / 256); // -h^4/5 * 120
+static_assert(derivative<Backward<4>>(power<5>, 1.0, { .step = 0.25 }) == 5.0 - 24.0 / 256); // the same, mirrored
+static_assert(derivative<Forward<2>>(power<3>, 1.0, { .step = 0.25 }) == 3.0 - 2.0 / 16); // -h^2/3 * 6
+static_assert(derivative<Forward<1>>(power<2>, 1.0, { .step = 0.25 }) == 2.0 + 0.25); // +h/2 * 2
+static_assert(derivative<Backward<1>>(power<2>, 1.0, { .step = 0.25 }) == 2.0 - 0.25); // -h/2 * 2
 
 // Failures are error values in constant expressions too: non_finite for what the computation produced,
 // invalid_argument for what is refused before fn is called (docs/PHASE10.1_API.md, Behaviour A). A stencil's failure
 // never holds a best, which failed() checks.
-static_assert(failed(derivative<Central<4>>(infinite, 1.0, 0.5), dv::error::non_finite));
-static_assert(failed(derivative<Forward<2>>(not_a_number, 1.0, 0.5), dv::error::non_finite));
+static_assert(failed(derivative<Central<4>>(infinite, 1.0, { .step = 0.5 }), dv::error::non_finite));
+static_assert(failed(derivative<Forward<2>>(not_a_number, 1.0, { .step = 0.5 }), dv::error::non_finite));
 // h is below the resolution of x.
-static_assert(failed(derivative<Central<6>>(power<3>, 1.0, 1e-300), dv::error::invalid_argument));
-static_assert(failed(derivative<Forward<1>>(power<3>, 1.0, 1e-300), dv::error::invalid_argument));
+static_assert(failed(derivative<Central<6>>(power<3>, 1.0, { .step = 1e-300 }), dv::error::invalid_argument));
+static_assert(failed(derivative<Forward<1>>(power<3>, 1.0, { .step = 1e-300 }), dv::error::invalid_argument));
 // Central<4> has Q = max(2 max|node|, den) = 12: a step above max / 24 is rejected before any point is formed.
-static_assert(failed(derivative<Central<4>>(half, 0.0, dmax / 20), dv::error::invalid_argument));
+static_assert(failed(derivative<Central<4>>(half, 0.0, { .step = dmax / 20 }), dv::error::invalid_argument));
 // A large step that passes: the points are exact multiples of max / 32, and only the sum and the divisor 12 h round,
 // so the result is within a few ulp of 0.5.
-static_assert(nxx::math::abs(*derivative<Central<4>>(half, 0.0, dmax / 32) - 0.5) < 1e-15);
+static_assert(nxx::math::abs(*derivative<Central<4>>(half, 0.0, { .step = dmax / 32 }) - 0.5) < 1e-15);
 
 // Regression: with Q = max(hi - lo, den), Forward<1> had Q = 1 and no margin. At x one ulp below max with
 // h = 1.5 ulp(max), max - Q h ties down to x, so the check passed, and x + h tied up to infinity: fn was called at
@@ -153,13 +153,15 @@ static_assert(nxx::math::abs(*derivative<Central<4>>(half, 0.0, dmax / 32) - 0.5
 namespace {
     constexpr auto saturating = [](double x) { return x < dmax ? 1.0 : 2.0; };
 } // namespace
-static_assert(failed(derivative<Forward<1>>(saturating, dmax - 0x1p+971, 0x1.8p+971), dv::error::invalid_argument));
-static_assert(failed(derivative<Backward<1>>(saturating, -(dmax - 0x1p+971), 0x1.8p+971), dv::error::invalid_argument));
+static_assert(failed(derivative<Forward<1>>(saturating, dmax - 0x1p+971, { .step = 0x1.8p+971 }),
+                     dv::error::invalid_argument));
+static_assert(failed(derivative<Backward<1>>(saturating, -(dmax - 0x1p+971), { .step = 0x1.8p+971 }),
+                     dv::error::invalid_argument));
 
 // Regression: at x = -1 the spacing is 2^-53 above x and 2^-52 below it, so h = 0x1.8p-54 moves x up but not down.
 // Checking only x + h == x let Backward<2> evaluate coinciding points and return a successful 0 (true value 1).
-static_assert(failed(derivative<Backward<2>>(power<1>, -1.0, 0x1.8p-54), dv::error::invalid_argument));
-static_assert(failed(derivative<Central<4>>(power<1>, -1.0, 0x1.8p-54), dv::error::invalid_argument));
+static_assert(failed(derivative<Backward<2>>(power<1>, -1.0, { .step = 0x1.8p-54 }), dv::error::invalid_argument));
+static_assert(failed(derivative<Central<4>>(power<1>, -1.0, { .step = 0x1.8p-54 }), dv::error::invalid_argument));
 
 // Regression: a non-finite x with the default step gave a NaN or infinite step, which aborted in debug builds and was
 // a compile error in constant expressions; the x check comes first, so these are error values.
@@ -216,9 +218,9 @@ static_assert(every_stencil_refuses<double>(deriv_check::uncallable<double>));
 static_assert(every_stencil_refuses<long double>(deriv_check::uncallable<long double>));
 // The pair is the rule's, not the test's: with the same step the two-node rules, whose points x +- h (or x and
 // x + h) still differ, return a result. For fn(x) = x it is the quotient of the rounded points' difference by itself.
-static_assert(derivative<Central<2>>(power<1>, 1.0, 0x1.4p-53) == 1.0);
-static_assert(derivative<Forward<1>>(power<1>, 1.0, 0x1.4p-53) == 1.0);
-static_assert(derivative<Backward<1>>(power<1>, -1.0, 0x1.4p-53) == 1.0);
+static_assert(derivative<Central<2>>(power<1>, 1.0, { .step = 0x1.4p-53 }) == 1.0);
+static_assert(derivative<Forward<1>>(power<1>, 1.0, { .step = 0x1.4p-53 }) == 1.0);
+static_assert(derivative<Backward<1>>(power<1>, -1.0, { .step = 0x1.4p-53 }) == 1.0);
 
 namespace {
 
@@ -319,7 +321,7 @@ TEST_CASE("deriv: stencils call fn once per node")
     CHECK(close(derivative<Forward<4>>(fn, 1.0), 1.0, 1e-11));
     CHECK(calls == 5); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn, which derivative calls, changes calls
     calls = 0;
-    CHECK(derivative<Backward<1>>(fn, 1.0, 0.5) == 1.0);
+    CHECK(derivative<Backward<1>>(fn, 1.0, { .step = 0.5 }) == 1.0);
     CHECK(calls == 2); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn, which derivative calls, changes calls
 }
 
@@ -332,13 +334,13 @@ TEST_CASE("deriv: stencil failures")
     };
     // Forward<4> has Q = 12: x = 0.99 max with h = max / 100 fails |x| <= max - 12 h, so x + 4h (which would
     // overflow) is never formed and fn is not called.
-    CHECK(failed(derivative<Forward<4>>(counted, 0.99 * dmax, dmax / 100), dv::error::invalid_argument));
-    CHECK(failed(derivative<Central<4>>(counted, 1.0, 1e-300), dv::error::invalid_argument));
+    CHECK(failed(derivative<Forward<4>>(counted, 0.99 * dmax, { .step = dmax / 100 }), dv::error::invalid_argument));
+    CHECK(failed(derivative<Central<4>>(counted, 1.0, { .step = 1e-300 }), dv::error::invalid_argument));
     CHECK(calls == 0);
 
     // The weighted sum overflows although every value is finite.
     auto const huge = [](double x) { return x < 0.0 ? -dmax : dmax; };
-    CHECK(failed(derivative<Central<4>>(huge, 0.0, 0.5), dv::error::non_finite));
+    CHECK(failed(derivative<Central<4>>(huge, 0.0, { .step = 0.5 }), dv::error::non_finite));
 
     // The regressions above, at run time: no point reaches infinity and fn is not called.
     auto const saturating_counted = [&calls](double x) {
@@ -346,9 +348,10 @@ TEST_CASE("deriv: stencil failures")
         return x < dmax ? 1.0 : 2.0;
     };
     calls = 0;
-    CHECK(failed(derivative<Forward<1>>(saturating_counted, dmax - 0x1p+971, 0x1.8p+971), dv::error::invalid_argument));
-    CHECK(failed(derivative<Backward<2>>(counted, -1.0, 0x1.8p-54), dv::error::invalid_argument));
-    CHECK(failed(derivative<Central<4>>(counted, -1.0, 0x1.8p-54), dv::error::invalid_argument));
+    CHECK(failed(derivative<Forward<1>>(saturating_counted, dmax - 0x1p+971, { .step = 0x1.8p+971 }),
+                 dv::error::invalid_argument));
+    CHECK(failed(derivative<Backward<2>>(counted, -1.0, { .step = 0x1.8p-54 }), dv::error::invalid_argument));
+    CHECK(failed(derivative<Central<4>>(counted, -1.0, { .step = 0x1.8p-54 }), dv::error::invalid_argument));
     CHECK(calls == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn, which derivative calls, changes calls
 
     // A non-finite x with the default step: no step is computed and fn is not called.
@@ -393,12 +396,13 @@ TEST_CASE("deriv: what a stencil's computation produces stays non_finite")
         auto const nan = [](T const &) { return std::numeric_limits<T>::quiet_NaN(); };
         auto const inf_above = [](T const &x) { return x > T(1) ? std::numeric_limits<T>::infinity() : T(x); };
         auto const huge = [&largest](T const &x) { return x < T(0) ? T(-largest) : largest; };
-        CHECK(failed(derivative<Central<2>>(nan, T(1), quarter), dv::error::non_finite));
-        CHECK(failed(derivative<Central<4>>(nan, T(1), quarter), dv::error::non_finite));
-        CHECK(failed(derivative<Forward<3>>(inf_above, T(1), quarter), dv::error::non_finite));
-        CHECK(derivative<Backward<3>>(inf_above, T(1), quarter).has_value()); // it never looks above x
-        CHECK(failed(derivative<Central<2>>(huge, T(0), quarter), dv::error::non_finite)); // max - (-max)
-        CHECK(failed(derivative<Central<4>>(huge, T(0), quarter), dv::error::non_finite)); // the weighted sum
+        CHECK(failed(derivative<Central<2>>(nan, T(1), { .step = quarter }), dv::error::non_finite));
+        CHECK(failed(derivative<Central<4>>(nan, T(1), { .step = quarter }), dv::error::non_finite));
+        CHECK(failed(derivative<Forward<3>>(inf_above, T(1), { .step = quarter }), dv::error::non_finite));
+        CHECK(derivative<Backward<3>>(inf_above, T(1), { .step = quarter }).has_value()); // it never looks above x
+        CHECK(failed(derivative<Central<2>>(huge, T(0), { .step = quarter }), dv::error::non_finite)); // max - (-max)
+        // The weighted sum.
+        CHECK(failed(derivative<Central<4>>(huge, T(0), { .step = quarter }), dv::error::non_finite));
     };
     check(float{});
     check(double{});
