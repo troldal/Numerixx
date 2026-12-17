@@ -1423,8 +1423,13 @@ no build: both findings are derived from the source.
 
 It reported two findings and found the ten points correct otherwise. Each finding was reproduced before anything
 was decided, with GCC 16.1.0 under the tests' flags; the programs are beside the output (`c1.cpp`, `c1b.cpp`,
-`c2.cpp`). The fixes below are proposals for the user (Plan 10.1-09, Task 2): nothing under `include/` and no test
-is changed by this record.
+`c2.cpp`). The fixes were proposals for the user (Plan 10.1-09, Task 2): the record of the findings (b201750)
+changed nothing under `include/` and no test.
+
+**The user's decision** (2026-12-17, at the checkpoint of Plan 10.1-09): "adopt-and-push: C1(a), C2". C1 is adopted
+in its form (a) and C2 as proposed; C1's form (b) is not adopted. Each finding below ends with what was done. These
+are the only changes under `include/` of the close, and both are of comments: `git diff b916a82 abfc1e7 -- include`
+changes no line outside a comment (17 lines of `roots.hpp` and `math.hpp`).
 
 - **C1** (Codex's rank 1, medium; a defect of the code). **The claim:** the `abs_error` of roots' `Failure::best`
   can be less than the distance from `best->value` to the sign change. `detail::distance_bound` saturates at max
@@ -1461,6 +1466,16 @@ is changed by this record.
     `on_bracket` and in `run`. Tests: the two cases above expect `Root{0, M}`, and fail before the fix.
   Recommended: (a). It keeps the approved behaviour, is the rule a `Root` already documents, and the case needs fn
   not finite at 0 on a bracket wider than the largest value; (b) adds a branch in two places for it.
+  **Decided:** form (a) adopted, fixed in 0530d1e and 8280976. 0530d1e is the test, in
+  `tests/test_roots_protocol.cpp`: Codex's case with `solve<Brent>` gives `non_finite` with `best == Root{-M, M}`,
+  as a `static_assert` and in the case `roots:protocol:best`, with `static_assert`s that fn is 0 at M / 2 and
+  changes sign between the two doubles next to it, and that -M is the end with the smaller |fn|. It is a pin of the
+  documented value and is labelled so: the behaviour is Step 2's, so it passed before the sentence was written; the
+  expected `Failure` is derived by hand from the rule of C, and the sign change from the closed form. 8280976 is the
+  sentence, in `Failure`'s comment and in `solve`'s Errors (comments only), in `docs/roots/design.md` and in C: the
+  bound saturates at max as a `Root`'s does, and for a checked bracket whose ends lie more than max apart
+  `abs_error` is max and no bound. Form (b) not adopted: it would change Q5's approved behaviour, which point `best`
+  holds, for a corner case.
 - **C2** (Codex's rank 2, low; a defect of the documentation). **The claim:** the second axiom beside `nxx::real`
   (math.hpp:70-71; this document's approved text, Public API, math.hpp; `docs/design.md`, Real types) says "the
   result of an operation on negated operands is the negated result". For a product or a quotient that is false:
@@ -1475,6 +1490,8 @@ is changed by this record.
   `BackwardRidders` differentiates fn(-t) on it.", in the comment of `nxx::real` (a comment under `include/`), in
   `docs/design.md` (Real types) and in this document's text of the axioms. No test: the axioms are documented and
   not tested (Q10); the docs build checks the comment. Recommended: adopt.
+  **Decided:** adopted, fixed in abfc1e7: the sentence as proposed, in the comment of `nxx::real` (a comment only),
+  in `docs/design.md` (Real types) and in this document's text of the axioms (Public API, math.hpp). No test (Q10).
 
 **What Codex found correct** (read at b916a82; its own account, not checked again here beyond the steps' tests):
 - The D-08 boundary in the three modules: the refusals of A come before fn with `best` empty, what the computation
