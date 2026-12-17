@@ -265,7 +265,9 @@ namespace {
             return from_callable->abs_error.has_value()
                    && abs(T(from_callable->value - exact)) <= T(T(6) * *from_callable->abs_error);
         } else {
-            T const truncation = N == 2 ? T(0) : std::same_as<M, Central<2>> ? T(h * h) : T(T(-2) * h * h);
+            // What the rule adds to f' in exact arithmetic: h^2 for Central<2>, -2 h^2 for Forward<2>.
+            T const first = std::same_as<M, Central<2>> ? T(h * h) : T(T(-2) * h * h);
+            T const truncation = N == 2 ? T(0) : first;
             T const tolerance = T(T(N == 1 ? 1024 : 8192) * eps);
             return abs(T(from_callable->value - T(exact + truncation))) <= tolerance;
         }

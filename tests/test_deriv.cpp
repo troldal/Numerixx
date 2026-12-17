@@ -11,6 +11,7 @@
 #include <expected>
 #include <format>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <type_traits>
 
@@ -475,8 +476,12 @@ TEST_CASE("deriv: the step as an option")
 // number's type. The check is a concept, since a requires-expression outside a template is ill-formed rather than
 // false, and it holds a plain call: MSVC's concepts misreport a braced list inside a requires-expression. The same
 // concept accepts the options, so it does test the third argument.
-template<typename X>
-constexpr X same(X const &t) { return t; }
+namespace {
+
+    template<typename X>
+    constexpr X same(X const &t) { return t; }
+
+} // namespace
 
 template<typename M, int N, typename X, typename Third>
 concept third_argument = requires(X x, Third third) { derivative<M, N>(same<X>, x, third); };
@@ -506,13 +511,13 @@ static_assert(derivative<dv::Ridders>(cube, 2.0, {}).has_value());
 
 TEST_CASE("deriv: an explicit empty list is the default step")
 {
-    // exp at 1 in double against e, the closed form (std::exp).
+    // exp at 1 in double against e, the closed form (std::numbers::e).
     // - Central<2> with its default step h = eps^(1/3) = 6.1e-6: the difference is e (1 + h^2 / 6 + ...), 6.1e-12 e
     //   above e. Each value of exp is within eps of the exact one, relatively (the function's last unit and the
     //   rounding of the point), so the quotient by 2h is within eps e / h = 3.7e-11 e. Together 4.3e-11: 1e-10.
     // - Ridders: within 6 times its estimate, the rule of test_ridders.cpp.
     Exp const exp;
-    double const e = std::exp(1.0);
+    double const e = std::numbers::e;
     auto const central = derivative(exp, 1.0, {});
     CHECK(central == derivative(exp, 1.0));
     CHECK(close(central, e, 1e-10));
