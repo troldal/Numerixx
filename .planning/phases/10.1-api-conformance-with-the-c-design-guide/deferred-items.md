@@ -152,3 +152,22 @@ Found while executing a plan, outside its scope, and not fixed there.
     Sterbenz, Higham's first edition (`higham1996accuracy`, VZ7YZTSU) and Muller et al. (`muller2010handbook`,
     WCGMUXP5) are checked and carry no note; `higham2002accuracy` is removed. The standard's entry stays open,
     UNVERIFIED: its clauses are unread (`docs/PHASE10.1_API.md`, The source check).
+
+## From the code review of Plan 10 (2026-12-17)
+
+11. **The documented third property leaves out subnormal differences** (IN-03 of the phase's `10.1-REVIEW.md`).
+    Waits for the user's decision.
+    - **Known.** The comment of `nxx::real` defines underflow once, for the three properties, as an exact result
+      that is nonzero and smaller in magnitude than the smallest normal number. That definition fits the first
+      property (Muller et al. 2010, sec. 4.2.2, p. 124, and its footnote). For the third, Sterbenz's lemma, the
+      sources ask less: Higham's Theorem 2.5 (1st ed., p. 50) asks only that x - y does not underflow, and Muller et
+      al., p. 123, say that with subnormal numbers the lemma holds even when |x - y| is below the smallest normal
+      number. Types with gradual underflow, the built-in IEEE types among them, compute such a difference exactly.
+    - **What it leaves open.** The documented axiom is conservative, so it is still sound, but it no longer covers a
+      subnormal difference. The implementation comment under the doc comment says that the distance bounds of
+      `nxx::roots` and deriv's differences rely on the lemma, and nothing now says whether they hold for a bracket
+      with subnormal ends or for points near 0.
+    - **For the decision.** Either add a clause to the third property, that with subnormal numbers, as in
+      IEEE 754, it holds also when the difference is below the smallest normal number (Muller et al., p. 123), a
+      change of the comment under `include/` that the user approves first; or record in `docs/design.md`, Real
+      types, that the bounds near the underflow threshold rest on that stronger property.

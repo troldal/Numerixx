@@ -64,8 +64,8 @@ namespace nxx {
      * operations mean is not checked: a type that models the concept in syntax only gives wrong results, and no error
      * tells you so.
      *
-     * Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and of underflow, meaning a
-     * nonzero result smaller in magnitude than the smallest normal number:
+     * Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and of underflow, meaning an
+     * exact result that is nonzero and smaller in magnitude than the smallest normal number:
      * - Multiplying and dividing by `radix` are exact: only the exponent changes. The overflow checks of nxx::deriv
      *   (is a + b within max, is q b within max) and root_epsilon() rely on it.
      * - Negation is exact, and rounding is symmetric: the rounded value of -z is the negative of the rounded value
@@ -75,11 +75,12 @@ namespace nxx {
      * - A difference x - y with y / 2 <= x <= 2 y is exact (Sterbenz's lemma). The differences of nxx::deriv divide
      *   by the distance between the points that were formed, and the distance bounds of nxx::roots rely on it.
      *
-     * The built-in types hold these in the default rounding mode, round to nearest, and in round toward zero
-     * (IEEE 754). Under `FE_UPWARD` or `FE_DOWNWARD` their rounding is not symmetric: the rounded value of -z is then
-     * the negative of z rounded the other way. A type that breaks the first or the third still compiles, and its
-     * results lose the documented bounds; one whose rounding is not symmetric moves `BackwardRidders`' points by an
-     * ulp.
+     * The built-in types hold these where they follow IEEE 754 (`std::numeric_limits<T>::is_iec559`) and the processor
+     * does not flush subnormal numbers to zero (no flush-to-zero or denormals-are-zero mode): the first and the third
+     * in every rounding mode, the second in the default rounding mode, round to nearest, and in round toward zero.
+     * Under `FE_UPWARD` or `FE_DOWNWARD` their rounding is not symmetric: the rounded value of -z is then the negative
+     * of z rounded the other way. A type that breaks the first or the third still compiles, and its results lose the
+     * documented bounds; one whose rounding is not symmetric moves `BackwardRidders`' points by an ulp.
      *
      * @tparam T The candidate type.
      *

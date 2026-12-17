@@ -90,10 +90,10 @@ The rule for the `error` entries of every module: the user's decisions of Phase 
   (the scaling loop never ended). The concept is not split into arithmetic and default-step parts: exact types have no
   current use, and even the explicit-step derivative needs `isfinite`.
 - Beyond the syntax, the algorithms assume three properties of T's arithmetic, short of overflow and of underflow,
-  meaning a nonzero result smaller in magnitude than the smallest normal number. No requirement can express them
-  (no expression tells an exact product from a rounded one), so they are documented beside `nxx::real`, in the
-  words of `docs/PHASE10.1_API.md` (Public API, math.hpp; D-19), and the comment under it names the code that
-  relies on each:
+  meaning an exact result that is nonzero and smaller in magnitude than the smallest normal number. No requirement
+  can express them (no expression tells an exact product from a rounded one), so they are documented beside
+  `nxx::real`, in the words of `docs/PHASE10.1_API.md` (Public API, math.hpp; D-19), and the comment under it names
+  the code that relies on each:
   - Multiplying and dividing by the radix are exact: only the exponent changes. `muller2010handbook` (sec. 4.2.2,
     p. 124) states it for a power of the radix, and its footnote there gives underflow the meaning above: a
     subnormal result can be inexact, even with gradual underflow. `higham1996accuracy` (ch. 2) implies it, by the
@@ -111,12 +111,16 @@ The rule for the `error` entries of every module: the user's decisions of Phase 
     and its corollary, p. 138; the theorem takes x >= y >= x / 2 >= 0, the corollary either order); also
     `higham1996accuracy` (Theorem 2.5, p. 50) and `muller2010handbook` (sec. 4.2.1, Lemma 2, p. 122).
 
-  The built-in types hold the three in the default rounding mode, round to nearest, and in round toward zero;
-  under `FE_UPWARD` or `FE_DOWNWARD` their rounding is not symmetric. Their standard is `ieee2019standard`, whose
-  clauses have not been read. What the IEEE standards require is therefore cited from `muller2010handbook`, which
-  describes the standards up to IEEE 754-2008, the revision before it: the rounding modes (sec. 2.2), and that an
-  operation whose exact result is a floating-point number returns it, whatever the rounding mode (sec. 4.2,
-  p. 122).
+  The built-in types hold the three where they follow IEEE 754 (`std::numeric_limits<T>::is_iec559`) and the
+  processor does not flush subnormal numbers to zero (no flush-to-zero or denormals-are-zero mode): the first and
+  the third in every rounding mode, the second in the default rounding mode, round to nearest, and in round toward
+  zero; under `FE_UPWARD` or `FE_DOWNWARD` their rounding is not symmetric. (The exact result in the meaning of
+  underflow, and the two conditions, were added on 2026-12-17, from the code review of Plan 10.1-10: a rounded
+  result can be 0 or the smallest normal number while the exact one is subnormal, and denormals-are-zero breaks
+  the first property.) Their standard is `ieee2019standard`, whose clauses have not been read. What the IEEE
+  standards require is therefore cited from `muller2010handbook`, which describes the standards up to
+  IEEE 754-2008, the revision before it: the rounding modes (sec. 2.2), and that an operation whose exact result is
+  a floating-point number returns it, whatever the rounding mode (sec. 4.2, p. 122).
 
   The keys are those of `docs/references.bib`. The source check of Phase 10.1 (2026-12-17) read every place cited
   here: in Higham's first edition (1996) and in Muller et al., which the Zotero library holds, and in Sterbenz,

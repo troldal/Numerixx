@@ -98,8 +98,8 @@ constexpr T root_epsilon();
 
 The text added to the comment of `nxx::real` (D-19; the concept cannot check it, so it is documented):
 
-> Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and of underflow, meaning a nonzero
-> result smaller in magnitude than the smallest normal number:
+> Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and of underflow, meaning an exact
+> result that is nonzero and smaller in magnitude than the smallest normal number:
 > - Multiplying and dividing by `radix` are exact: only the exponent changes. The overflow checks of `nxx::deriv`
 >   (is a + b within max, is q b within max) and `root_epsilon` rely on it.
 > - Negation is exact, and rounding is symmetric: the rounded value of -z is the negative of the rounded value of z,
@@ -109,10 +109,12 @@ The text added to the comment of `nxx::real` (D-19; the concept cannot check it,
 > - A difference x - y with y / 2 <= x <= 2 y is exact (Sterbenz's lemma). The differences of `nxx::deriv` divide by
 >   the distance between the points that were formed, and the distance bounds of `nxx::roots` rely on it.
 >
-> The built-in types hold these in the default rounding mode, round to nearest, and in round toward zero (IEEE 754).
-> Under `FE_UPWARD` or `FE_DOWNWARD` their rounding is not symmetric: the rounded value of -z is then the negative of
-> z rounded the other way. A type that breaks the first or the third still compiles, and its results lose the
-> documented bounds; one whose rounding is not symmetric moves `BackwardRidders`' points by an ulp.
+> The built-in types hold these where they follow IEEE 754 (`std::numeric_limits<T>::is_iec559`) and the processor does
+> not flush subnormal numbers to zero (no flush-to-zero or denormals-are-zero mode): the first and the third in every
+> rounding mode, the second in the default rounding mode, round to nearest, and in round toward zero. Under `FE_UPWARD`
+> or `FE_DOWNWARD` their rounding is not symmetric: the rounded value of -z is then the negative of z rounded the other
+> way. A type that breaks the first or the third still compiles, and its results lose the documented bounds; one whose
+> rounding is not symmetric moves `BackwardRidders`' points by an ulp.
 
 Comments:
 - `root_epsilon<1, double>()` stops naming the function at the call ("constraints not satisfied") in place of a
@@ -129,6 +131,12 @@ Comments:
   rounding modes that are symmetric; the sentence on the built-in types became two, with the rounding modes in which
   they hold the axioms. The paragraph under `@par Reference` of the header's comment changed with it: its approved
   text is recorded in The source check, not here.
+- Two sentences were reworded once more on 2026-12-17, after the code review of Plan 10.1-10 (WR-01, IN-01, IN-02;
+  the phase's `10.1-REVIEW.md`), with the user's approval the same day: underflow means an exact result that is
+  nonzero and below the smallest normal number, since a rounded result can be 0 or the smallest normal number while
+  the exact one is subnormal (in double, `denorm_min() / 2` rounds to 0); and the built-in types hold the axioms where
+  they follow IEEE 754 (`is_iec559`) and subnormal numbers are not flushed to zero, the first and the third in every
+  rounding mode, the second to nearest and toward zero.
 
 ### quadrature.hpp
 
@@ -1626,12 +1634,13 @@ IEEE standards require; the entries whose cited places were read lose their UNVE
 
 **The comment of nxx::real**, proposed at the checkpoint of Plan 10.1-10 (a change under `include/`: proposed
 first, written only after approval). **The user's reply** (2026-12-17): "approve", with no change of wording and the
-checkpoint's seven defaults as proposed. The text below is in the header since 09764db, in its markup (namespaces
-without code marks, root_epsilon() with its parentheses); the assumed arithmetic is also the text under Public API,
-math.hpp. What differs from the text before: the opening sentence says what underflow means, the second property
-gains a sentence on the rounding modes, the sentence on the built-in types becomes two, and the reference paragraph
-cites the corollary, Muller et al. and Higham's first edition. The assumed arithmetic, in the markup of Public API,
-math.hpp:
+checkpoint's seven defaults as proposed. The text below went into the header in 09764db, in its markup (namespaces
+without code marks, root_epsilon() with its parentheses). It is kept here as approved; the code review of Plan
+10.1-10 reworded two of its sentences since (the definition of underflow, the sentence on the built-in types), and
+the text in force is the one under Public API, math.hpp, with its Comments. What differs from the text before: the
+opening sentence says what underflow means, the second property gains a sentence on the rounding modes, the sentence
+on the built-in types becomes two, and the reference paragraph cites the corollary, Muller et al. and Higham's first
+edition. The assumed arithmetic as approved, in the markup of Public API, math.hpp:
 
 > Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and of underflow, meaning a nonzero
 > result smaller in magnitude than the smallest normal number:
