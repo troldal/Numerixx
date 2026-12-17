@@ -98,7 +98,7 @@ line:      3.1415926535897931, abs_error 3.5e-14, 133 evaluations
 half line: 1.5707963267948966, abs_error 1.7e-14, 133 evaluations
 )";
     constexpr std::string_view others_output = R"(
-no integral: non_finite
+no integral: invalid_argument
 )";
     constexpr std::string_view split_output = R"(
 at once: not_converged
@@ -129,8 +129,9 @@ a = 1e+15: error 1.2e-03, abs_error 7.9e-02
     // time".
     auto const romberg = qd::integrate<qd::Romberg>(lorentz, 0.0, inf);
     auto const gauss = qd::integrate<qd::GaussLegendre<10>>(lorentz, 0.0, inf);
-    if (!(k.error().reason == qd::error::non_finite && !romberg && romberg.error().reason == qd::error::non_finite
-          && !gauss && gauss.error() == qd::error::non_finite))
+    if (!(k.error().reason == qd::error::invalid_argument && !k.error().best && !romberg
+          && romberg.error().reason == qd::error::invalid_argument && !gauss
+          && gauss.error() == qd::error::non_finite))
         return 4;
     // The split: 3 pi / 4 to within 4 ulps; at once, not_converged.
     if (!(std::abs(near->value + far->value - 3.0 * pi / 4.0) <= 4.0 * eps * pi
@@ -149,14 +150,15 @@ a = 1e+15: error 1.2e-03, abs_error 7.9e-02
           && std::abs(shifted->value - pi) <= 4.0 * eps * pi))
         return 7;
     // A half line from 1e17: "the map's centre, a + 1, rounds to a, and the method stops before it evaluates f at all"
-    // (the independent review), not_converged without a best; with u = x - a, pi / 2 to 2 ulps.
+    // (the independent review): refused before fn is called, so invalid_argument without a best and a count of 0;
+    // with u = x - a, pi / 2 to 2 ulps.
     int beyond_count = 0;
     auto const beyond = qd::integrate<qd::TanhSinh>([&beyond_count](double x) {
         ++beyond_count;
         return 1.0 / (1.0 + (x - 1e17) * (x - 1e17));
     }, 1e17, inf);
-    if (!(!beyond && beyond.error().reason == qd::error::not_converged && !beyond.error().best && beyond_count == 0
-          && 1e17 + 1.0 == 1e17))
+    if (!(!beyond && beyond.error().reason == qd::error::invalid_argument && !beyond.error().best
+          && beyond_count == 0 && 1e17 + 1.0 == 1e17))
         return 8;
     auto const moved = qd::integrate<qd::TanhSinh>([](double u) { return 1.0 / (1.0 + u * u); }, 0.0, inf);
     if (!(moved && std::abs(moved->value - pi / 2.0) <= 2.0 * eps * (pi / 2.0))) return 15;

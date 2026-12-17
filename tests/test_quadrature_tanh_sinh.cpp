@@ -701,6 +701,10 @@ static_assert(ts_reciprocal_result
               == std::unexpected(qd::Failure<double>{ .reason = qd::error::not_converged, .best = std::nullopt }));
 static_assert(qd::integrate<tanh_sinh>([](double) { return std::numeric_limits<double>::quiet_NaN(); }, 0.0, 1.0)
               == std::unexpected(qd::Failure<double>{ .reason = qd::error::non_finite, .best = std::nullopt }));
+// No point of double strictly inside [1, 1 + eps], which is [1, nextafter(1)]: refused before fn is called (Q13 of
+// docs/PHASE10.1_API.md), so the fn that a constant expression cannot call is not called.
+static_assert(qd::integrate<tanh_sinh>(uncallable, 1.0, 1.0 + deps)
+              == std::unexpected(qd::Failure<double>{ .reason = qd::error::invalid_argument, .best = std::nullopt }));
 static_assert(ts_square_float && nxx::math::abs(ts_square_float->value - 9.0f) <= ts_square_float->abs_error);
 static_assert(ts_square_long && nxx::math::abs(ts_square_long->value - 9.0L) <= ts_square_long->abs_error);
 

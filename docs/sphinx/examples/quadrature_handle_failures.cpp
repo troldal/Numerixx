@@ -128,7 +128,7 @@ int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-com
     // clang-format on
 
     constexpr std::string_view reasons_output = R"(
-the default on [1, inf)                non_finite
+the default on [1, inf)                invalid_argument
 a negative rel_tol                     invalid_argument
 sqrt(x - 0.5) on [0, 1]                non_finite
 Romberg on 1/x over [0, 1]             non_finite

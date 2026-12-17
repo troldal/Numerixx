@@ -820,7 +820,33 @@ namespace {
     // (b - a not formed) is 0 with its floor; NaN and infinite values and a sum that overflows are non_finite; a sum
     // above max / 2 is non_finite there, conservatively, where run time gives 0.8 max; a type without a default
     // constructor integrates (for TanhSinh, a type without a compile-time table, its levels generated in the same
-    // constant expression, each once).
+    // constant expression, each once). And the refusals before fn (docs/PHASE10.1_API.md, Behaviour A): a NaN end,
+    // an infinite end for a method that takes none and a bad tolerance are invalid_argument with no best, with an fn
+    // that a constant expression cannot call, so that these compile only because fn is not called; rel_tol = 2 is
+    // clamped to 1, not refused (D-09), so it gives the result of rel_tol = 1.
+    template<typename M>
+    constexpr bool constant_refusals()
+    {
+        qd::Failure<double> const refused{ .reason = qd::error::invalid_argument, .best = std::nullopt };
+        bool const ends = qd::integrate<M>(uncallable, dnan, 1.0) == std::unexpected(refused)
+                          && qd::integrate<M>(uncallable, 0.0, dnan) == std::unexpected(refused)
+                          && qd::integrate<M>(uncallable, dnan, dinf) == std::unexpected(refused);
+        bool const infinite = qd::detail::takes_infinite_ends<M>
+                              || (qd::integrate<M>(uncallable, 0.0, dinf) == std::unexpected(refused)
+                                  && qd::integrate<M>(uncallable, -dinf, 1.0) == std::unexpected(refused)
+                                  && qd::integrate<M>(uncallable, dinf, dinf) == std::unexpected(refused));
+        bool const tolerances =
+            qd::integrate<M>(uncallable, 0.0, 1.0, { .abs_tol = -1.0 }) == std::unexpected(refused)
+            && qd::integrate<M>(uncallable, 0.0, 1.0, { .rel_tol = -1.0 }) == std::unexpected(refused)
+            && qd::integrate<M>(uncallable, 0.0, 1.0, { .abs_tol = dinf }) == std::unexpected(refused)
+            && qd::integrate<M>(uncallable, 0.0, 1.0, { .rel_tol = dnan }) == std::unexpected(refused);
+        auto const one = qd::integrate<M>(square, 0.0, 3.0, { .rel_tol = 1.0 });
+        // x^2 on [0, 3] is 9, a closed form, within the result's own estimate.
+        bool const clamp = one && qd::integrate<M>(square, 0.0, 3.0, { .rel_tol = 2.0 }) == one
+                           && nxx::math::abs(one->value - 9.0) <= one->abs_error;
+        return ends && infinite && tolerances && clamp;
+    }
+
     template<typename M>
     constexpr bool constant_edges()
     {
@@ -841,6 +867,9 @@ namespace {
 static_assert(constant_edges<qd::Romberg>());
 static_assert(constant_edges<gk15>());
 static_assert(constant_edges<tanh_sinh>());
+static_assert(constant_refusals<qd::Romberg>());
+static_assert(constant_refusals<gk15>());
+static_assert(constant_refusals<tanh_sinh>());
 
 TEST_CASE_TEMPLATE("quadrature: estimating methods: edges", M, qd::Romberg, gk15, tanh_sinh)
 {

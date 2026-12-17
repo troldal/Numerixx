@@ -61,23 +61,35 @@ namespace {
     // 1/eps did not fit: fn = 0 on [0, inf) failed to compile; now 0 with its floor.
     constexpr auto capped_zero_result = qd::integrate<qd::TanhSinh>(capped_zero, Capped(0), capped_inf);
     constexpr auto capped_square_result = qd::integrate<qd::TanhSinh>(capped_square, Capped(0), capped_inf);
-    // a + 1 overflowed on [max(), inf): now no point inside, not_converged without a best, fn not called.
-    constexpr auto capped_top_result = qd::integrate<qd::TanhSinh>(capped_square, std::numeric_limits<Capped>::max(),
-                                                                   capped_inf);
+    // An fn that a constant expression cannot call (capped_overflow is not constexpr): the refusals below compile
+    // only because fn is not called.
+    constexpr auto capped_uncallable = [](Capped const &) -> Capped { capped_overflow(); };
+    // a + 1 overflowed on [max(), inf): now no point inside, so the half line is refused before fn is called:
+    // invalid_argument without a best (docs/PHASE10.1_API.md, Q13).
+    constexpr auto capped_top_result =
+        qd::integrate<qd::TanhSinh>(capped_uncallable, std::numeric_limits<Capped>::max(), capped_inf);
+    // Constant evaluation only: a half line whose origin lies above max / 2 = 2^39, here 3 2^38, where a + 1 is
+    // still a point inside (the type has 53 bits and a max of 2^40) but a + E could overflow, which no constant
+    // expression may do. It is refused before fn is called too, with invalid_argument. No other tested type reaches
+    // this refusal: in a type whose max is above 4 / eps, a + 1 rounds onto a first. It has no run-time twin: at run
+    // time this type aborts on the overflow that the refusal avoids.
+    constexpr auto capped_large_result =
+        qd::integrate<qd::TanhSinh>(capped_uncallable, Capped(824633720832.0), capped_inf);
+    constexpr qd::Failure<Capped> capped_refused{ .reason = qd::error::invalid_argument, .best = std::nullopt };
 } // namespace
 static_assert(nxx::real<Capped> && nxx::real<capped_boost>);
 static_assert(capped_zero_result && capped_zero_result->value.v == 0.0);
 static_assert(capped_square_result
               && nxx::math::abs(capped_square_result->value.v - 1.0) <= capped_square_result->abs_error.v);
-static_assert(!capped_top_result && capped_top_result.error().reason == qd::error::not_converged
-              && !capped_top_result.error().best);
+static_assert(capped_top_result == std::unexpected(capped_refused));
+static_assert(capped_large_result == std::unexpected(capped_refused));
 
 TEST_CASE("quadrature: infinite: a type whose max() is small against 1 / eps")
 {
     // The run-time twins of the constant expressions above.
     CHECK(qd::integrate<qd::TanhSinh>(capped_zero, Capped(0), capped_inf) == capped_zero_result);
     CHECK(qd::integrate<qd::TanhSinh>(capped_square, Capped(0), capped_inf) == capped_square_result);
-    CHECK(qd::integrate<qd::TanhSinh>(capped_square, std::numeric_limits<Capped>::max(), capped_inf)
+    CHECK(qd::integrate<qd::TanhSinh>(capped_uncallable, std::numeric_limits<Capped>::max(), capped_inf)
           == capped_top_result);
     // The Boost type: [max(), inf) and (-inf, -max()] sample nothing (fn was called at inf before), so TanhSinh
     // refuses them before fn is called: invalid_argument with no best (docs/PHASE10.1_API.md, Q13), and calls stays

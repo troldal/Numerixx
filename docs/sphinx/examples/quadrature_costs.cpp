@@ -144,13 +144,14 @@ int main()
 
     // 1 / (1 + x^2) on the line = pi: an infinite interval, TanhSinh's alone
     with_estimate<qd::GaussKronrod<15>>(failures,
-        { .method = "GaussKronrod<15>", .evaluations = 0, .error = "-", .estimate = "-", .status = "non_finite" },
+        { .method = "GaussKronrod<15>", .evaluations = 0, .error = "-", .estimate = "-",
+            .status = "invalid_argument" },
         lorentz, -inf, inf, pi);
     with_estimate<qd::TanhSinh>(failures,
         { .method = "TanhSinh", .evaluations = 133, .error = "0", .estimate = "3.5e-14", .status = "ok" },
         lorentz, -inf, inf, pi);
     with_estimate<qd::Romberg>(failures,
-        { .method = "Romberg", .evaluations = 0, .error = "-", .estimate = "-", .status = "non_finite" },
+        { .method = "Romberg", .evaluations = 0, .error = "-", .estimate = "-", .status = "invalid_argument" },
         lorentz, -inf, inf, pi);
     fixed<10>(failures,
         { .method = "GaussLegendre<10>", .evaluations = 0, .error = "-", .estimate = "-", .status = "non_finite" },

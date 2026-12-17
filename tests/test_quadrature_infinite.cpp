@@ -727,8 +727,14 @@ static_assert(qd::integrate<tanh_sinh>(runge, dinf, -dinf) == qd::integrate<tanh
                                                                        return i;
                                                                    }));
 static_assert(qd::integrate<tanh_sinh>(runge, dinf, dinf) == qd::Integral<double>{ .value = 0.0, .abs_error = 0.0 });
-static_assert(qd::integrate<qd::Romberg>(runge, 0.0, dinf)
-              == std::unexpected(qd::Failure<double>{ .reason = qd::error::non_finite, .best = std::nullopt }));
+// The refusals before fn (docs/PHASE10.1_API.md, Behaviour A and Q13), with the fn that a constant expression
+// cannot call: an infinite end for a method that takes none, and a half line whose centre rounds onto its end.
+static_assert(qd::integrate<qd::Romberg>(uncallable, 0.0, dinf)
+              == std::unexpected(qd::Failure<double>{ .reason = qd::error::invalid_argument, .best = std::nullopt }));
+static_assert(qd::integrate<tanh_sinh>(uncallable, 1e17, dinf)
+              == std::unexpected(qd::Failure<double>{ .reason = qd::error::invalid_argument, .best = std::nullopt }));
+static_assert(qd::integrate<tanh_sinh>(uncallable, -dinf, -1e17)
+              == std::unexpected(qd::Failure<double>{ .reason = qd::error::invalid_argument, .best = std::nullopt }));
 
 TEST_CASE("quadrature: infinite: constant evaluation")
 {

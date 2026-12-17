@@ -12,7 +12,7 @@
  * namespace qd = nxx::quadrature;
  * auto const r = qd::integrate([](double x) { return std::exp(x); }, 0.0, 1.0);
  * if (r) use(r->value, r->abs_error);              // e - 1 to the last digit, estimate 1.9e-14, 150 evaluations
- * else std::println("no integral: {}", r.error()); // from 0.0 to infinity instead: no integral: non_finite
+ * else std::println("no integral: {}", r.error()); // from 0.0 to infinity instead: no integral: invalid_argument
  * @endcode
  *
  * A method can also be a type of your own that models fixed_rule, iterative_method or estimating_method. An iterative
@@ -69,9 +69,11 @@ namespace nxx::quadrature {
      */
     enum class error {
         /**
-         * A number was not finite where the method cannot accept one, so no estimate could be formed: an end, a
-         * value of fn or a sum. integrate() lists the causes under Errors, and each method says where it steps around
-         * a value of fn that is not finite.
+         * The computation produced a number that is not finite, so no estimate could be formed: a value of fn where
+         * the method cannot step around one, or a sum that overflowed. A different tolerance does not help: the
+         * interval, the method or the way fn is written must change. Each method says where it steps around such a
+         * value. Also returned where a method of your own returns a result that is not finite or has a negative
+         * estimate.
          */
         non_finite,
 
@@ -146,7 +148,7 @@ namespace nxx::quadrature {
 
         /**
          * @brief After error::not_converged, the last estimate and its error estimate, if the method has one; empty
-         * after error::non_finite.
+         * after every other reason.
          *
          * For b < a it is negated, as a result is. Where the integral diverges it is a number with no meaning.
          *
@@ -258,8 +260,7 @@ namespace nxx::quadrature {
          * @brief Whether the method cannot go on, so that integrate() returns error::not_converged instead of asking
          * for another step; false by default.
          *
-         * The library's methods set it at their cap; GaussKronrod also at stagnation and when every panel is final,
-         * and TanhSinh where the interval has no point strictly inside.
+         * The library's methods set it at their cap; GaussKronrod also at stagnation and when every panel is final.
          *
          * @since 2.0
          */
@@ -3661,12 +3662,13 @@ namespace nxx::quadrature {
          * strictly inside (a rounding cut), its first non-finite value in the tail (a tail cut), or the table's end.
          * The terms are stored, not summed, because the pruning threshold needs the L1 of the whole sweep: each side
          * then drops its run of outermost terms below eps L1, from the outside in, and V_0 and L1_0 are the sums of
-         * the kept terms only. With no point strictly inside, a step exhausted with no current, and fn never called.
+         * the kept terms only. With no point strictly inside nothing can be sampled: the interval is refused with
+         * invalid_argument, and fn is never called.
          *
          * @param fn The function.
          * @param a The lower end.
          * @param b The upper end, a < b.
-         * @return The state after level 0, or non_finite.
+         * @return The state after level 0; or invalid_argument where nothing can be sampled, else non_finite.
          */
         template<real T, typename F>
         // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
@@ -3691,11 +3693,10 @@ namespace nxx::quadrature {
                 .previous = std::nullopt,
                 .k = 0,
                 .step = Step<T>{} };
-            // No point of T strictly inside: nothing can be sampled, and fn is never called at an end.
-            if (!(a < interval.c && interval.c < b)) {
-                s.step = Step<T>{ .ready = false, .exhausted = true };
-                return s;
-            }
+            // No point of T strictly inside: nothing can be sampled, and fn is never called at an end. An interval
+            // this method cannot use, refused before fn is called.
+            if (!(a < interval.c && interval.c < b))
+                return std::unexpected(Failure<T>{ error::invalid_argument, std::nullopt });
             // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
             return detail::with_tanh_sinh_level<T>(0, [&](TanhSinhLevel<T> const &nodes) -> result {
                 T const eps = T(std::numeric_limits<T>::epsilon());
@@ -4018,12 +4019,13 @@ namespace nxx::quadrature {
          * toward infinity, else non_finite. The rest waits for the threshold, eps L1 of the centre and every stored
          * term: each pending value is a tail where the side's last stored |term| is below it, else non_finite; then
          * the underflow rule toward infinity in increasing t; then tanh-sinh's pruning from the outside in. With no
-         * point strictly inside (a + 1 rounds onto a), a step exhausted with no current, and fn never called.
+         * point strictly inside (a + 1 rounds onto a) nothing can be sampled: the half line is refused with
+         * invalid_argument, and fn is never called.
          *
          * @param fn The function.
          * @param a The lower end, -inf or finite.
          * @param b The upper end, inf or finite, a < b, not both finite.
-         * @return The state after level 0, or non_finite.
+         * @return The state after level 0; or invalid_argument where nothing can be sampled, else non_finite.
          */
         template<real T, typename F>
         // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
@@ -4031,6 +4033,8 @@ namespace nxx::quadrature {
         {
             using result = std::expected<TanhSinhState<T>, Failure<T>>;
             Failure<T> const invalid{ error::non_finite, std::nullopt };
+            // A half line this method cannot sample, refused before fn is called.
+            Failure<T> const cannot_sample{ error::invalid_argument, std::nullopt };
             bool const upward = !nxx::math::isfinite(b);
             mapping const map = [&] {
                 if (!upward) return mapping::lower;
@@ -4068,16 +4072,13 @@ namespace nxx::quadrature {
                 if (!nxx::math::isfinite(c) || !(up ? origin < c : c < origin)) return std::nullopt;
                 return c;
             }();
-            if (!inside) {
-                s.step = Step<T>{ .ready = false, .exhausted = true };
-                return s;
-            }
+            if (!inside) return std::unexpected(cannot_sample);
             T const &centre = *inside;
             if consteval {
                 // origin +- E stays within max where |origin| <= max / 2, since E <= max / 3 (f E <= max / 2 and
                 // f >= 3/2); beyond it a + 1 rounds onto a in any type with max above 4 / eps, so this refuses
-                // nothing that run time would sample.
-                if (detail::large(origin)) return std::unexpected(invalid);
+                // nothing that run time would sample. It comes before the first call of fn, as the refusal above.
+                if (detail::large(origin)) return std::unexpected(cannot_sample);
             }
             // The right side is swept first, except on (-inf, b], where the side toward -inf is the left.
             bool const left_first = map == mapping::lower;
@@ -4447,8 +4448,8 @@ namespace nxx::quadrature {
 
         /**
          * @brief Whether M has opted in to infinite ends (its static member `infinite_ends` is true), so that
-         * integrate() refuses an infinite end with non_finite for every other method before the method could form
-         * b - a (PHASE4_API.md Q1).
+         * integrate() refuses an infinite end with invalid_argument for every other method before the method could
+         * form b - a (PHASE4_API.md Q1).
          * @tparam M The method.
          */
         template<typename M>
@@ -4524,10 +4525,10 @@ namespace nxx::quadrature {
      * - **Infinite ends, if you opt in:** a method that declares `static constexpr bool infinite_ends = true;`, as
      *   TanhSinh does, may also receive a = -inf, b = +inf or both, always a < b after integrate()'s ordering. Then
      *   b - a and a / 2 + b / 2 are not finite: do not form them, and do not call fn at an infinite end. Without the
-     *   member, or with it false, integrate() returns error::non_finite for an infinite end and the method never
-     *   sees one. A combinator must forward the member to pass the inner method's opt-in on, as observer() does. The
-     *   member must be a constant expression: a static member that is not constexpr fails to compile rather than
-     *   reading as false.
+     *   member, or with it false, integrate() returns error::invalid_argument for an infinite end and the method
+     *   never sees one. A combinator must forward the member to pass the inner method's opt-in on, as observer()
+     *   does. The member must be a constant expression: a static member that is not constexpr fails to compile
+     *   rather than reading as false.
      *
      * @tparam M The method.
      * @tparam T The real type.
@@ -4943,8 +4944,9 @@ namespace nxx::quadrature {
      *
      * @par Errors
      * Through integrate():
+     * - error::invalid_argument if an end is infinite; fn is not called then.
      * - error::non_finite if a value of fn is not finite at any point, the ends included, since it samples them: a
-     *   singularity at an end is an error. Also if an end is infinite, or a sum overflows.
+     *   singularity at an end is an error. Also if a sum overflows.
      * - error::not_converged at its cap of 16 levels, with the best estimate: an fn with a kink or a singular
      *   derivative reaches it.
      *
@@ -4978,6 +4980,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("holds the method's state or why it could not start: check it")]]
         constexpr std::expected<detail::RombergState<T>, Failure<T>> start(F &fn, T const &a, T const &b) const
         { return detail::romberg_start(fn, a, b); }
 
@@ -4995,6 +4998,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("a step that failed is reported only here: check it")]]
         constexpr std::expected<void, Failure<T>> advance(F &fn, detail::RombergState<T> &s) const
         { return detail::romberg_advance(fn, s); }
 
@@ -5006,6 +5010,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T>
+        [[nodiscard("a step that failed is reported only here: check it")]]
         constexpr std::expected<void, Failure<T>> settle([[maybe_unused]] detail::RombergState<T> &s) const
         { return {}; }
     };
@@ -5023,9 +5028,10 @@ namespace nxx::quadrature {
      *
      * @par Errors
      * Through integrate(); every not_converged holds a best:
+     * - error::invalid_argument if an end is infinite; fn is not called then.
      * - error::non_finite if one of the first 10 panels has no finite estimate after the 2 bisections around the
-     *   values that are not finite, as where fn is NaN on a region: keep the interval inside fn's domain. Also if an
-     *   end is infinite, or a sum overflows.
+     *   values that are not finite, as where fn is NaN on a region: keep the interval inside fn's domain. Also if a
+     *   sum overflows.
      * - error::not_converged at stagnation, when 32 bisections in a row have not lowered the estimate's excess over
      *   the floor: fn is noisier than the request, or the integral diverges.
      * - error::not_converged if every panel is final, at its floor or too narrow to bisect, and the estimate is above
@@ -5079,6 +5085,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("holds the method's state or why it could not start: check it")]]
         constexpr std::expected<detail::KronrodState<T>, Failure<T>> start(F &fn, T const &a, T const &b) const
         {
             return detail::with_gauss_kronrod<T>(
@@ -5100,6 +5107,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("a step that failed is reported only here: check it")]]
         constexpr std::expected<void, Failure<T>> advance(F &fn, detail::KronrodState<T> &s) const
         { return detail::kronrod_advance(fn, s); }
 
@@ -5116,6 +5124,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T>
+        [[nodiscard("a step that failed is reported only here: check it")]]
         constexpr std::expected<void, Failure<T>> settle(detail::KronrodState<T> &s) const
         { return detail::kronrod_settle(s); }
     };
@@ -5137,8 +5146,8 @@ namespace nxx::quadrature {
      * infinity fn is called at very large |x|, up to about 1e305 in double.
      *
      * Its steps, as an observer sees them: report i is level i. Level 0 has no current, and a later report without
-     * one means that the estimate is unbounded. `ready` is set from report 4, and `exhausted` only at report 9, or at
-     * report 0 where no point lies strictly inside. A failure at level 0 gives no report.
+     * one means that the estimate is unbounded. `ready` is set from report 4, and `exhausted` only at report 9. A
+     * failure at level 0 gives no report, and neither does an interval that is refused.
      *
      * For float, double and long double the nodes are compile-time tables. Every other type builds the levels it
      * reaches at its first use, on the heap, so std::bad_alloc can pass through integrate(), and keeps them: a type
@@ -5148,6 +5157,9 @@ namespace nxx::quadrature {
      *
      * @par Errors
      * Through integrate():
+     * - error::invalid_argument, without a call of fn, if no point of T lies strictly inside the interval, or if the
+     *   centre of a half line, a + 1 or b - 1, rounds onto its end (from |a| about 1 / eps): TanhSinh never samples
+     *   an end, so it has nothing to sample there.
      * - error::non_finite on a finite interval, if fn returns a value that is not finite anywhere but within eps
      *   times the half-width of an end and beyond the points kept towards it. So 1 / sqrt x on [0, 1] succeeds, and
      *   sqrt(x - 0.5) is non_finite.
@@ -5164,8 +5176,6 @@ namespace nxx::quadrature {
      *   [1, inf), a divergent integral), or shrink too slowly for T's range (x^-0.999 on [0, 1]). For the second,
      *   substitute x = u^k and write fn in u, since fn(u^k) underflows and gains nothing, or use a type with a
      *   wider exponent range; the default method is no better there.
-     * - error::not_converged, without a best and without a call of fn, if no point of T lies strictly inside the
-     *   interval, or if the centre of a half line, a + 1 or b - 1, rounds onto its end (from |a| about 1 / eps).
      *
      * @par Complexity
      * The evaluations of fn about double with each level. Measured in double with the default criteria: 121 for e^x
@@ -5211,12 +5221,15 @@ namespace nxx::quadrature {
          * @return The state after level 0, or an error.
          *
          * @par Errors
+         * - error::invalid_argument, without a call of fn, if the interval has no point that TanhSinh can sample
+         *   (see TanhSinh's Errors).
          * - error::non_finite if fn returns a value that is not finite where TanhSinh's Errors do not allow one, or a
          *   sum overflows.
          *
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("holds the method's state or why it could not start: check it")]]
         constexpr std::expected<detail::TanhSinhState<T>, Failure<T>> start(F &fn, T const &a, T const &b) const
         {
             // Both ends finite: tanh-sinh; otherwise exp-sinh or sinh-sinh, which exp_sinh_start chooses by the ends.
@@ -5240,6 +5253,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("a step that failed is reported only here: check it")]]
         constexpr std::expected<void, Failure<T>> advance(F &fn, detail::TanhSinhState<T> &s) const
         {
             if (s.map == detail::mapping::interval) return detail::tanh_sinh_advance(fn, s);
@@ -5254,6 +5268,7 @@ namespace nxx::quadrature {
          * @since 2.0
          */
         template<real T>
+        [[nodiscard("a step that failed is reported only here: check it")]]
         constexpr std::expected<void, Failure<T>> settle([[maybe_unused]] detail::TanhSinhState<T> &s) const
         { return {}; }
     };
@@ -5333,7 +5348,8 @@ namespace nxx::quadrature {
     template<typename M, real T, typename F>
     requires nxx::detail::callable<F, T>
              && (iterative_method<M, T, detail::passed<F>> || estimating_method<M, T, detail::passed<F>>)
-    [[nodiscard]] constexpr std::expected<Integral<T>, Failure<T>>
+    [[nodiscard("holds the integral or why there is none: check it")]]
+    constexpr std::expected<Integral<T>, Failure<T>>
         integrate(M const &m, F &&fn, T const &a, T const &b, Criteria<std::type_identity_t<T>> const &criteria = {})
     {
         // Two failures with two meanings, each named, so that changing one reason cannot change the other: what the
@@ -5347,10 +5363,10 @@ namespace nxx::quadrature {
         // rel_tol |value| stays finite (constant evaluation rejects an overflow); abs_tol enters only a max of finite
         // values, so it needs no clamp, and the floor is the effective minimum of both.
         Criteria<T> const validated{ criteria.abs_tol, criteria.rel_tol > T(1) ? T(1) : criteria.rel_tol };
-        // The ends: non_finite for now, as before.
-        if (detail::is_nan(a) || detail::is_nan(b)) return std::unexpected(broken_result);
+        // An end that is NaN, and an infinite end for a method that takes none: refused, like a bad tolerance.
+        if (detail::is_nan(a) || detail::is_nan(b)) return std::unexpected(refused);
         if constexpr (!detail::takes_infinite_ends<M>) {
-            if (!nxx::math::isfinite(a) || !nxx::math::isfinite(b)) return std::unexpected(broken_result);
+            if (!nxx::math::isfinite(a) || !nxx::math::isfinite(b)) return std::unexpected(refused);
         }
         // Equal infinities too: the same infinity is an empty interval, and fn is never called at an end.
         if (a == b) return Integral<T>{ T(0), T(0) };
@@ -5456,17 +5472,17 @@ namespace nxx::quadrature {
      *   error::not_converged without a best; the default returns it with a best, and at rel_tol = 0.2 a success.
      *
      * @par Errors
-     * - error::invalid_argument if a tolerance is negative or not finite; fn is not called then.
-     * - error::non_finite if an end is NaN; fn is not called then.
-     * - error::non_finite if an end is infinite and the method does not take infinite ends; fn is not called then.
+     * - error::invalid_argument if a tolerance is negative or not finite, an end is NaN, or an end is infinite and
+     *   the method does not take infinite ends; fn is not called then. Also where the method refuses the interval
+     *   before it calls fn: see its Errors.
      * - error::non_finite if fn returns a value that is not finite where the method cannot step around it, or a sum
      *   overflows: keep the interval inside fn's domain, or write fn so that it stays finite. Each method's Errors
      *   say where it accepts such a value.
      * - error::not_converged if the method runs out of work before its estimate meets the request. Each method's
      *   Errors list the ways it runs out, and say whether the Failure holds a best.
      * - error::non_finite if a method of your own breaks the contract of its concept: a value or an estimate that is
-     *   not finite, a negative estimate, or a best beside non_finite. Any other Failure that your method returns
-     *   passes through unchanged.
+     *   not finite, a negative estimate, or a best beside any reason but not_converged. Any other Failure that
+     *   your method returns passes through unchanged.
      *
      * @par Complexity
      * The method's own: see its Complexity. Every library method ends, at its cap if not before. Which points fn is
@@ -5493,7 +5509,8 @@ namespace nxx::quadrature {
     template<typename M = GaussKronrod<15>, real T, typename F>
     requires std::default_initializable<M> && nxx::detail::callable<F, T>
              && (iterative_method<M, T, detail::passed<F>> || estimating_method<M, T, detail::passed<F>>)
-    [[nodiscard]] constexpr std::expected<Integral<T>, Failure<T>>
+    [[nodiscard("holds the integral or why there is none: check it")]]
+    constexpr std::expected<Integral<T>, Failure<T>>
         integrate(F &&fn, T const &a, T const &b, Criteria<std::type_identity_t<T>> const &criteria = {})
     { return nxx::quadrature::integrate(M{}, fn, a, b, criteria); }
 
@@ -5534,7 +5551,8 @@ namespace nxx::quadrature {
      */
     template<typename M = GaussKronrod<15>, typename O, real T, typename F>
     requires std::default_initializable<M> && nxx::detail::callable<F, T> && iterative_method<M, T, detail::passed<F>>
-    [[nodiscard]] constexpr std::expected<Integral<T>, Failure<T>>
+    [[nodiscard("holds the integral or why there is none: check it")]]
+    constexpr std::expected<Integral<T>, Failure<T>>
         integrate(Observer<O> o, F &&fn, T const &a, T const &b, Criteria<std::type_identity_t<T>> const &criteria = {})
     { return nxx::quadrature::integrate(detail::observed(M{}, std::move(o)), fn, a, b, criteria); }
 
@@ -5572,7 +5590,8 @@ namespace nxx::quadrature {
      */
     template<typename M, typename O, real T, typename F>
     requires nxx::detail::callable<F, T> && iterative_method<M, T, detail::passed<F>>
-    [[nodiscard]] constexpr std::expected<Integral<T>, Failure<T>> integrate(M const &m,
+    [[nodiscard("holds the integral or why there is none: check it")]]
+    constexpr std::expected<Integral<T>, Failure<T>> integrate(M const &m,
         Observer<O> o,
         F &&fn,
         T const &a,

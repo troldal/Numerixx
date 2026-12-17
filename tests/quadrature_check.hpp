@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <expected>
 #include <ios>
 #include <limits>
@@ -284,6 +285,11 @@ namespace quadrature_check {
 
     constexpr auto square = [](double x) { return x * x; };
     constexpr auto cube = [](double x) { return x * x * x; };
+
+    // An fn that a constant expression cannot call, since std::abort is not constexpr: a static_assert on a call of
+    // integrate() with it compiles only if fn is not called. It is how the constant-expression twin of a refusal
+    // proves "before fn is called", where the run-time case counts the calls.
+    constexpr auto uncallable = [](double) -> double { std::abort(); };
 
     // x^2 in T, counting its calls: the fn of the refusal checks, as one type, so that the checks of a method in a
     // type share one instantiation of the method.
