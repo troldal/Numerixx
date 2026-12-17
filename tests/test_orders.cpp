@@ -506,8 +506,8 @@ TEST_CASE("orders: the compile-time cases at run time")
 }
 
 // The refusals of an argument for f'' to f'''', for every stencil of every accuracy order (docs/PHASE10.1_API.md,
-// Behaviour A): x that is not finite, a step that is not positive and finite, a step whose points do not fit below
-// the largest value, a step below the resolution of x, and neighbouring points that coincide. Each is
+// Behaviour A): x that is not finite, a step that is not positive and finite, a step too large for x (h above
+// max / 2q, or |x| above max - q h), a step below the resolution of x, and neighbouring points that coincide. Each is
 // invalid_argument with an empty best, before fn is called: the static_asserts compile only because fn is not called
 // (deriv_check::uncallable), and the run-time twins count the calls.
 namespace {

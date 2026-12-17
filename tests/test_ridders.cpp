@@ -210,9 +210,9 @@ static_assert(failed(derivative<Ridders>(identity, 1.0, { .step = 1e-300 }), dv:
 // 2^-51 and 2^-52 both pass: for fn(x) = x both levels are exactly 1, and the tableau ends on their agreement.
 static_assert(failed(derivative<Ridders>(identity, 1.0, { .step = 0x1p-52 }), dv::error::invalid_argument));
 static_assert(derivative<Ridders>(identity, 1.0, { .step = 0x1p-51 }) == 1.0);
-// The levels' budget, in double: a step whose points do not fit below the largest value uses one of the 32 levels and
-// gives none. At x = max - 2^993 a step h fits exactly when 2h <= 2^993 (max - 2h is exact for these powers of two,
-// and h <= max / 4 holds from 2^1021 down). From h = 2^1023 the steps 0 to 30 do not fit, and step 31, 2^992, is the
+// The levels' budget, in double: a step too large for x (fits() fails) uses one of the 32 levels and gives none. At
+// x = max - 2^993 a step h fits exactly when 2h <= 2^993 (max - 2h is exact for these powers of two, and h <= max / 4
+// holds from 2^1021 down). From h = 2^1023 the steps 0 to 30 do not fit, and step 31, 2^992, is the
 // last of the budget: one level, so the step is refused. From h = 2^1022 the steps 30 and 31 pass: two levels, both
 // exactly 1 for fn(x) = x.
 static_assert(failed(derivative<Ridders>(identity, dmax - 0x1p993, { .step = 0x1p1023 }), dv::error::invalid_argument));

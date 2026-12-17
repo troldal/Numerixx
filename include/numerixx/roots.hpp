@@ -3830,7 +3830,8 @@ namespace nxx::roots {
      * @code
      * namespace rt = nxx::roots;
      * auto const r = rt::solve<rt::Newton>(fn, nxx::deriv::derivative_of(fn), rt::Bracket{0.0, 1.0});
-     * auto const s = rt::solve<rt::Newton>(fn, [&](double x) { return nxx::deriv::derivative(fn, x, 1e-4); }, 1.0);
+     * auto const dfn = [&](double x) { return nxx::deriv::derivative(fn, x, {.step = 1e-4}); };
+     * auto const s = rt::solve<rt::Newton>(fn, dfn, 1.0);
      * // f with its numerical derivative from one callable, evaluating f(x) once:
      * auto const d = nxx::deriv::derivative_of(fn);
      * auto const fd = [&](double x) {

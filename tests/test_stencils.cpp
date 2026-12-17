@@ -177,10 +177,10 @@ static_assert(failed(derivative(power<1>, dinf), dv::error::invalid_argument));
 static_assert(failed(derivative<Forward<2>>(power<1>, -dinf), dv::error::invalid_argument));
 
 // The refusals of an argument, for every stencil of every accuracy order (docs/PHASE10.1_API.md, Behaviour A): x
-// that is not finite, a step that is not positive and finite, a step whose points do not fit below the largest value,
-// a step below the resolution of x, and neighbouring points that coincide. Each is invalid_argument with an empty
-// best, before fn is called: these compile only because fn is not called (deriv_check::uncallable); the run-time
-// twins below count the calls, in the six real types.
+// that is not finite, a step that is not positive and finite, a step too large for x (h above max / 2q, or |x|
+// above max - q h), a step below the resolution of x, and neighbouring points that coincide. Each is
+// invalid_argument with an empty best, before fn is called: these compile only because fn is not called
+// (deriv_check::uncallable); the run-time twins below count the calls, in the six real types.
 namespace {
 
     // The stencils whose first-derivative rule has the nodes 1 and 2 (the forward rules of order 2 and above, the
