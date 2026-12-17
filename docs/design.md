@@ -95,8 +95,10 @@ The rule for the `error` entries of every module: the user's decisions of Phase 
   names the code that relies on each:
   - Multiplying and dividing by the radix are exact: only the exponent changes. `higham2002accuracy` (ch. 2, the
     floating-point number system and its rounding); for the built-in types `ieee2019standard`.
-  - Negation is exact, and rounding is symmetric: an operation on negated operands gives the negated result. The
-    same two works.
+  - Negation is exact, and rounding is symmetric: the rounded value of -z is the negative of the rounded value of
+    z, so a sum or a difference of negated operands is the negated result. The same two works. (Reworded on
+    2026-12-17, from the independent review of Phase 10.1, C2: "an operation on negated operands gives the negated
+    result" is false of a product and a quotient, where negating both operands leaves the sign.)
   - A difference x - y with y / 2 <= x <= 2 y is exact, Sterbenz's lemma: `sterbenz1974floating` (Theorem 4.3.1);
     also `higham2002accuracy` (Theorem 2.5).
 

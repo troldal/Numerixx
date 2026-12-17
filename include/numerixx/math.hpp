@@ -67,8 +67,9 @@ namespace nxx {
      * Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and underflow:
      * - Multiplying and dividing by `radix` are exact: only the exponent changes. The overflow checks of nxx::deriv
      *   (is a + b within max, is q b within max) and root_epsilon() rely on it.
-     * - Negation is exact, and rounding is symmetric: the result of an operation on negated operands is the negated
-     *   result. `BackwardRidders` differentiates fn(-t) on it.
+     * - Negation is exact, and rounding is symmetric: the rounded value of -z is the negative of the rounded value
+     *   of z, so a sum or a difference of negated operands is the negated result. `BackwardRidders` differentiates
+     *   fn(-t) on it.
      * - A difference x - y with y / 2 <= x <= 2 y is exact (Sterbenz's lemma). The differences of nxx::deriv divide
      *   by the distance between the points that were formed, and the distance bounds of nxx::roots rely on it.
      *

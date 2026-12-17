@@ -94,8 +94,9 @@ The text added to the comment of `nxx::real` (D-19; the concept cannot check it,
 > Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and underflow:
 > - Multiplying and dividing by `radix` are exact: only the exponent changes. The overflow checks of `nxx::deriv`
 >   (is a + b within max, is q b within max) and `root_epsilon` rely on it.
-> - Negation is exact, and rounding is symmetric: the result of an operation on negated operands is the negated
->   result. `BackwardRidders` differentiates fn(-t) on it.
+> - Negation is exact, and rounding is symmetric: the rounded value of -z is the negative of the rounded value of z,
+>   so a sum or a difference of negated operands is the negated result. `BackwardRidders` differentiates fn(-t) on
+>   it.
 > - A difference x - y with y / 2 <= x <= 2 y is exact (Sterbenz's lemma). The differences of `nxx::deriv` divide by
 >   the distance between the points that were formed, and the distance bounds of `nxx::roots` rely on it.
 >
@@ -109,6 +110,9 @@ Comments:
   (deriv.hpp:1684) needs both. Where they are used: `sum_fits` (deriv.hpp:732), `product_fits` (820), `root_epsilon`
   (math.hpp:215), the mirrored call (deriv.hpp:1684), the actual-step differences (deriv.hpp:1024), roots' distance
   bounds (roots.hpp:613, 671, 752). The citations are Q10's; the axioms are documented, not tested.
+- The second axiom was reworded on 2026-12-17, with the user's adoption of C2 (The independent review). As approved
+  on 2026-12-16 it read "the result of an operation on negated operands is the negated result", which is false of a
+  product and a quotient.
 
 ### quadrature.hpp
 
