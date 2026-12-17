@@ -301,6 +301,10 @@ with the Doxygen pass. From the review of `deriv.hpp` against the user's C++ des
 - A "margin build" (2026-12-13, the C++ design guide's decision 6, recommended): run the `static_assert` tests in CI
   at a tenth of Clang's default step limit (`-fconstexpr-steps=104857`), so that a test near the limit fails before a
   new compiler breaks it, as Clang 23 did. Until the next phase that touches the tests' build or CI.
+- Under MSVC cl with `/W4`, a user's name at namespace scope draws C4459 from a local of the headers, where they
+  are not included as external ones (2026-12-17, from Phase 10.1's Step 4): rename nothing, or say in the manual
+  that the headers are included as system headers. Until the user chooses it
+  (`.planning/phases/10.1-api-conformance-with-the-c-design-guide/deferred-items.md`, item 8).
 - CI runs clang-cl only on pull requests, pushes to master and manual runs (2026-11-03): ccache cannot keep its
   dependency files (`CMakeLists.txt`), so it is the one slow job. Run it on `dev` by hand
   (`gh workflow run ci.yml --ref dev`) when a change could differ there.

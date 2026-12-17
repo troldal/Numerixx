@@ -856,12 +856,12 @@ under cl). The line numbers in the boxes are those of the header at cd0e384.
       that states the consequence; the calls converted in `tests/deriv_check.hpp` and in
       `docs/deriv-book/tools/generate_data.cpp`; the sentence of `docs/sphinx/deriv/step.md`; the comments of
       `tests/CMakeLists.txt` and `tests/precision_warning.cpp`; the extra checks of
-      `docs/sphinx/examples/deriv_derivative_of.cpp`; the wrapped lines; 67e96f9, amended once before the next commit; the renames in
-      `tests/test_quadrature_protocol.cpp`, `tests/test_roots_open.cpp` and `tests/test_roots_protocol.cpp`; the
-      helpers and the 12 `static_assert`s of `tests/test_orders.cpp`; `deriv_check::evaluates_at_largest`; the
-      bullet of `docs/deriv/design.md` on cl's constant evaluation; the deferred items 8 and 9. It also covers the
-      plan's acceptance check for the parameter's approved spelling, which the spelling for cl replaces. Seven
-      defaults were accepted with it, listed after the findings below)
+      `docs/sphinx/examples/deriv_derivative_of.cpp`; the wrapped lines; 67e96f9, amended once before the next
+      commit; the renames in `tests/test_quadrature_protocol.cpp`, `tests/test_roots_open.cpp` and
+      `tests/test_roots_protocol.cpp`; the helpers and the 12 `static_assert`s of `tests/test_orders.cpp`;
+      `deriv_check::evaluates_at_largest`; the bullet of `docs/deriv/design.md` on cl's constant evaluation; the
+      deferred items 8 and 9. It also covers the plan's acceptance check for the parameter's approved spelling,
+      which the spelling for cl replaces. Seven defaults were accepted with it, listed after the findings below)
 
 Decided by the user on 2026-12-17, at the checkpoint after the removal (f072234), where the first build under cl
 since 2026-12-15 had failed:

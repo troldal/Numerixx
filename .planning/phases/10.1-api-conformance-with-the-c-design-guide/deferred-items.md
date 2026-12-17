@@ -107,11 +107,12 @@ Found while executing a plan, outside its scope, and not fixed there.
    first cl build of the phase (2026-12-17): the tests' own constants `refused`, `b1`, `central` and `untrusted`
    drew it from locals of `quadrature.hpp`, `roots.hpp` and `deriv.hpp`, and were renamed (8e47254); a scratch
    file with a constant named `largest` drew it at five places of `deriv.hpp`. The headers' locals were not
-   renamed (the user's decision at Step 4's checkpoint). Open: whether the manual says to include the headers as
-   system headers under cl, or nothing is done.
+   renamed (the user's decision at Step 4's checkpoint). The user's decision at Step 4's approval (2026-12-17): not
+   this phase; the backlog (ROADMAP.md, Build and tests). Open there: whether the manual says to include the headers
+   as system headers under cl, or nothing is done.
 9. **`derivative`'s "Constant evaluation" paragraph names only GCC's exception.** Under MSVC cl a float x at the
    largest value is a compile error in a constant expression, where it is `invalid_argument` at run time and on
    the other compilers: cl forms a float sum in double and calls a result beyond the largest float an overflow
    (C4056). `docs/deriv/design.md` and `docs/PHASE10.1_API.md` (Step 4) record the cause and the reduced case; the
-   header's text and the manual do not state it. Whether the header avoids the sum is the user's question at Step
-   4's approval.
+   header's text and the manual do not state it. The user's decision at Step 4's approval (2026-12-17): the header
+   does not avoid the sum, and the paragraph gets its sentence on cl with the next change of the header's text.
