@@ -5,16 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.1"
 current_phase_name: API conformance with the C++ design guide
 status: executing
-stopped_at: Completed 10.1-02-PLAN.md
-last_updated: "2026-12-17T08:48:17.916Z"
-last_activity: 2026-12-16
+stopped_at: Completed 10.1-03-PLAN.md
+last_updated: "2026-12-17T09:51:46.580Z"
+last_activity: 2026-12-17
 last_activity_desc: Phase 10.1 execution started
-state_head: b7f398a13d34f0afb787a0f9b9f02781392874b8
+state_head: 4a350b2bb54f36c4a516ca88f74bf9f6c1b9099f
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 9
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -30,10 +30,10 @@ published mathematics.
 
 ## Current Position
 
-Phase: 10.1 (API conformance with the C++ design guide) — READY TO EXECUTE
-Plan: 3 of 9
+Phase: 10.1 (API conformance with the C++ design guide) — EXECUTING
+Plan: 4 of 9
 Status: Ready to execute
-Last activity: 2026-12-16 — Phase 10.1 execution started
+Last activity: 2026-12-17 — Phase 10.1 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -52,6 +52,10 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.1]: Q8, against the recommendation: quadrature's fixed rules return std::expected<T, Failure<T>>, and the concept fixed_rule requires it (a break for rules of one's own written to Phase 3a's protocol); a fixed rule's Failure that holds a best becomes non_finite with best empty
 - [Phase 10.1]: In quadrature the reason a method or rule of one's own returns passes through unchanged, so "invalid_argument: fn was not called" holds for the library's methods only; Step 1 documents which reason means what, and a filter is deferred (backlog, Errors)
 - [Phase 10.1]: Plans 03 to 07 were written against draft 1 and contradict the approved API (Q8, Q9, Q10, Q12, Q13, Q2's long double); replanned 2026-12-17 against the approved document, checked by gsd-plan-checker in two rounds (deferred-items.md, item 3, resolved)
+- [Phase 10.1]: Step 1 (Plan 03) is approved by the user (2026-12-17): in quadrature every refusal before fn is invalid_argument with best empty (TanhSinh's three included, Q13), the fixed rules return std::expected<T, Failure<T>> with the concept fixed_rule changed (Q8), and 16 public declarations carry a nodiscard reason; built and tested on GCC only, the other four toolchains at Plan 08
+- [Phase 10.1]: The error rule Steps 2 and 3 follow is docs/design.md, Errors: invalid_argument is anything refused before fn is first called, with best empty; a finite non-negative tolerance is clamped, never refused; new entries are appended
+- [Phase 10.1]: A rule of one's own that returns non_finite for a width b - a that overflows before it calls fn keeps non_finite (the manual's Simpson; the tests' Midpoint, Trapezoid, SquareAtLowerEnd): the user's decision at Step 1's approval, 2026-12-17
+- [Phase 10.1]: The refusals in six types are in tests/test_quadrature_refusals.cpp, compiled with -Wa,-mbig-obj under MinGW with GCC only (the assembler's "file too big"); the file and the flag are untested on cl, clang-cl, clang and emscripten until Plan 08's five-toolchain check
 
 ### Pending Todos
 
@@ -70,8 +74,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-16T20:20:11.249Z
-**Stopped at:** Completed 10.1-02-PLAN.md
+**Last session:** 2026-12-17T09:51:46.468Z
+**Stopped at:** Completed 10.1-03-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -80,3 +84,4 @@ The backlog in ROADMAP.md.
 |------|----------|-------|-------|
 | Phase 10.1 P01 | 38 min | 3 tasks | 5 files |
 | Phase 10.1 P02 | 2h 10m | 3 tasks | 3 files |
+| Phase 10.1 P03 | 51 min | 5 tasks | 25 files |
