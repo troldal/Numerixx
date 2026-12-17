@@ -84,8 +84,8 @@
   "granularity": "standard",
   "model_overrides": {
     "gsd-planner": "fable",
-    "gsd-executor": "fable",
-    "gsd-debugger": "fable",
+    "gsd-executor": "opus",
+    "gsd-debugger": "opus",
     "gsd-plan-checker": "opus",
     "gsd-verifier": "opus",
     "gsd-integration-checker": "opus"
