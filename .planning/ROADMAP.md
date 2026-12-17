@@ -182,6 +182,10 @@ phase when the user chooses it.
 - `derivative_of<M, N, T>`, the factory with T named (2026-12-16, from Phase 10.1's API, Q2 in
   `docs/PHASE10.1_API.md`): it would take a braced multiprecision step, which `derivative_of(fn, {.step = h})`
   stores as long double. Until a caller needs a stored step that long double does not hold.
+- A directional check of the step (2026-12-17, from the code review of Phase 10.1, WR-01): `x + hi h <= max` and
+  `x + lo h >= -max` with the rule's nodes lo and hi, and `q h <= max / 2` for the divisor, in place of `fits`'s
+  symmetric `|x| <= max - q h`. The one-sided methods would then work at the far end of their own direction
+  (`ForwardRidders` at -max, `BackwardRidders` at max), which no step allows now. Until a caller needs them there.
 
 Customization (reviewed 2026-10-25 with a usage sketch and a simplicity review; every item can be added without
 breaking the API, so none needs a hook now). For `nxx::quadrature` the open method protocol is Phase 3a
