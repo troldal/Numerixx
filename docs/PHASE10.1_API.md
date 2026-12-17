@@ -1557,6 +1557,99 @@ changes no line outside a comment (17 lines of `roots.hpp` and `math.hpp`).
 **Not checked by Codex:** no build, test or compiler was run; the prototypes' references were not regenerated, the
 cited works not read, and the algorithms the phase did not change not proved again.
 
+## The source check
+
+By `zotero-researcher` on 2026-12-17, at the phase's verification (`/gsd-verify-work 10.1`), depth "cited": the three
+properties of T's arithmetic as `docs/design.md` (Real types) and the comment of `nxx::real` in `math.hpp` stated
+them, and the three entries of `docs/references.bib` they cited. Six citations, each property cited to two works: one
+confirmed (Higham's Theorem 2.5, the lemma), three right in substance with a condition or a place missing, two
+unverifiable (the standard, for the first two properties).
+
+What was read: Higham's first edition (SIAM 1996, Zotero VZ7YZTSU) and the Handbook of Floating-Point Arithmetic by
+Muller et al. (2010, Zotero WCGMUXP5), both in the Zotero library; Sterbenz's pp. 13, 23 and 138 and his copyright
+page, from a scan. What was not read: Higham's second edition (2002), which the texts cited and the library does not
+hold; the clauses of IEEE 754-2019, which is not in the library and is sold by the IEEE (only the table of contents of
+its ISO twin was seen). The report, `.planning/research/10.1-source-check.md`, stays in the git-ignored research
+folder, because it quotes its sources.
+
+**The user's decision on the citations** (2026-12-17, in the phase's `10.1-UAT.md`, under G-10.1-7): cite what the
+library holds. Higham's first edition and Muller et al., both read by the check, replace Higham's second edition;
+IEEE 754-2019 stays as the standard of the built-in types, with Muller et al., sec. 2.2 and 4.2, cited for what the
+IEEE standards require; the entries whose cited places were read lose their UNVERIFIED note.
+
+- **G-10.1-4** (major). **The claim:** rounding is symmetric, with no condition, and "The built-in types hold these
+  (IEEE 754)" (the second property, in `docs/design.md` and in the comment of `nxx::real`). **The check:** symmetric
+  rounding holds for rounding to nearest and toward zero, and not for rounding toward plus or minus infinity, where -z
+  rounded upward is the negative of z rounded downward: Higham, 1st ed., Problem 2.7(2), p. 62, with its solution,
+  p. 533; Muller et al., sec. 2.2, pp. 21-23, and eq. (8.2), p. 242. **The correction:** the second property names
+  the modes that are symmetric and those that are not, and the built-in types are said to hold the three properties
+  in the default rounding mode, round to nearest, and in round toward zero, not under `FE_UPWARD` or `FE_DOWNWARD`.
+  **Where:** `docs/design.md` (Plan 10.1-10, Task 1); the comment of `nxx::real` as proposed below.
+- **G-10.1-5** (minor). **The claim:** Sterbenz's lemma, x - y exact for y / 2 <= x <= 2 y, is Sterbenz's Theorem
+  4.3.1. **The check:** the page, 138, is right, but the theorem takes one order only, x >= y >= x / 2 >= 0; the
+  two-sided form is its corollary, on the same page. Sterbenz assumes chopped arithmetic with at least one guard digit
+  and an unbounded exponent range. Higham's Theorem 2.5 (1st ed., p. 50) is confirmed, with a guard digit and no
+  underflow of x - y as its hypotheses. **The correction:** "Theorem 4.3.1 and its corollary, p. 138"; Higham's
+  Theorem 2.5 gets its page, and Muller et al., sec. 4.2.1, Lemma 2, p. 122, is added. **Where:** `docs/design.md`
+  (Task 1); the paragraph under `@par Reference` as proposed below.
+- **G-10.1-6** (minor). **The claim:** multiplying and dividing by the radix are exact, short of overflow and
+  underflow, cited to Higham's ch. 2. **The check:** ch. 2 implies it, by the form of the numbers (eq. (2.1), p. 40)
+  and the definition of rounding (p. 42), and states it only for radix 2, in the solution of Problem 2.7(6), p. 534.
+  Muller et al. state it, sec. 4.2.2, p. 124, and their footnote there shows what "no underflow" has to mean: a
+  result no smaller in magnitude than the smallest normal number, since a subnormal result can be inexact even with
+  gradual underflow. **The correction:** the property is cited to Muller et al., sec. 4.2.2, p. 124, with Higham's
+  ch. 2 as the work that implies it; underflow is defined once, for the three properties, as a nonzero result
+  smaller in magnitude than the smallest normal number. **Where:** `docs/design.md` (Task 1); the comment of
+  `nxx::real` as proposed below.
+- **G-10.1-7** (minor). **The claim:** the places cited in Higham's second edition and in IEEE 754-2019 could be
+  read; the three entries were UNVERIFIED. **The check:** neither work is in the Zotero library, so the check read
+  Higham's first edition in place of the second, and the standard's clauses not at all; Sterbenz's fields agree with
+  his copyright page. **The correction**, by the user's decision above: `docs/references.bib` gains
+  `higham1996accuracy` and `muller2010handbook`, each with its `zotero_key`, their fields those of the Zotero records
+  in the file's style, confirmed by Open Library's record of Higham's ISBN and Crossref's record of Muller's DOI (read
+  again in Task 1: no difference); `higham2002accuracy` is removed; Sterbenz's entry loses its note and the
+  standard's keeps it; `docs/design.md` cites Muller et al. for what the IEEE standards require. **Where:**
+  `docs/references.bib` and `docs/design.md` (Task 1); the paragraph under `@par Reference` as proposed below.
+
+**Proposed for the comment of nxx::real**, waiting for the user's approval at the checkpoint of Plan 10.1-10 (a
+change under `include/`: proposed first, written only after approval). What differs from the text in force: the
+opening sentence says what underflow means, the second property gains a sentence on the rounding modes, the sentence
+on the built-in types becomes two, and the reference paragraph cites the corollary, Muller et al. and Higham's first
+edition. The assumed arithmetic, in the markup of Public API, math.hpp:
+
+> Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and of underflow, meaning a nonzero
+> result smaller in magnitude than the smallest normal number:
+> - Multiplying and dividing by `radix` are exact: only the exponent changes. The overflow checks of `nxx::deriv`
+>   (is a + b within max, is q b within max) and `root_epsilon` rely on it.
+> - Negation is exact, and rounding is symmetric: the rounded value of -z is the negative of the rounded value of z,
+>   so a sum or a difference of negated operands is the negated result. Rounding to nearest (ties to even or away
+>   from zero) and rounding toward zero are symmetric; rounding toward plus or minus infinity is not.
+>   `BackwardRidders` differentiates fn(-t) on it.
+> - A difference x - y with y / 2 <= x <= 2 y is exact (Sterbenz's lemma). The differences of `nxx::deriv` divide by
+>   the distance between the points that were formed, and the distance bounds of `nxx::roots` rely on it.
+>
+> The built-in types hold these in the default rounding mode, round to nearest, and in round toward zero (IEEE 754).
+> Under `FE_UPWARD` or `FE_DOWNWARD` their rounding is not symmetric: the rounded value of -z is then the negative of
+> z rounded the other way. A type that breaks the first or the third still compiles, and its results lose the
+> documented bounds; one whose rounding is not symmetric moves `BackwardRidders`' points by an ulp.
+
+The paragraph under `@par Reference`:
+
+> Sterbenz (1974), Floating-Point Computation, Theorem 4.3.1 and its corollary, p. 138: the lemma. Muller et al.
+> (2010), Handbook of Floating-Point Arithmetic: sec. 2.2, rounding and the modes that are symmetric; sec. 4.2, the
+> operations that are exact (scaling by a power of the radix, the lemma) and what the IEEE standards require of
+> them. Higham (1996), Accuracy and Stability of Numerical Algorithms, ch. 2: floating-point numbers and their
+> rounding; the lemma is its Theorem 2.5. IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic: the
+> standard of the built-in types.
+
+**Not changed:**
+- The implementation comment under the doc comment of `nxx::real`: it names where the code relies on each property
+  and states none of the corrected conditions.
+- The comment at the mirrored call in `deriv.hpp` ("Negation is exact and rounding symmetric"): it relies on the
+  property as `nxx::real` states it.
+- `docs/quadrature/design.md` and `tests/quadrature_check.hpp`, which cite Higham's second edition in prose for the
+  running error analysis, a claim this check did not cover.
+
 ## Deferred
 
 - The full compatibility policy (what is public, what may change in a minor version, the accuracy contracts): Phase

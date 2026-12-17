@@ -7,13 +7,16 @@
 
 % ---------------------------------------------------------------- floating-point arithmetic
 % The arithmetic the algorithms assume of a real type: the comment of nxx::real in math.hpp, and docs/design.md,
-% Real types (Phase 10.1, D-19). The three works are those of docs/deriv-book/refs.bib (higham2002, sterbenz1974,
-% ieee754-2019), whose fields that book's review checked against catalogue records
-% (docs/deriv-book/reviews/R1-evidence.md); both DOIs were checked against Crossref's records again on 2026-12-17.
-% No zotero_key: the Zotero library was not searched when the entries were written. Each stays UNVERIFIED until the
-% source check has read the places docs/design.md cites.
+% Real types (Phase 10.1, D-19). The source check of Phase 10.1 (2026-12-17) read the places docs/design.md cites
+% in Sterbenz, Higham and Muller et al., and their fields agree with the works or with catalogue records, so the
+% three carry no note. The standard was not read: it keeps its note, and docs/design.md cites what the IEEE
+% standards require from muller2010handbook. docs/quadrature/design.md cites Higham's second edition (2002) in
+% prose, for the running error analysis: that citation moves here, with a check of its own, when a phase touches
+% the module.
 
-% The lemma is Theorem 4.3.1 with its corollary, p. 138 (the book's record). No DOI: that record holds none.
+% The lemma is Theorem 4.3.1 with its corollary, p. 138, read from a scan: the work is not in the Zotero library.
+% The fields are those of its copyright page; some catalogues date it 1973. No DOI: the deriv book's record
+% (docs/deriv-book/refs.bib) holds none.
 @book{sterbenz1974floating,
   author    = {Sterbenz, Pat H.},
   title     = {Floating-Point Computation},
@@ -21,24 +24,45 @@
   publisher = {Prentice-Hall},
   address   = {Englewood Cliffs, NJ},
   year      = {1974},
-  isbn      = {0-13-322495-3},
-  note      = {UNVERIFIED}
+  isbn      = {0-13-322495-3}
 }
 
-% Chapter 2 is on floating-point arithmetic; its Theorem 2.5 is Sterbenz's lemma (seen by the book's review).
-@book{higham2002accuracy,
-  author    = {Higham, Nicholas J.},
-  title     = {Accuracy and Stability of Numerical Algorithms},
-  edition   = {2},
-  publisher = {Society for Industrial and Applied Mathematics},
-  address   = {Philadelphia},
-  year      = {2002},
-  doi       = {10.1137/1.9780898718027},
-  note      = {UNVERIFIED}
+% The first edition, which the Zotero library holds; the second (2002) was not read. Chapter 2 is on
+% floating-point arithmetic: the form of the numbers, eq. (2.1), p. 40; rounding, p. 42; Theorem 2.5, Sterbenz's
+% lemma, p. 50; Problem 2.7, p. 62, with its solution, pp. 533-534. The fields are those of the Zotero record,
+% the title in this file's title case, and agree with Open Library's record of the ISBN. No DOI: the Zotero
+% record holds none.
+@book{higham1996accuracy,
+  author     = {Higham, Nicholas J.},
+  title      = {Accuracy and Stability of Numerical Algorithms},
+  publisher  = {Society for Industrial and Applied Mathematics},
+  address    = {Philadelphia},
+  year       = {1996},
+  isbn       = {0-89871-355-2},
+  zotero_key = {VZ7YZTSU}
 }
 
-% The formats and the rounding rule of the built-in types. A corporate author, so the key takes the first word of
-% the title after the institute's name.
+% Sec. 2.2, pp. 21-23, and eq. (8.2), p. 242: rounding, and the modes that are symmetric. Sec. 4.2, p. 122: what
+% the IEEE standards require of an exact result; sec. 4.2.1, Lemma 2, p. 122: Sterbenz's lemma; sec. 4.2.2,
+% p. 124: exact scaling by a power of the radix. The fields are those of the Zotero record, which Crossref's
+% record of the DOI confirms, in this file's style: the title in title case, of the record's three places the
+% first, of its two ISBNs the print one.
+@book{muller2010handbook,
+  author     = {Muller, Jean-Michel and Brisebarre, Nicolas and de Dinechin, Florent and
+                Jeannerod, Claude-Pierre and Lef{\`e}vre, Vincent and Melquiond, Guillaume and
+                Revol, Nathalie and Stehl{\'e}, Damien and Torres, Serge},
+  title      = {Handbook of Floating-Point Arithmetic},
+  publisher  = {Birkh{\"a}user Boston},
+  address    = {Boston},
+  year       = {2010},
+  isbn       = {978-0-8176-4704-9},
+  doi        = {10.1007/978-0-8176-4705-6},
+  zotero_key = {WCGMUXP5}
+}
+
+% The standard of the built-in types. A corporate author, so the key takes the first word of the title after the
+% institute's name. Its fields agree with Crossref's record of the DOI, but for the words in brackets in its
+% number, which the IEEE working group's page gives. Its clauses were not read, so the note stays.
 @techreport{ieee2019standard,
   author      = {{IEEE}},
   title       = {{IEEE} Standard for Floating-Point Arithmetic},

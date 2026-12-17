@@ -89,25 +89,42 @@ The rule for the `error` entries of every module: the user's decisions of Phase 
   `max()` and `root_epsilon` a positive `epsilon()`. This rejects rationals such as `cpp_rational`, whose epsilon is 0
   (the scaling loop never ended). The concept is not split into arithmetic and default-step parts: exact types have no
   current use, and even the explicit-step derivative needs `isfinite`.
-- Beyond the syntax, the algorithms assume three properties of T's arithmetic, short of overflow and underflow. No
-  requirement can express them (no expression tells an exact product from a rounded one), so they are documented
-  beside `nxx::real`, in the words of `docs/PHASE10.1_API.md` (Public API, math.hpp; D-19), and the comment under it
-  names the code that relies on each:
-  - Multiplying and dividing by the radix are exact: only the exponent changes. `higham2002accuracy` (ch. 2, the
-    floating-point number system and its rounding); for the built-in types `ieee2019standard`.
+- Beyond the syntax, the algorithms assume three properties of T's arithmetic, short of overflow and of underflow,
+  meaning a nonzero result smaller in magnitude than the smallest normal number. No requirement can express them
+  (no expression tells an exact product from a rounded one), so they are documented beside `nxx::real`, in the
+  words of `docs/PHASE10.1_API.md` (Public API, math.hpp; D-19), and the comment under it names the code that
+  relies on each:
+  - Multiplying and dividing by the radix are exact: only the exponent changes. `muller2010handbook` (sec. 4.2.2,
+    p. 124) states it for a power of the radix, and its footnote there gives underflow the meaning above: a
+    subnormal result can be inexact, even with gradual underflow. `higham1996accuracy` (ch. 2) implies it, by the
+    form of the numbers (eq. (2.1), p. 40) and the definition of rounding (p. 42), and states it for radix 2 only
+    (the solution of Problem 2.7(6), p. 534).
   - Negation is exact, and rounding is symmetric: the rounded value of -z is the negative of the rounded value of
-    z, so a sum or a difference of negated operands is the negated result. The same two works. (Reworded on
-    2026-12-17, from the independent review of Phase 10.1, C2: "an operation on negated operands gives the negated
-    result" is false of a product and a quotient, where negating both operands leaves the sign.)
-  - A difference x - y with y / 2 <= x <= 2 y is exact, Sterbenz's lemma: `sterbenz1974floating` (Theorem 4.3.1);
-    also `higham2002accuracy` (Theorem 2.5).
+    z, so a sum or a difference of negated operands is the negated result. Rounding to nearest (ties to even or
+    away from zero) and rounding toward zero are symmetric; rounding toward plus or minus infinity is not: -z
+    rounded upward is the negative of z rounded downward. `muller2010handbook` (sec. 2.2, pp. 21-23; eq. (8.2),
+    p. 242); `higham1996accuracy` (Problem 2.7(2), p. 62, with its solution, p. 533). (Reworded on 2026-12-17,
+    from the independent review of Phase 10.1, C2: "an operation on negated operands gives the negated result" is
+    false of a product and a quotient, where negating both operands leaves the sign. The rounding modes were
+    added on 2026-12-17, from the source check of Phase 10.1.)
+  - A difference x - y with y / 2 <= x <= 2 y is exact, Sterbenz's lemma: `sterbenz1974floating` (Theorem 4.3.1
+    and its corollary, p. 138; the theorem takes x >= y >= x / 2 >= 0, the corollary either order); also
+    `higham1996accuracy` (Theorem 2.5, p. 50) and `muller2010handbook` (sec. 4.2.1, Lemma 2, p. 122).
 
-  The keys are those of `docs/references.bib`, where the three entries are marked UNVERIFIED: the two theorem
-  numbers are the deriv book's (`docs/deriv-book/reviews/R1-evidence.md`), and the place where Higham or the standard
-  states the first two properties has not been read; the source check at the phase's verification reads them. The
-  axioms are documented and not tested (the user's answer to Q10): a test of them would test the built-in arithmetic
-  or Boost's, not the library. A test for the multiprecision types, with references in the same radix, is deferred
-  (`docs/PHASE10.1_API.md`, Deferred).
+  The built-in types hold the three in the default rounding mode, round to nearest, and in round toward zero;
+  under `FE_UPWARD` or `FE_DOWNWARD` their rounding is not symmetric. Their standard is `ieee2019standard`, whose
+  clauses have not been read. What the IEEE standards require is therefore cited from `muller2010handbook`, which
+  describes the standards up to IEEE 754-2008, the revision before it: the rounding modes (sec. 2.2), and that an
+  operation whose exact result is a floating-point number returns it, whatever the rounding mode (sec. 4.2,
+  p. 122).
+
+  The keys are those of `docs/references.bib`. The source check of Phase 10.1 (2026-12-17) read every place cited
+  here: in Higham's first edition (1996) and in Muller et al., which the Zotero library holds, and in Sterbenz,
+  from a scan. Those three entries are checked; `ieee2019standard` stays UNVERIFIED. Higham's second edition
+  (2002), cited here before, is not in the library and was not read (the user's decision, 2026-12-17: cite what
+  the library holds). The axioms are documented and not tested (the user's answer to Q10): a test of them would
+  test the built-in arithmetic or Boost's, not the library. A test for the multiprecision types, with references
+  in the same radix, is deferred (`docs/PHASE10.1_API.md`, Deferred).
 - The helpers in `nxx::math` (`abs`, `isfinite`, `root_epsilon`) use only comparisons and `+ - * /`. Why:
   - `<cmath>` is not constexpr for most functions in C++23 and does not accept user types.
   - ccmath (v0.3.0) failed on em++ and on llvm-mingw's libc++, and supports only the built-in floating types.
