@@ -992,7 +992,23 @@ Accepted by the user on 2026-12-17, with the approval of the step:
   step changed neither `deriv.hpp` nor the walkthrough.
 
 **The close** (D-20)
-- [ ] The five toolchains (`sh .planning/scripts/check-toolchains.sh`), `lint_full` and `lint_cppcheck`
+- [x] The five toolchains (`sh .planning/scripts/check-toolchains.sh`), `lint_full` and `lint_cppcheck` (Plan
+      10.1-08, 2026-12-17, at 004c9aa, the commit that completes Step 5: the script's exit status is 0, and its ten
+      lines are
+      `gcc: pass (100% tests passed out of 74)`, `gcc-lint: pass`,
+      `clang: pass (100% tests passed out of 74)`, `clang-lint: pass`,
+      `emscripten: pass (100% tests passed out of 74)`, `emscripten-lint: pass`,
+      `cl: pass (100% tests passed out of 74)`, `cl-lint: pass`,
+      `clang-cl: pass (100% tests passed out of 74)`, `clang-cl-lint: pass`.
+      `clang-cl-lint` is `lint_full`, clang-tidy and cppcheck on every unit; the other four are `lint_cppcheck`. No
+      warning, no finding and no fix: nothing but this box changed. The compilers: GCC 16.1.0, Clang 23.1.7 (MinGW),
+      Emscripten's Clang 24.0.0 with the tests under node, MSVC cl 19.52 (toolset 14.52.37025) and clang-cl 22.1.3.
+      Clang and Emscripten had not built Steps 1 to 5: each compiled 97 sources and linked 72 programs here, every
+      source that includes a Numerixx header, with the options parameter spelled `std::type_identity_t<Options<T>>`,
+      `tests/test_quadrature_refusals.cpp` and `deriv_check::evaluates_at_largest` among them. GCC, cl and clang-cl
+      had nothing to build: their programs were built from the sources of d5fbe28, and no file under `include/`,
+      `tests/`, `demo/` or the examples changed after it. Not run: GCC and Clang under WSL, so no build on Linux and
+      none with libc++; CI's jobs for GCC 16 and for Clang 22 with libc++ make those after the push)
 - [ ] The push, with the user's approval, and CI
 - [ ] The Codex review of the phase's commits; each finding reproduced; the adopted ones recorded here
 - [ ] The backlog entries this phase closes removed, and the ones it defers added (Deferred)
