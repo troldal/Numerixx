@@ -75,8 +75,9 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 
 ### Pending Todos
 
-- Push of Phase 10.1's last commits (Plan 10.1-09's close onward, Plan 10.1-10, the UAT and the transition): not
-  yet pushed, awaiting the user's approval; under `include/` only comments changed
+- Check CI run 50178609597 (the push of 3a25161, 2026-12-17: Phase 10.1's close, Plan 10.1-10, the UAT, the
+  transition and a lint fix; five toolchains and the static analysis passed locally):
+  `gh run view 50178609597`
 - Step 3 of the move to GSD: the pilot, on the next code phase (the user chooses it)
 - `docs/references.bib`: of its four entries only `ieee2019standard` is UNVERIFIED, its clauses unread (the source
   check of Phase 10.1, Plan 10.1-10); Sterbenz, Higham 1996 and Muller et al. 2010 are checked. The citations in the
