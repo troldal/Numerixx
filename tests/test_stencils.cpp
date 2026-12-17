@@ -167,14 +167,14 @@ static_assert(failed(derivative<Central<4>>(power<1>, -1.0, { .step = 0x1.8p-54 
 // a compile error in constant expressions; the x check comes first, so these are error values.
 namespace {
     constexpr double qnan = std::numeric_limits<double>::quiet_NaN();
-    constexpr double inf = std::numeric_limits<double>::infinity();
+    constexpr double dinf = std::numeric_limits<double>::infinity();
 } // namespace
 static_assert(failed(derivative(power<1>, qnan), dv::error::invalid_argument));
 static_assert(failed(derivative<Central<6>>(power<1>, qnan), dv::error::invalid_argument));
 static_assert(failed(derivative<Forward<2>>(power<1>, qnan), dv::error::invalid_argument));
 static_assert(failed(derivative<Backward<1>>(power<1>, qnan), dv::error::invalid_argument));
-static_assert(failed(derivative(power<1>, inf), dv::error::invalid_argument));
-static_assert(failed(derivative<Forward<2>>(power<1>, -inf), dv::error::invalid_argument));
+static_assert(failed(derivative(power<1>, dinf), dv::error::invalid_argument));
+static_assert(failed(derivative<Forward<2>>(power<1>, -dinf), dv::error::invalid_argument));
 
 // The refusals of an argument, for every stencil of every accuracy order (docs/PHASE10.1_API.md, Behaviour A): x
 // that is not finite, a step that is not positive and finite, a step whose points do not fit below the largest value,
@@ -359,8 +359,8 @@ TEST_CASE("deriv: stencil failures")
     CHECK(failed(derivative<Central<6>>(counted, qnan), dv::error::invalid_argument));
     CHECK(failed(derivative<Forward<2>>(counted, qnan), dv::error::invalid_argument));
     CHECK(failed(derivative<Backward<1>>(counted, qnan), dv::error::invalid_argument));
-    CHECK(failed(derivative(counted, inf), dv::error::invalid_argument));
-    CHECK(failed(derivative<Forward<2>>(counted, -inf), dv::error::invalid_argument));
+    CHECK(failed(derivative(counted, dinf), dv::error::invalid_argument));
+    CHECK(failed(derivative<Forward<2>>(counted, -dinf), dv::error::invalid_argument));
     CHECK(calls == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn, which derivative calls, changes calls
 }
 

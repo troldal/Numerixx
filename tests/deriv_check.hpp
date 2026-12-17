@@ -9,10 +9,12 @@
 
 #include <numerixx/deriv.hpp>
 
+#include <concepts>
 #include <cstdlib>
 #include <expected>
 #include <limits>
 #include <optional>
+#include <type_traits>
 
 namespace deriv_check {
 
@@ -55,6 +57,23 @@ namespace deriv_check {
     };
     template<typename T>
     constexpr CountedIdentity<T> uncallable{};
+
+    // Whether a call at the largest value of T, or its negative, can be evaluated where it stands: false only for
+    // float in a constant expression under MSVC cl. There cl forms a float sum in double and calls a result beyond
+    // the largest float an overflow (C4056, then C2131), though the float sum rounds to the largest float, as it does
+    // at run time under cl and in a constant expression under the other compilers. Measured with cl 19.52: FLT_MAX +
+    // 2^75, which a double holds exactly, is rejected, and FLT_MAX + 2^74, which rounds to FLT_MAX in double, is not
+    // (docs/deriv/design.md). Such a point is formed for x at the largest float once the step is small enough to
+    // pass the overflow check. So under cl the constant-expression twins leave those calls to their run-time cases.
+    template<typename T>
+    constexpr bool evaluates_at_largest()
+    {
+#if defined(_MSC_VER) && !defined(__clang__)
+        return !(std::is_constant_evaluated() && std::same_as<T, float>);
+#else
+        return true;
+#endif
+    }
 
     // What every method refuses, for the method M and the derivative order N in the type T: x that is not finite,
     // with the default step and with a step, and a step that is zero (of either sign), negative, NaN or infinite.
@@ -120,9 +139,10 @@ namespace deriv_check {
         T const smallest = (std::numeric_limits<T>::min)();
         return deriv_check::refused(dv::derivative<M, N>(fn, T(1), { .step = smallest }))
                && deriv_check::refused(dv::derivative<M, N>(fn, T(-1), { .step = smallest }))
-               && deriv_check::refused(dv::derivative<M, N>(fn, largest))
-               && deriv_check::refused(dv::derivative<M, N>(fn, T(-largest)))
-               && deriv_check::refused(dv::derivative<M, N>(fn, largest, { .step = T(largest / T(64)) }));
+               && (!deriv_check::evaluates_at_largest<T>()
+                   || (deriv_check::refused(dv::derivative<M, N>(fn, largest))
+                       && deriv_check::refused(dv::derivative<M, N>(fn, T(-largest)))
+                       && deriv_check::refused(dv::derivative<M, N>(fn, largest, { .step = T(largest / T(64)) }))));
     }
 
     // The boundary of that refusal, in a binary built-in type, where the rounding is known exactly (IEEE, ties to

@@ -459,7 +459,7 @@ namespace {
     constexpr qd::Criteria<double> loose{ .rel_tol = 1e-2 };
     constexpr qd::Failure<double> non_finite{ .reason = qd::error::non_finite, .best = std::nullopt };
     // What integrate() refuses before fn or the method is called (docs/PHASE10.1_API.md, Behaviour A): no best.
-    constexpr qd::Failure<double> refused{ .reason = qd::error::invalid_argument, .best = std::nullopt };
+    constexpr qd::Failure<double> refusal{ .reason = qd::error::invalid_argument, .best = std::nullopt };
 
     template<typename R>
     constexpr R negated(R r)
@@ -601,10 +601,10 @@ TEST_CASE("quadrature: protocol: an estimating method receives the ends in order
     // The validation comes first: the spy is never called, so each of these is invalid_argument (seen.calls stays 0:
     // integrate() returns before it calls the method).
     seen = Seen{};
-    CHECK(qd::integrate(Spy{ &seen }, square, 0.0, dnan) == std::unexpected(refused));
-    CHECK(qd::integrate(Spy{ &seen }, square, -dinf, 1.0) == std::unexpected(refused));
-    CHECK(qd::integrate(Spy{ &seen }, square, 0.0, 1.0, { .abs_tol = -1.0 }) == std::unexpected(refused));
-    CHECK(qd::integrate(Spy{ &seen }, square, 0.0, 1.0, { .rel_tol = dnan }) == std::unexpected(refused));
+    CHECK(qd::integrate(Spy{ &seen }, square, 0.0, dnan) == std::unexpected(refusal));
+    CHECK(qd::integrate(Spy{ &seen }, square, -dinf, 1.0) == std::unexpected(refusal));
+    CHECK(qd::integrate(Spy{ &seen }, square, 0.0, 1.0, { .abs_tol = -1.0 }) == std::unexpected(refusal));
+    CHECK(qd::integrate(Spy{ &seen }, square, 0.0, 1.0, { .rel_tol = dnan }) == std::unexpected(refusal));
     CHECK(qd::integrate(Spy{ &seen }, square, 2.0, 2.0) == qd::Integral<double>{ 0.0, 0.0 });
     CHECK(seen.calls == 0);
 
@@ -622,7 +622,7 @@ TEST_CASE("quadrature: protocol: an estimating method receives the ends in order
     CHECK(seen.calls == 3);
     CHECK(seen.a == -dinf);
     CHECK(seen.b == 1.0);
-    CHECK(qd::integrate(UnboundedSpy{ .seen = &seen }, square, dnan, dinf) == std::unexpected(refused));
+    CHECK(qd::integrate(UnboundedSpy{ .seen = &seen }, square, dnan, dinf) == std::unexpected(refusal));
     CHECK(qd::integrate(UnboundedSpy{ .seen = &seen }, square, -dinf, -dinf) == qd::Integral<double>{ 0.0, 0.0 });
     CHECK(seen.calls == 3);
 }
@@ -665,7 +665,7 @@ static_assert(qd::integrate(NaNRule{}, one, 0.0, 1.0) == std::unexpected(non_fin
 // A fixed rule of one's own (docs/PHASE10.1_API.md, Q8): the reason it returns passes through unchanged while it
 // holds no best, whatever the reason; a best, which a fixed rule has no estimate to fill, breaks the contract, so it
 // is non_finite with best empty, for a < b and for b < a, where a best would otherwise be negated.
-static_assert(qd::integrate(FailingRule{ refused }, one, 0.0, 1.0) == std::unexpected(refused));
+static_assert(qd::integrate(FailingRule{ refusal }, one, 0.0, 1.0) == std::unexpected(refusal));
 static_assert(qd::integrate(FailingRule{ non_finite }, one, 1.0, 0.0) == std::unexpected(non_finite));
 static_assert(qd::integrate(FailingRule{ { .reason = qd::error::not_converged, .best = std::nullopt } }, one, 0.0, 1.0)
               == std::unexpected(qd::Failure<double>{ .reason = qd::error::not_converged, .best = std::nullopt }));
@@ -677,7 +677,7 @@ static_assert(qd::integrate(FailingRule{ { .reason = qd::error::invalid_argument
               == std::unexpected(non_finite));
 // A rule that refuses a parameter of its own before it calls fn returns invalid_argument, and integrate() passes it
 // through: Midpoint with no panel, with the fn that a constant expression cannot call.
-static_assert(qd::integrate(Midpoint{ .panels = 0 }, uncallable, 0.0, 1.0) == std::unexpected(refused));
+static_assert(qd::integrate(Midpoint{ .panels = 0 }, uncallable, 0.0, 1.0) == std::unexpected(refusal));
 // One piece of generic code reads the reason of any integrate(), a fixed rule's included: both are a Failure.
 namespace {
     template<typename R>
@@ -688,7 +688,7 @@ static_assert(reason_of(qd::integrate<gk15>(uncallable, 0.0, dinf)) == qd::error
 static_assert(reason_of(qd::integrate<qd::GaussLegendre<20>>(uncallable, 0.0, dinf)) == qd::error::invalid_argument);
 // A method of one's own may refuse what it does not take with invalid_argument: its reason passes through unchanged
 // (docs/PHASE10.1_API.md, Q8). With a best it breaks the contract like any reason but not_converged: non_finite.
-static_assert(qd::integrate(Returning<broken>{ std::unexpected(refused) }, one, 0.0, 1.0) == std::unexpected(refused));
+static_assert(qd::integrate(Returning<broken>{ std::unexpected(refusal) }, one, 0.0, 1.0) == std::unexpected(refusal));
 static_assert(qd::integrate(Returning<broken>{ std::unexpected(
                                 qd::Failure<double>{ .reason = qd::error::invalid_argument, .best = two }) },
                   one,
@@ -709,10 +709,10 @@ TEST_CASE("quadrature: protocol: a result that breaks the contract is non_finite
           == std::unexpected(non_finite));
     CHECK(qd::integrate(FailingRule{ { .reason = qd::error::not_converged, .best = two } }, one, 1.0, 0.0)
           == std::unexpected(non_finite));
-    CHECK(qd::integrate(FailingRule{ refused }, one, 1.0, 0.0) == std::unexpected(refused));
+    CHECK(qd::integrate(FailingRule{ refusal }, one, 1.0, 0.0) == std::unexpected(refusal));
     int calls = 0;
     CHECK(qd::integrate(Midpoint{ .panels = 0 }, Counted{ .fn = +square, .count = &calls }, 0.0, 1.0)
-          == std::unexpected(refused));
+          == std::unexpected(refusal));
     CHECK(calls == 0);
     CHECK(reason_of(qd::integrate<gk15>(one, 0.0, dinf)) == qd::error::invalid_argument);
     CHECK(reason_of(qd::integrate<qd::GaussLegendre<20>>(one, 0.0, dinf)) == qd::error::invalid_argument);
@@ -1056,7 +1056,7 @@ static_assert(*qd::integrate(Midpoint{ .panels = 3 }, square, 0.0, 3.0) == 8.75)
 static_assert(*qd::integrate(Midpoint{ .panels = 3 }, square, 3.0, 0.0) == -8.75);
 // An infinite end is refused by integrate() before the rule is called. (The rule's own failure, a width that
 // overflows, is checked at run time: the overflow is not a constant expression.)
-static_assert(qd::integrate<Midpoint>(uncallable, 0.0, dinf) == std::unexpected(refused));
+static_assert(qd::integrate<Midpoint>(uncallable, 0.0, dinf) == std::unexpected(refusal));
 
 // The trapezoidal rule on x^3 - x over [-1, 2] errs by exactly (h^2 / 12) (f'(2) - f'(-1)) = 3 h^2 / 4
 // (Euler-Maclaurin ends after one term: f''' is constant). Its change between levels is 9 h^2 / 4, at most

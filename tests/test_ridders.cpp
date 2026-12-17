@@ -49,7 +49,7 @@ namespace {
     constexpr auto not_a_number = [](double) { return std::numeric_limits<double>::quiet_NaN(); };
     constexpr double dmax = std::numeric_limits<double>::max();
     constexpr double qnan = std::numeric_limits<double>::quiet_NaN();
-    constexpr double inf = std::numeric_limits<double>::infinity();
+    constexpr double dinf = std::numeric_limits<double>::infinity();
 
     // Ridders' rounding floor at step h, by its definition: (eps |f(x - h)| + eps |f(x + h)|) / ((x + h) - (x - h)).
     template<typename T, typename F>
@@ -197,8 +197,8 @@ static_assert(*derivative<Ridders>(cube, 0.5f, { .step = 0.25f })->abs_error == 
 // Failures, also in constant expressions: invalid_argument for what is refused before fn is called, non_finite for
 // what the computation produced (docs/PHASE10.1_API.md, Behaviour A); failed() checks that the best is empty.
 static_assert(failed(derivative<Ridders>(identity, qnan), dv::error::invalid_argument));
-static_assert(failed(derivative<Ridders>(identity, inf), dv::error::invalid_argument));
-static_assert(failed(derivative<Ridders>(identity, -inf, { .step = 1.0 }), dv::error::invalid_argument));
+static_assert(failed(derivative<Ridders>(identity, dinf), dv::error::invalid_argument));
+static_assert(failed(derivative<Ridders>(identity, -dinf, { .step = 1.0 }), dv::error::invalid_argument));
 static_assert(failed(derivative<Ridders>(not_a_number, 1.0), dv::error::non_finite)); // never finite: 32 failing levels
 // A step that leaves no two consecutive levels is refused before fn is called (docs/PHASE10.1_API.md, Behaviour B).
 // Every step fails the overflow check.
@@ -507,8 +507,8 @@ TEST_CASE("ridders: failures, untrusted results and the level cap")
 
     // The constant-expression failures above.
     CHECK(failed(derivative<Ridders>(identity, qnan), dv::error::invalid_argument));
-    CHECK(failed(derivative<Ridders>(identity, inf), dv::error::invalid_argument));
-    CHECK(failed(derivative<Ridders>(identity, -inf, { .step = 1.0 }), dv::error::invalid_argument));
+    CHECK(failed(derivative<Ridders>(identity, dinf), dv::error::invalid_argument));
+    CHECK(failed(derivative<Ridders>(identity, -dinf, { .step = 1.0 }), dv::error::invalid_argument));
 
     // fn never finite: every level fails, and the cap ends it after 32 levels.
     CHECK(failed(derivative<Ridders>(counted(not_a_number), 1.0), dv::error::non_finite));

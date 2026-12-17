@@ -311,17 +311,17 @@ static_assert(std::same_as<decltype(derivative<dv::Forward<2>>([](bin50 const &x
 // A Failure holds the reason and the best estimate, and compares both (D-02). A new one holds the first entry,
 // non_finite, and no best.
 namespace {
-    constexpr dv::Estimate<double> untrusted{ .value = 2.0, .abs_error = 1.0 };
+    constexpr dv::Estimate<double> reached{ .value = 2.0, .abs_error = 1.0 };
 } // namespace
 static_assert(std::is_aggregate_v<dv::Failure<double>>);
 static_assert(dv::Failure<double>{} == dv::Failure<double>{ .reason = dv::error::non_finite, .best = std::nullopt });
-static_assert(dv::Failure<double>{ .reason = dv::error::not_converged, .best = untrusted }
-              == dv::Failure<double>{ .reason = dv::error::not_converged, .best = untrusted });
-static_assert(dv::Failure<double>{ .reason = dv::error::not_converged, .best = untrusted }
-              != dv::Failure<double>{ .reason = dv::error::non_finite, .best = untrusted }); // the reason is compared
-static_assert(dv::Failure<double>{ .reason = dv::error::not_converged, .best = untrusted }
+static_assert(dv::Failure<double>{ .reason = dv::error::not_converged, .best = reached }
+              == dv::Failure<double>{ .reason = dv::error::not_converged, .best = reached });
+static_assert(dv::Failure<double>{ .reason = dv::error::not_converged, .best = reached }
+              != dv::Failure<double>{ .reason = dv::error::non_finite, .best = reached }); // the reason is compared
+static_assert(dv::Failure<double>{ .reason = dv::error::not_converged, .best = reached }
               != dv::Failure<double>{ .reason = dv::error::not_converged, .best = std::nullopt }); // and the best
-static_assert(dv::Failure<double>{ .reason = dv::error::not_converged, .best = untrusted }
+static_assert(dv::Failure<double>{ .reason = dv::error::not_converged, .best = reached }
               != dv::Failure<double>{ .reason = dv::error::not_converged,
                                       .best = dv::Estimate<double>{ .value = 2.0, .abs_error = 0.5 } });
 

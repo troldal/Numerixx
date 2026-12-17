@@ -515,9 +515,9 @@ namespace {
     template<typename... M>
     struct Stencils
     {};
-    constexpr Stencils<Central<2>, Central<4>, Central<6>, Central<8>, Central<10>> central;
-    constexpr Stencils<Forward<1>, Forward<2>, Forward<3>, Forward<4>, Forward<5>, Forward<6>> forward;
-    constexpr Stencils<Backward<1>, Backward<2>, Backward<3>, Backward<4>, Backward<5>, Backward<6>> backward;
+    constexpr Stencils<Central<2>, Central<4>, Central<6>, Central<8>, Central<10>> every_central;
+    constexpr Stencils<Forward<1>, Forward<2>, Forward<3>, Forward<4>, Forward<5>, Forward<6>> every_forward;
+    constexpr Stencils<Backward<1>, Backward<2>, Backward<3>, Backward<4>, Backward<5>, Backward<6>> every_backward;
     // One low and one high accuracy order of each family, for the types whose instantiations are costly to build.
     constexpr Stencils<Central<2>, Central<6>> some_central;
     constexpr Stencils<Forward<1>, Forward<4>> some_forward;
@@ -536,12 +536,19 @@ namespace {
                             || deriv_check::stencil_refuses_coinciding_points<M, N, T>(fn, side))));
     }
 
+    // In two halves, the central rules and the one-sided ones, so that a static_assert can take one half: for f''''
+    // the two together are more steps than MSVC cl evaluates in one constant expression (below).
+    template<int N, typename T, typename F>
+    constexpr bool central_stencils_refuse(F const &fn)
+    { return refuse<N, T>(fn, every_central, 1) && refuse<N, T>(fn, every_central, -1); }
+
+    template<int N, typename T, typename F>
+    constexpr bool one_sided_stencils_refuse(F const &fn)
+    { return refuse<N, T>(fn, every_forward, 1) && refuse<N, T>(fn, every_backward, -1); }
+
     template<int N, typename T, typename F>
     constexpr bool every_stencil_refuses(F const &fn)
-    {
-        return refuse<N, T>(fn, central, 1) && refuse<N, T>(fn, central, -1) && refuse<N, T>(fn, forward, 1)
-               && refuse<N, T>(fn, backward, -1);
-    }
+    { return central_stencils_refuse<N, T>(fn) && one_sided_stencils_refuse<N, T>(fn); }
 
     template<int N, typename T, typename F>
     constexpr bool some_stencils_refuse(F const &fn)
@@ -549,12 +556,6 @@ namespace {
         return refuse<N, T>(fn, some_central, 1) && refuse<N, T>(fn, some_central, -1)
                && refuse<N, T>(fn, some_forward, 1) && refuse<N, T>(fn, some_backward, -1);
     }
-
-    template<typename T>
-    constexpr bool every_stencil_refuses_above_first =
-        every_stencil_refuses<2, T>(deriv_check::uncallable<T>)
-        && every_stencil_refuses<3, T>(deriv_check::uncallable<T>)
-        && every_stencil_refuses<4, T>(deriv_check::uncallable<T>);
 
     // float above f' selects the overload that warns, which a call inside a template cannot silence (silence.hpp):
     // its refusals are spelled out here, for one rule of each family and each order from 2 to 4. The steps and points
@@ -592,8 +593,22 @@ namespace {
     NUMERIXX_SILENCE_END
 
 } // namespace
-static_assert(every_stencil_refuses_above_first<double>);
-static_assert(every_stencil_refuses_above_first<long double>);
+// One static_assert for each order and each half of the rules. MSVC cl evaluates at most 1048576 steps in one
+// constant expression (C2131, "evaluation exceeding step limit"; /constexpr:steps raises it): the three orders
+// together are more, and so is f'''' alone, which takes between that and 1.5 million (cl 19.52, measured with the
+// limit raised).
+static_assert(central_stencils_refuse<2, double>(deriv_check::uncallable<double>));
+static_assert(one_sided_stencils_refuse<2, double>(deriv_check::uncallable<double>));
+static_assert(central_stencils_refuse<3, double>(deriv_check::uncallable<double>));
+static_assert(one_sided_stencils_refuse<3, double>(deriv_check::uncallable<double>));
+static_assert(central_stencils_refuse<4, double>(deriv_check::uncallable<double>));
+static_assert(one_sided_stencils_refuse<4, double>(deriv_check::uncallable<double>));
+static_assert(central_stencils_refuse<2, long double>(deriv_check::uncallable<long double>));
+static_assert(one_sided_stencils_refuse<2, long double>(deriv_check::uncallable<long double>));
+static_assert(central_stencils_refuse<3, long double>(deriv_check::uncallable<long double>));
+static_assert(one_sided_stencils_refuse<3, long double>(deriv_check::uncallable<long double>));
+static_assert(central_stencils_refuse<4, long double>(deriv_check::uncallable<long double>));
+static_assert(one_sided_stencils_refuse<4, long double>(deriv_check::uncallable<long double>));
 static_assert(float_refusals_above_first(deriv_check::uncallable<float>));
 
 TEST_CASE("orders: every stencil refuses a bad argument before fn is called")

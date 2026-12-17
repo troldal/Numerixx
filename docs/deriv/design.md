@@ -99,6 +99,18 @@ module (the library, real types, the general test rules) is in `docs/design.md`;
 - The one body rejects a non-finite x before it takes or computes the step, so that it is an error value in
   constant expressions too: the default step would be NaN or infinite, and Clang rejects arithmetic that produces a
   NaN at compile time.
+- **Under MSVC cl, a float x at the largest value is a compile error in a constant expression**, where it is
+  `invalid_argument` at run time and on the other compilers (found 2026-12-17, cl 19.52; not worked around). cl's
+  constant evaluator forms a float sum in double and calls a result beyond the largest float an overflow (C4056,
+  then C2131), though the float sum rounds to the largest float: `FLT_MAX + 2^75`, which a double holds exactly, is
+  rejected, and `FLT_MAX + 2^74`, which rounds to `FLT_MAX` in double, is not; at run time cl's float sum is
+  `FLT_MAX` (run with 2^90). A point `x + k h` is such a sum when x is the largest float or its negative, k h points
+  outward and is 2^75 or more, and the step still passes the overflow check (`q h` below 2^103, half an ulp of the
+  largest float, so that `max - q h` rounds to max). It was reproduced for a stencil (`Central<2>` with h = 2^90)
+  and for the walk of Ridders' levels (`ForwardRidders` with the default step); double has no wider type to be
+  evaluated in and is not affected. The header is unchanged: a point is formed in several places, and a rule that
+  refused x at the largest value would be a change of behaviour for every type. The tests leave these calls to
+  their run-time cases under cl (`deriv_check::evaluates_at_largest`).
 - The options parameter is `std::type_identity_t<Options<T>> const &`, a non-deduced context, so `T` is deduced from
   `x` alone and a braced `double` step converts to a multiprecision `T`.
 - **The trait is around the whole of `Options<T>`**, on the public overload and on its twin. It is the same type as

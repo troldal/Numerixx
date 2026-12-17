@@ -544,7 +544,7 @@ namespace {
     { return refuse_step<2, T>(fn) && refuse_step<3, T>(fn) && refuse_step<4, T>(fn); }
 
     // float above f', spelled out as above: the step far below the resolution of x, the boundary step, and x at the
-    // largest value.
+    // largest value, which MSVC cl leaves to the run-time case (deriv_check::evaluates_at_largest).
     NUMERIXX_SILENCE_BEGIN
     constexpr bool float_step_refusals_above_first(deriv_check::CountedIdentity<float> const &fn)
     {
@@ -554,9 +554,9 @@ namespace {
         constexpr float largest = std::numeric_limits<float>::max();
         return refused(derivative<ForwardRidders, 2>(fn, 1.0F, { .step = smallest }))
                && refused(derivative<ForwardRidders, 3>(fn, 1.0F, { .step = eps }))
-               && refused(derivative<ForwardRidders, 4>(fn, largest))
+               && (!deriv_check::evaluates_at_largest<float>() || refused(derivative<ForwardRidders, 4>(fn, largest)))
                && refused(derivative<BackwardRidders, 2>(fn, -1.0F, { .step = eps }))
-               && refused(derivative<BackwardRidders, 3>(fn, -largest))
+               && (!deriv_check::evaluates_at_largest<float>() || refused(derivative<BackwardRidders, 3>(fn, -largest)))
                && refused(derivative<BackwardRidders, 4>(fn, 1.0F, { .step = smallest }));
     }
     NUMERIXX_SILENCE_END

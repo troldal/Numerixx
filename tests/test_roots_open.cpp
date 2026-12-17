@@ -40,7 +40,7 @@ namespace {
     constexpr auto cycle = [](double x) { return std::tuple{ (x * x - 2.0) * x + 2.0, 3.0 * x * x - 2.0, 6.0 * x }; };
     constexpr auto reciprocal = [](double x) { return std::tuple{ 1.0 / x - 1.0, -1.0 / (x * x), 2.0 / (x * x * x) }; };
     constexpr auto cubed = [](double x) { return std::tuple{ x * x * x, 3.0 * x * x, 6.0 * x }; };
-    constexpr auto line = [](double x) { return std::tuple{ x - 1.0, 1.0, 0.0 }; };
+    constexpr auto straight = [](double x) { return std::tuple{ x - 1.0, 1.0, 0.0 }; };
     constexpr auto steep = [](double x) { return std::tuple{ 1e300 * (x - 1.0), 1e300, 0.0 }; };
 
     // Wilkinson's W10 = (x - 1) ... (x - 10), expanded and evaluated by Horner's scheme with its derivatives: a simple
@@ -85,7 +85,7 @@ static_assert(
     nxx::math::abs(rt::solve<rt::Newton>(wal, rt::Bracket{ .lower = 2.0, .upper = 3.0 })->value - wallis) <= 1e-15);
 static_assert(
     nxx::math::abs(rt::solve<rt::Halley>(wal, rt::Bracket{ .lower = 2.0, .upper = 3.0 })->value - wallis) <= 1e-15);
-static_assert(rt::solve<rt::Newton>(line, 1e308)->value == 1.0); // a step of -1e308, formed since |f'| >= 1
+static_assert(rt::solve<rt::Newton>(straight, 1e308)->value == 1.0); // a step of -1e308, formed since |f'| >= 1
 static_assert(rt::solve<rt::Secant>(steep, 1e7)->value == 1.0); // the ratio first: f (x - xp) would overflow
 static_assert(rt::solve<rt::Halley>([](double x) { return std::tuple{ 1e308 * (x - 1.0), 1e308, 1e308 }; }, 2.0)->value
               == 1.0); // f'' / f' and t f'' / (2 f') near max
@@ -200,7 +200,7 @@ TEST_CASE("roots: open methods, evaluation counts in double")
     bracket(cycle, { .lower = -2.0, .upper = -1.0 }, 8, 6);
     bracket(reciprocal, { .lower = 0.5, .upper = 3.0 }, 9, 6);
     bracket(cubed, { .lower = -1.0, .upper = 2.0 }, 3, 3); // zero first
-    bracket(line, { .lower = 0.0, .upper = 1e308 }, 7, 7);
+    bracket(straight, { .lower = 0.0, .upper = 1e308 }, 7, 7);
     bracket(w10, { .lower = 6.7, .upper = 7.6 }, 28, 24);
     CHECK(counted<rt::Brent>(w10, rt::Bracket{ 6.7, 7.6 }).second == 23); // Brent on a tuple fn: its first element
 }
@@ -226,7 +226,7 @@ TEST_CASE("roots: open methods, accuracy in double")
     CHECK(brackets(rt::solve<rt::Secant>(x20, 0.5), 1.0, 1.1e-16));
     CHECK(brackets(rt::solve<rt::Newton>(cycle, -2.0), cycle_root, 1.8e-16));
     CHECK(brackets(rt::solve<rt::Halley>(reciprocal, 3.0), 1.0, 1.2e-16));
-    CHECK(brackets(rt::solve<rt::Newton>(line, rt::Bracket{ 0.0, 1e308 }), 1.0, 0.0));
+    CHECK(brackets(rt::solve<rt::Newton>(straight, rt::Bracket{ 0.0, 1e308 }), 1.0, 0.0));
 
     // libm cases, with 2-ulp budgets: cos x - x (1.4e-16, Phase 1), e^x - 2 (4.5e-16), x e^x - 1 (1.3e-16), and Kepler:
     // 2 ulps of sin near 0.96 times 0.9, the product's and the difference's half ulps (3.6e-16) over
