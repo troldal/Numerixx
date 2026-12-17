@@ -2044,10 +2044,10 @@ namespace nxx::deriv {
      *   rounds to x or two neighbouring points round to the same value. fn is not called: give a larger step.
      * - error::invalid_argument if h is too large for x: h above max / 2q, or |x| above max - q h, with max the
      *   largest value of T and q the rule's reach: twice the largest |k| of its points x + k h, or the denominator
-     *   of its weights if that is larger (2 for `Central<2>` and f'). The check is symmetric in x and also bounds the divisor, so it
-     *   can refuse a call whose points are all finite. The one-sided methods cannot start at the far end of their own
-     *   direction: `Forward<P>` and `ForwardRidders` at -max, `Backward<P>` and `BackwardRidders` at max, whatever
-     *   the step. fn is not called.
+     *   of its weights if that is larger (2 for `Central<2>` and f'). The check is symmetric in x and also bounds the
+     *   divisor, so it can refuse a call whose points are all finite. The one-sided methods cannot start at the far
+     *   end of their own direction: `Forward<P>` and `ForwardRidders` at -max, `Backward<P>` and `BackwardRidders`
+     *   at max, whatever the step. fn is not called.
      * - error::invalid_argument if the initial step of an extrapolation method leaves it fewer than two consecutive
      *   levels: of the steps it would try, h, h / 2, ..., up to its budget of levels, fewer than two in a row are
      *   neither too large for x nor below the resolution of x (as above). fn is not called.
