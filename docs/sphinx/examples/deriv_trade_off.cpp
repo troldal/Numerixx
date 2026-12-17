@@ -70,7 +70,7 @@ int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-com
 
     std::vector<Point> curve;
     for (double const h : steps(13)) {
-        auto const d = dv::derivative(fn, 2.0, h);
+        auto const d = dv::derivative(fn, 2.0, {.step = h});
         if (!d) return 2;
         curve.push_back({.h = h, .error = relative(d->value)});
     }

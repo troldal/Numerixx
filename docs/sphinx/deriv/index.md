@@ -80,8 +80,8 @@ Its error, the horizontal line in the figure, is about a hundred times smaller t
 estimate, `abs_error`, is a few times the actual error. [Choose a method](choose-a-method.md) compares the methods.
 
 Every method is called as `derivative<Method, N>(fn, x)`, where `N` is the derivative's order, 1 (the default) to 4.
-`derivative(fn, x, h)` takes a step of your own, and `derivative_of<Method, N>(fn)` turns `fn` into its derivative
-([Pass a derivative as a function](derivative-of.md)).
+`derivative(fn, x, {.step = h})` takes a step of your own, and `derivative_of<Method, N>(fn)` turns `fn` into its
+derivative ([Pass a derivative as a function](derivative-of.md)).
 
 ## What you get back
 

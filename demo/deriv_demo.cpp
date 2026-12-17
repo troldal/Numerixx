@@ -59,7 +59,7 @@ namespace {
         auto const sin = [](double x) { return std::sin(x); };
         for (int k = 1; k <= 13; ++k) {
             double const h = std::pow(10.0, -k);
-            if (auto const d = derivative(sin, 1.0, h))
+            if (auto const d = derivative(sin, 1.0, {.step = h}))
                 std::println("   h = 1e-{:<2}  error {:.1e}", k, std::abs(*d - std::cos(1.0)));
         }
         if (auto const d = derivative(sin, 1.0))
@@ -92,7 +92,7 @@ namespace {
         // The central difference is exact for x^3 up to h^2: 3 x^2 + h^2, exact in binary for h = 1/4.
         std::println("\n4. At compile time: d/dx x^3 at x = 2 with h = 0.25");
         constexpr auto cube = [](double x) { return x * x * x; };
-        constexpr auto d = derivative(cube, 2.0, 0.25);
+        constexpr auto d = derivative(cube, 2.0, {.step = 0.25});
         static_assert(d.has_value() && *d == 12.0625);
         show("constexpr estimate", d);
     }
@@ -170,7 +170,7 @@ namespace {
 
         // The tableau is exact for a cubic once two levels agree: 12 exactly, with the rounding floor as the estimate.
         constexpr auto cube = [](double x) { return x * x * x; };
-        constexpr auto d = derivative<Ridders>(cube, 2.0, 1.0 / 16);
+        constexpr auto d = derivative<Ridders>(cube, 2.0, {.step = 1.0 / 16});
         static_assert(d.has_value() && d->value == 12.0 && d->abs_error.has_value());
         show("d/dx x^3 at x = 2", d);
 
@@ -222,10 +222,10 @@ namespace {
         // the same as Backward<2> for the 4th derivative. For x^5 the error is h^2 f^(6) terms only, which vanish, so
         // at x = 1 with h = 1/4 it is exact: 120 x = 120. At compile time too.
         constexpr auto quintic = [](double x) { return x * x * x * x * x; };
-        constexpr auto chapra = derivative<Backward<2>, 4>(quintic, 1.0, 0.25);
+        constexpr auto chapra = derivative<Backward<2>, 4>(quintic, 1.0, {.step = 0.25});
         static_assert(chapra.has_value() && chapra->value == 120.0);
         show("Backward<2>, N = 4, x^5 at 1", chapra);
-        constexpr auto second = derivative<Ridders, nxx::deriv::order::second>(quintic, 1.0, 0.25);
+        constexpr auto second = derivative<Ridders, nxx::deriv::order::second>(quintic, 1.0, {.step = 0.25});
         static_assert(second.has_value() && nxx::math::abs(second->value - 20.0) <= *second->abs_error);
         show("Ridders, N = 2, x^5 at 1", second);
     }

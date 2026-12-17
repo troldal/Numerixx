@@ -42,7 +42,7 @@ int main(int /*argc*/, char **argv)
     if (near_zero && !good_enough(*near_zero, 1e-8))
         std::println("not good enough: {:.6e}, abs_error {:.1e}", near_zero->value, *near_zero->abs_error);
     // A step on the function's own scale, a fraction of x:
-    auto const scaled = dv::derivative<dv::ForwardRidders>(fn, 1e-11, 1e-11 / 8);
+    auto const scaled = dv::derivative<dv::ForwardRidders>(fn, 1e-11, {.step = 1e-11 / 8});
     if (scaled && good_enough(*scaled, 1e-8))
         std::println("with h = x / 8:  {:.6e}, abs_error {:.1e}", scaled->value, *scaled->abs_error);
     // </trust>
@@ -80,7 +80,7 @@ with h = x / 8:  1.581139e+05, abs_error 5.0e-07
         || !(std::abs(best.value - exact12) / exact12 < 0.75) || !(*best.abs_error >= std::abs(best.value) / 4))
         return 9;
     // A step below the resolution of x is refused before fn is called: x + h rounds to x.
-    auto const refused = dv::derivative(fn, 1.0, 1e-300);
+    auto const refused = dv::derivative(fn, 1.0, {.step = 1e-300});
     if (!(!refused && refused.error().reason == dv::error::invalid_argument && !refused.error().best)) return 6;
     return 0;
 }

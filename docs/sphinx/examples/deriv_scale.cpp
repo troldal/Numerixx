@@ -62,7 +62,7 @@ namespace {
     {
         auto const relative = [exact](double value) { return std::abs(value - exact) / std::abs(exact); };
         for (double const h : hs) {
-            auto const d = dv::derivative(fn, x, h);
+            auto const d = dv::derivative(fn, x, {.step = h});
             if (!d) return false;
             c.errors.push_back(relative(d->value));
         }
@@ -168,7 +168,7 @@ peak,6.06e-06,0.000343
     // peak's curve: its truncation, 3.4e-12, and its rounding, at most about 1.5 eps |f| / (h |f'|) = 1.9e-10 relative
     // (|f| = 4000, |f'| = 1.2e7), put it in the valley's bottom.
     double const scaled_step = nxx::math::root_epsilon<3, double>() * a;
-    auto const scaled = dv::derivative(peak, peak_x, scaled_step);
+    auto const scaled = dv::derivative(peak, peak_x, {.step = scaled_step});
     if (!scaled) return 7;
     double const scaled_error = std::abs(scaled->value - peak_exact) / std::abs(peak_exact);
     if (!(scaled_error <= 10.0 * fast.errors[best(fast)])) return 8;

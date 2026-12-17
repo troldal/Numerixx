@@ -41,7 +41,7 @@ int main(int /*argc*/, char **argv)
     // <scaled>
     // The step for f's own scale: the cube root of epsilon, times the scale a.
     double const h = nxx::math::root_epsilon<3, double>() * a;
-    auto const scaled = dv::derivative(fn, x, h);
+    auto const scaled = dv::derivative(fn, x, {.step = h});
     if (scaled) std::println("h = {:.1e}:     relative error {:.1e}", h, std::abs(scaled->value - exact) / -exact);
     // </scaled>
 
@@ -53,7 +53,7 @@ int main(int /*argc*/, char **argv)
 
     // <ridders-step>
     // Given a step, Ridders' method starts from it: a / 8 is on the peak's own scale.
-    auto const started = dv::derivative<dv::Ridders>(fn, x, a / 8);
+    auto const started = dv::derivative<dv::Ridders>(fn, x, {.step = a / 8});
     if (started) std::println("Ridders from a / 8: relative error {:.1e}", std::abs(started->value - exact) / -exact);
     // </ridders-step>
     // clang-format on
@@ -111,11 +111,11 @@ Ridders from a / 8: relative error 5.0e-14
             ++calls;
             return fn(t);
         },
-        x, a / 8);
+        x, {.step = a / 8});
     if (!(calls == 14 && started && from_step == started)) return 8;
     if (!(std::abs(started->value - exact) <= *started->abs_error && *started->abs_error < 1e-12 * -exact)) return 9;
     // "A step so small that the method's points round to the same number gives invalid_argument": 1e-300 at 1.
-    auto const refused = dv::derivative(fn, 1.0, 1e-300);
+    auto const refused = dv::derivative(fn, 1.0, {.step = 1e-300});
     if (!(!refused && refused.error().reason == dv::error::invalid_argument)) return 10;
     return 0;
 }

@@ -67,7 +67,7 @@ value 0.35355339059329444, abs_error 8.0e-14, actual error 2.1e-14
     hs.push_back(1.0 / p);
     double best = std::numeric_limits<double>::infinity();
     for (double const h : hs) {
-        auto const s = dv::derivative(fn, 2.0, h);
+        auto const s = dv::derivative(fn, 2.0, {.step = h});
         if (!s) return 4;
         best = std::min(best, std::abs(s->value - exact) / exact);
     }

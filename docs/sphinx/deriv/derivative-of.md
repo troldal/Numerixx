@@ -24,7 +24,7 @@ at $x$, it gives exactly what `derivative<Method, N>(fn, x)` gives, with the def
 The exact values are $1/(2\sqrt x)$: 0.5, 0.353553390593274 and 0.25. Each call returns a `std::expected`, so a caller
 can test it. [Give derivatives](../roots/derivatives.md#numerically) passes `derivative_of(fn)` to Newton's method.
 
-For a step of your own, write the lambda yourself; it too returns a `std::expected`:
+For a step of your own, give it in the options:
 
 ```{literalinclude} ../examples/deriv_derivative_of.cpp
 :start-after: // <own-step>
@@ -32,8 +32,8 @@ For a step of your own, write the lambda yourself; it too returns a `std::expect
 :dedent:
 ```
 
-For Ridders' method `h` is the initial step. The lambda holds copies of `fn` and `h`, so, like `derivative_of`, it can
-outlive them; with `[&]` it could not.
+For Ridders' method `h` is the initial step. The braced `{.step = h}` is for a step of a built-in type;
+`Options<T>{.step = h}` works for every type, a multiprecision step included.
 
 ## Its copy of `fn`
 

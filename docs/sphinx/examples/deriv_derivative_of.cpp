@@ -19,6 +19,8 @@ namespace dv = nxx::deriv;
 
 #include "printed.hpp"
 
+#include <boost/multiprecision/cpp_bin_float.hpp>
+
 #include <format>
 #include <numbers>
 #include <string>
@@ -39,7 +41,7 @@ int main(int /*argc*/, char **argv)
 
     // <own-step>
     double const h = 1.0 / 8.0; // a step of your own: here Ridders' initial step
-    auto const own_step = [fn, h](double x) { return dv::derivative<dv::Ridders>(fn, x, h); };
+    auto const own_step = dv::derivative_of<dv::Ridders>(fn, {.step = h});
     // </own-step>
 
     // <state>
@@ -82,12 +84,24 @@ the original counted 2 calls
         if (!d || !d->abs_error || !(std::abs(d->value - 0.5 / std::sqrt(x)) <= *d->abs_error + 1.2e-16)) return 2;
         if (!(d == dv::derivative<dv::Ridders>(fn, x))) return 3;
     }
-    // The lambda with a step of your own: a derivative at 2 within its estimate of 1 / (2 sqrt 2), which sqrt(2) / 4
-    // holds to half an ulp (1.2e-16 allowed).
+    // The callable with a step of your own: a derivative at 2 within its estimate of 1 / (2 sqrt 2), which sqrt(2) / 4
+    // holds to half an ulp (1.2e-16 allowed), and bit for bit what derivative<Ridders> gives with that step.
     auto const at_two = own_step(2.0);
     if (!at_two || !at_two->abs_error
         || !(std::abs(at_two->value - std::numbers::sqrt2 / 4.0) <= *at_two->abs_error + 1.2e-16))
         return 6;
+    if (!(at_two == dv::derivative<dv::Ridders>(fn, 2.0, {.step = h}))) return 7;
+    // "Options<T>{.step = h} works for every type, a multiprecision step included": the same result with the type
+    // named in double; and in a 50-digit type, with a step of that type, a derivative at 2 within 6 times its estimate
+    // of 1 / (2 sqrt 2) by Boost's sqrt (the bound the tests hold Ridders' estimate to, tests/test_ridders.cpp).
+    if (!(dv::derivative_of<dv::Ridders>(fn, dv::Options<double>{.step = h})(2.0) == at_two)) return 8;
+    using big = boost::multiprecision::cpp_bin_float_50;
+    auto const big_slope =
+        dv::derivative_of<dv::Ridders>([](big const &x) { return big(sqrt(x)); }, dv::Options<big>{.step = big(1) / 8});
+    auto const big_at_two = big_slope(big(2));
+    if (!big_at_two || !big_at_two->abs_error
+        || !(abs(big(big_at_two->value - sqrt(big(2)) / 4)) <= big(6 * *big_at_two->abs_error)))
+        return 9;
     // The copy: Central<2> calls fn twice for f', so the copy counted 2 and the original only the 2 calls made through
     // std::ref.
     if (!(counter.calls == 2)) return 4;
