@@ -490,6 +490,37 @@ namespace {
 
     static_assert(std::ranges::all_of(best_cases(), [](bool b) { return b; }));
 
+    // ---- best on a bracket wider than the largest value: its bound saturates ----------------------------------------
+
+    // A pin of what solve()'s Errors document, not a bound on a result's quality: where a checked bracket's ends lie
+    // more than max apart, best's abs_error is max, as a Root's is (solve()'s Accuracy), and no number of T bounds
+    // the distance. The case is the independent review's (docs/PHASE10.1_API.md, The independent review, C1); the
+    // library's behaviour is that of Step 2, so the case passes before the sentence was added to the comments.
+    //
+    // fn(x) = (z - 1/2) / (3 - 2 z) with z = x / M, M the largest double, and NaN at 0. Closed form: on [-M, M] z is
+    // in [-1, 1], where the denominator 3 - 2 z is in [1, 5], so fn is finite, is 0 where z = 1/2 and nowhere else,
+    // and has the sign of z - 1/2. Its one sign change is at M / 2 (asserted on the two doubles next to M / 2).
+    // The expected Failure, by the rule of Behaviour C:
+    // - the ends: fn(-M) = (-3/2) / 5 = -0.3 and fn(M) = (1/2) / 1 = 0.5, of opposite signs;
+    // - zero first: fn(0) is NaN, so the bracket stays [-M, M];
+    // - the seed: the end with the smaller |fn| is -M, and the width 2 M is more than T holds, so its bound is the
+    //   saturated one, M: Root{-M, M}. The sign change is 3 M / 2 from -M, which is why M is not a bound here;
+    // - the method's first point: half the width exceeds max / 16, where Brent bisects, at 0; fn is NaN there, so
+    //   the solve fails with non_finite before any step replaced the seed.
+    constexpr auto hole_at_zero = [](double x) {
+        if (x == 0.0) return dnan;
+        double const z = x / dmax;
+        return (z - 0.5) / (3.0 - 2.0 * z);
+    };
+    // M / 2 is 2^1023 - 2^970; the doubles next to it are 2^1023 - 2^971 and 2^1023 (the spacing doubles there).
+    static_assert(dmax / 2 == 0x1p+1023 - 0x1p+970);
+    static_assert(hole_at_zero(0x1p+1023 - 0x1p+971) < 0.0 && hole_at_zero(dmax / 2) == 0.0
+                  && hole_at_zero(0x1p+1023) > 0.0);
+    static_assert(hole_at_zero(-dmax) < 0.0 && hole_at_zero(dmax) > 0.0
+                  && -hole_at_zero(-dmax) < hole_at_zero(dmax));
+    static_assert(rt::solve<rt::Brent>(hole_at_zero, rt::Bracket{ .lower = -dmax, .upper = dmax })
+                  == failed_at(rt::error::non_finite, -dmax, dmax));
+
     // ---- Observing changes nothing, for every method on a bracket, named and as a value -----------------------------
 
     // Lambdas, not functions: MSVC warns that const on a function type (F const & with F a function) is ignored.
@@ -1202,6 +1233,14 @@ TEST_CASE("roots:protocol:best")
         INFO("best case ", i);
         CHECK(cases[i]);
     }
+
+    // A bracket wider than the largest value, with fn not finite at 0: the seed, whose bound is saturated at max
+    // (the pin beside hole_at_zero, with its derivation). fn's sign change at M / 2 lies 3 M / 2 from the value.
+    auto const wide = rt::solve<rt::Brent>(hole_at_zero, rt::Bracket{ .lower = -dmax, .upper = dmax });
+    CHECK(wide == failed_at(rt::error::non_finite, -dmax, dmax));
+    CHECK(hole_at_zero(0x1p+1023 - 0x1p+971) < 0.0);
+    CHECK(hole_at_zero(dmax / 2) == 0.0);
+    CHECK(hole_at_zero(0x1p+1023) > 0.0);
 }
 
 TEST_CASE("roots:protocol:guess")
