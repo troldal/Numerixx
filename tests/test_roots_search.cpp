@@ -303,13 +303,13 @@ namespace {
     template<typename T>
     struct Curve
     {
-        constexpr T operator()(T) const { return T(2); }
+        constexpr T operator()(T /*x*/) const { return T(2); }
     };
 
     struct Watch
     {
         template<typename S>
-        constexpr void operator()(S const &) const
+        constexpr void operator()(S const & /*state*/) const
         {}
     };
 
