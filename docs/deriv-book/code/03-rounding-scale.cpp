@@ -62,6 +62,6 @@ auto const e_y = derivative(g, y, cbrt_eps * y);
     // covered within the tests' factor 6 and accurate to 1e-9 (measured 4.8e-15). The small-y default step fails;
     // the fitted step is accurate to about eps^(2/3) (measured 7.9e-12, asserted 1e-9).
     bool const ok = rel_w * 100 <= rel_d && r_actual <= 6.0 * *r->abs_error && rel_r <= 1e-9 && !e
-                    && e.error() == nxx::deriv::error::non_finite && rel_e_y <= 1e-9;
+                    && e.error().reason == nxx::deriv::error::non_finite && rel_e_y <= 1e-9;
     return ok ? 0 : 1;
 }

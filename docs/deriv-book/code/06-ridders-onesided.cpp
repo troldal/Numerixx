@@ -37,7 +37,7 @@ auto const r1 = derivative<ForwardRidders>(H, T);
 auto const r2 = derivative<ForwardRidders, 2>(H, T);
 // </onesided-edge>
     // clang-format on
-    if (c || c.error() != error::non_finite || !r1 || !r2) return 1;
+    if (c || c.error().reason != error::non_finite || !r1 || !r2) return 1;
     std::println("Ridders: {}", c.error());
     std::println("cp      = {:.10f} +- {:.1e}", r1->value, *r1->abs_error);
     std::println("dcp/dT  = {:.14f} +- {:.1e}", r2->value, *r2->abs_error);

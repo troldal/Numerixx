@@ -1,8 +1,9 @@
-// The program of docs/sphinx/deriv/handle-failures.md: a failed derivative, and results whose estimates say they are
-// not accurate enough: sqrt x at 1e-11 and 1e-12 by ForwardRidders, whose derivative is 1 / (2 sqrt x). The page shows
-// the parts between the markers and the output in the raw strings; main returns non-zero unless the program prints that
-// output and what the page says holds. std::sqrt is correctly rounded (IEEE 754), so the output is the same on every
-// target that does not contract a * b + c into a fused multiply-add (x86-64 without -mfma, WebAssembly).
+// The program of docs/sphinx/deriv/handle-failures.md: a failed derivative, a result whose estimate says it is not
+// accurate enough, and one the method does not trust: sqrt x at 1e-11 and 1e-12 by ForwardRidders, whose derivative is
+// 1 / (2 sqrt x). The page shows the parts between the markers and the output in the raw strings; main returns
+// non-zero unless the program prints that output and what the page says holds. std::sqrt is correctly rounded
+// (IEEE 754), so the output is the same on every target that does not contract a * b + c into a fused multiply-add
+// (x86-64 without -mfma, WebAssembly).
 
 // clang-format off
 // <includes>
@@ -58,7 +59,7 @@ with h = x / 8:  1.581139e+05, abs_error 5.0e-07
         return 1;
 
     // Each check states what must hold, so that a NaN fails it.
-    if (!(central == std::unexpected(dv::error::non_finite))) return 2;
+    if (!(!central && central.error().reason == dv::error::non_finite && !central.error().best)) return 2;
     if (!near_zero || !near_zero->abs_error || !scaled || !scaled->abs_error) return 3;
     // At 1e-11 the result is 7% off ("off by 7%"), its estimate covers that and fails the 1e-8 test, though it is below
     // a quarter of the value; the scaled step's result is within its estimate, near 1e-12 relative. The reference
@@ -69,14 +70,17 @@ with h = x / 8:  1.581139e+05, abs_error 5.0e-07
     if (!(*near_zero->abs_error < std::abs(near_zero->value) / 4)) return 7;
     if (!(std::abs(scaled->value - exact) <= *scaled->abs_error + 1e-10 && *scaled->abs_error / exact < 1e-11))
         return 5;
-    // At 1e-12 the method gives up: 70% off, and its estimate at least a quarter of the value, its own flag.
+    // At 1e-12 the method gives up: not_converged, and the estimate it reached is in best, 70% off, with an abs_error
+    // of at least a quarter of the value.
     auto const gave_up = dv::derivative<dv::ForwardRidders>(fn, 1e-12);
     double const exact12 = 0.5 / std::sqrt(1e-12);
-    if (!gave_up || !gave_up->abs_error || !(std::abs(gave_up->value - exact12) / exact12 > 0.65)
-        || !(std::abs(gave_up->value - exact12) / exact12 < 0.75)
-        || !(*gave_up->abs_error >= std::abs(gave_up->value) / 4))
-        return 8;
-    // A step below the resolution of x is an error too: x + h rounds to x.
-    if (!(dv::derivative(fn, 1.0, 1e-300) == std::unexpected(dv::error::non_finite))) return 6;
+    if (!(!gave_up && gave_up.error().reason == dv::error::not_converged && gave_up.error().best)) return 8;
+    dv::Estimate<double> const &best = *gave_up.error().best;
+    if (!best.abs_error || !(std::abs(best.value - exact12) / exact12 > 0.65)
+        || !(std::abs(best.value - exact12) / exact12 < 0.75) || !(*best.abs_error >= std::abs(best.value) / 4))
+        return 9;
+    // A step below the resolution of x is refused before fn is called: x + h rounds to x.
+    auto const refused = dv::derivative(fn, 1.0, 1e-300);
+    if (!(!refused && refused.error().reason == dv::error::invalid_argument && !refused.error().best)) return 6;
     return 0;
 }

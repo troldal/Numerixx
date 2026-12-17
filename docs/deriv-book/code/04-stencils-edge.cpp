@@ -14,7 +14,7 @@
 
 namespace {
 
-    double rel_error(std::expected<nxx::deriv::Estimate<double>, nxx::deriv::error> const &d, double exact)
+    double rel_error(std::expected<nxx::deriv::Estimate<double>, nxx::deriv::Failure<double>> const &d, double exact)
     { return d ? std::abs(d->value - exact) / std::abs(exact) : 1.0; }
 
 } // namespace
@@ -41,7 +41,7 @@ auto const fwd4 = derivative<Forward<4>>(H, T_edge);
 // </validity-edge>
     // clang-format on
     double const cp = book::shomate_cp(book::nitrogen, T_edge);
-    bool const central_failed = !central && central.error() == error::non_finite;
+    bool const central_failed = !central && central.error().reason == error::non_finite;
     double const e2 = rel_error(fwd2, cp);
     double const e4 = rel_error(fwd4, cp);
     std::println("cp exact at {} K  {:.12f} J/(mol K)", T_edge, cp);

@@ -20,7 +20,7 @@ namespace {
     using nxx::deriv::Ridders;
 
     template<typename T>
-    void show(std::string_view label, std::expected<T, nxx::deriv::error> const &d)
+    void show(std::string_view label, std::expected<T, nxx::deriv::Failure<T>> const &d)
     {
         if (d)
             std::println("   {:<28} {:.17g}", label, *d);
@@ -31,7 +31,7 @@ namespace {
     // A derivative estimate, with its error estimate when the method provides one (Ridders). std::format does not
     // consider the conversion to T, so the value is passed explicitly.
     template<typename T>
-    void show(std::string_view label, std::expected<nxx::deriv::Estimate<T>, nxx::deriv::error> const &d)
+    void show(std::string_view label, std::expected<nxx::deriv::Estimate<T>, nxx::deriv::Failure<T>> const &d)
     {
         if (!d)
             std::println("   {:<28} error: {}", label, d.error());
@@ -113,7 +113,7 @@ namespace {
         auto const newton_step = [&f](double x) {
             return derivative(f, x).transform([&f, x](double df) { return x - f(x) / df; });
         };
-        std::expected<double, nxx::deriv::error> x = 1.0;
+        std::expected<double, nxx::deriv::Failure<double>> x = 1.0;
         for (int i = 1; i <= 6; ++i) {
             x = x.and_then(newton_step);
             show(std::format("step {}", i), x);
@@ -185,7 +185,7 @@ namespace {
 
         // Failures are values in constant expressions too: fn is NaN below 0, so every level around 0 fails.
         constexpr auto half_line = [](double x) { return x < 0.0 ? std::numeric_limits<double>::quiet_NaN() : x; };
-        static_assert(derivative<Ridders>(half_line, 0.0).error() == nxx::deriv::error::non_finite);
+        static_assert(derivative<Ridders>(half_line, 0.0).error().reason == nxx::deriv::error::non_finite);
         show("d/dx x on x >= 0, at 0", derivative<Ridders>(half_line, 0.0));
     }
 

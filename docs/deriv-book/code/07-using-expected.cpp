@@ -1,4 +1,4 @@
-// E11 (Chapter 7, section 7.2): the result of derivative(), a std::expected<Estimate<T>, error>. How to test it,
+// E11 (Chapter 7, section 7.2): the result of derivative(), a std::expected<Estimate<T>, Failure<T>>. How to test it,
 // read it, chain it, and the traps of the conversion of Estimate<T> to T. The nitrogen enthalpy H(T) comes from the
 // shared header; T0 = 1000 K.
 
@@ -10,7 +10,8 @@ using nxx::deriv::derivative; // the one function
 using nxx::deriv::Central;    // the methods
 using nxx::deriv::Ridders;
 using nxx::deriv::Estimate;   // a value, an error estimate
-using nxx::deriv::error;      // why there is no value
+using nxx::deriv::Failure;    // why there is no value
+using nxx::deriv::error;      // its reason
 // </names>
 // clang-format on
 
@@ -39,7 +40,7 @@ auto const ln = [](double x) { return std::log(x); };
 auto const d = derivative(ln, 0.0); // samples log(-h): NaN
 if (d) {
     std::println("slope {}", d->value);
-} else if (d.error() == error::non_finite) {
+} else if (d.error().reason == error::non_finite) {
     std::println("no estimate at x = 0: {}", d.error());
 }
 
@@ -53,7 +54,9 @@ if (g) {
 }
 // </expected-basics>
     // clang-format on
-    bool ok = !d && d.error() == error::non_finite;
+    // The error type is a Failure: its reason, and no best from a stencil.
+    static_assert(std::same_as<std::remove_cvref_t<decltype(d.error())>, Failure<double>>);
+    bool ok = !d && d.error().reason == error::non_finite && !d.error().best;
     ok = ok && g && g->value == static_cast<double>(*g) && !g->abs_error.has_value();
     ok = ok && relative(g->value, 0.5) <= 1e-9; // the model gives about eps^(2/3) = 4e-11
 

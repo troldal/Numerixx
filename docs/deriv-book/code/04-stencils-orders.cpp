@@ -13,7 +13,7 @@
 namespace {
 
     // The relative error of an estimate against the closed form, or 1 when there is no estimate.
-    double rel_error(std::expected<nxx::deriv::Estimate<double>, nxx::deriv::error> const &d, double exact)
+    double rel_error(std::expected<nxx::deriv::Estimate<double>, nxx::deriv::Failure<double>> const &d, double exact)
     { return d ? std::abs(d->value - exact) / std::abs(exact) : 1.0; }
 
 } // namespace

@@ -131,8 +131,9 @@ distance  method           error  estimate  evaluations
     // Each check states what must hold, so that a NaN fails it.
     if (!forward || !forward_ridders || !forward_ridders->abs_error) return 2;
     // At the edge, the central methods fail: their points reach below 0, where fn is NaN.
-    if (!(central == std::unexpected(dv::error::non_finite))) return 3;
-    if (!(dv::derivative<dv::Ridders>(fn, 0.0) == std::unexpected(dv::error::non_finite))) return 4;
+    auto const non_finite = [](auto const &d) { return !d && d.error().reason == dv::error::non_finite; };
+    if (!non_finite(central)) return 3;
+    if (!non_finite(dv::derivative<dv::Ridders>(fn, 0.0))) return 4;
     // Forward<2>: f'(0) = -1 to its model's accuracy, h^2 / 3 |f'''| = h^2 / 3 * 6 with h = eps^(1/3) = 6.06e-6, about
     // 7e-11, plus rounding about S eps / h = 4 * 2.2e-16 / 6e-6 = 1.5e-10; the page says "about 10 digits".
     if (!(relative_error(forward, -1.0) < 3e-10)) return 5;
@@ -141,7 +142,7 @@ distance  method           error  estimate  evaluations
           && std::abs(forward_ridders->value + 1.0) < 1e-12))
         return 6;
     // At 1e-6, the central difference's default step, 6.06e-6, still reaches below 0.
-    if (!(dv::derivative(fn, 1e-6) == std::unexpected(dv::error::non_finite))) return 8;
+    if (!non_finite(dv::derivative(fn, 1e-6))) return 8;
     // "On a function that changes fast near its edge, such as sqrt(1 - x) near 1, Ridders' method is the more accurate
     // one", and a one-sided stencil with its default step fails there: g(x) = sqrt(1 - x), defined up to 1,
     // g'(x) = -1 / (2 sqrt(1 - x)). At 0.999 Ridders beats BackwardRidders; at 1 - 1e-7, Backward<2>'s step, 6e-6,

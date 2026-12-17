@@ -35,7 +35,7 @@ constexpr auto H_fit = [](double T) {
 };
 constexpr auto at_edge = derivative(H_fit, 500.0);
 static_assert(!at_edge);
-static_assert(at_edge.error() == error::non_finite);
+static_assert(at_edge.error().reason == error::non_finite);
 // The one-sided rule samples at and above 500 K only:
 static_assert(derivative<Forward<2>>(H_fit, 500.0));
 // </constexpr-failure>
