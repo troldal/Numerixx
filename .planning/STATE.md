@@ -5,16 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.1"
 current_phase_name: API conformance with the C++ design guide
 status: executing
-stopped_at: Completed 10.1-05-PLAN.md
-last_updated: "2026-12-17T12:47:24.690Z"
+stopped_at: Completed 10.1-06-PLAN.md
+last_updated: "2026-12-17T14:21:06.108Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 10.1 execution started
-state_head: 9c036ed0f4848e2b3cb79d247b92cc783818b00c
+state_head: 67f65b94acd7ffe4697ed66a9791c8623692d3b2
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 9
-  completed_plans: 5
+  completed_plans: 6
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ published mathematics.
 ## Current Position
 
 Phase: 10.1 (API conformance with the C++ design guide) — EXECUTING
-Plan: 6 of 9
+Plan: 7 of 9
 Status: Ready to execute
 Last activity: 2026-12-17 — Phase 10.1 execution started
 
@@ -62,6 +62,9 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.1]: Step 3 (Plan 05) is approved by the user (2026-12-17): deriv's derivative fails with Failure<T> {reason, best}; every refusal before fn is invalid_argument, for Ridders by a walk that shares the level loop's one check of a step (Q3); every untrusted Ridders result is not_converged with best, also at the resolution of x (Q12), negated for BackwardRidders at odd N; 136 trusted successes of the Ridders tests are bit for bit those of 6210a6d; built and tested on GCC only, the other four toolchains at Plan 08
 - [Phase 10.1]: At Step 3's checkpoint after the walk (2026-12-17) the user decided: the code stays and the generated case's claim is reworded (for t / (1 + t^2) at a tiny x, f''' and f'''' can be non_finite after fn was called: an overflow of the computation, D-08); tests/deriv_check.hpp stays as a shared header of the tests; above f' the refusals run for two rules of each family in long double and the multiprecision types and one in float, all 17 in double; the header's comment on not_converged does not name Q12
 - [Phase 10.1]: At Step 3's approval (2026-12-17) the user accepted four defaults: the book's chapter 3 (03-rounding.tex) says non_finite where its listing prints invalid_argument, left to Phase 12, and the book's PDF is not rebuilt or released before then; how the book's data generator counts not_converged is left to Phase 12 (deferred-items.md, item 5); the manual's new sentences are accepted and reviewed with deferred item 4; the toolchains beyond GCC are left to the close's five-toolchain check
+- [Phase 10.1]: Step 4 is approved by the user (2026-12-17): deriv's step travels in Options<T> {std::optional<T> step}; derivative has two overloads over one body in place of four, the positional step removed with no deprecated overload; derivative_of(fn, options) stores Options<S>, S long double for a braced list or none, its call constrained on std::convertible_to<S const &, T>; three declarations carry the D-17 reason; built and tested on GCC 16, MSVC cl 19.52 and clang-cl 22, Clang and Emscripten at Plan 08
+- [Phase 10.1]: At Step 4's checkpoint after the removal (2026-12-17), where the first build under MSVC cl had failed, the user decided five things: the options parameter is spelled std::type_identity_t<Options<T>> const & on both overloads, a fallback for cl's C2668 (the same type; constraints and call forms unchanged); derivative_of(fn) keeps the approved Options<long double>, and a named default is declined (an in-class static constexpr member of Options' own type does not compile, the type being incomplete there; a static defaults() would, but is a second spelling of Options<T>{} and does not change what derivative_of(fn) stores); the names the headers' locals hid are renamed in the tests, not the headers, and the constant-evaluation failures are investigated within the step; the manual's changed sentences are accepted and reviewed with deferred item 4; docs/deriv/WALKTHROUGH.md and DERIV_TUTORIAL.md wait for a pass after the phase (deferred item 6)
+- [Phase 10.1]: At Step 4's approval (2026-12-17) the user accepted seven defaults: the header does not avoid the float sum that cl's constant evaluation rejects at x = +-FLT_MAX; derivative's Constant evaluation paragraph gets its sentence on cl with the next change of the header's text (deferred item 9); C4459 reaching a user's names under cl /W4 goes to the backlog, not this phase (deferred item 8); the static_asserts of test_orders.cpp stay split, with no /constexpr:steps flag; the guard deriv_check::evaluates_at_largest<T>() is accepted; the tests' new names are accepted (dinf, refusal, br0, br1, straight, reached, every_central and so on); Clang and Emscripten build the respelled parameter at the close's five-toolchain check
 
 ### Pending Todos
 
@@ -80,8 +83,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-17T12:47:24.592Z
-**Stopped at:** Completed 10.1-05-PLAN.md
+**Last session:** 2026-12-17T14:21:06.011Z
+**Stopped at:** Completed 10.1-06-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -93,3 +96,4 @@ The backlog in ROADMAP.md.
 | Phase 10.1 P03 | 51 min | 5 tasks | 25 files |
 | Phase 10.1 P04 | 43 min | 5 tasks | 27 files |
 | Phase 10.1 P05 | 1h 23m | 6 tasks | 29 files |
+| Phase 10.1 P06 | 1h 15m | 6 tasks | 42 files |
