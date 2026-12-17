@@ -619,14 +619,11 @@ namespace {
 
     // 1 / (1 + t^2), counting its calls: a rational function with values in [0, 1], finite everywhere. Written so
     // that no intermediate overflows: for |t| > 1 as u^2 / (1 + u^2) with u = 1 / t. Its values are 1 to rounding
-    // wherever t is small, so at a tiny x the differences of a level vanish and no quotient by h^N overflows: that
-    // too is "far from overflow" here. A bounded fn whose values are of the size of a tiny x is not. With
-    // t / (1 + t^2) and these draws, the rounding of the points divided by h^N overflows a level of f''' for 35 to
-    // 102 of the 3000 draws (the largest |x| among them 1.5e-140) and of f'''' for 136 to 167 (2.0e-88): non_finite
-    // after fn was called, as at 6210a6d. That is a scratch run, in which the first half of the claim held for
-    // every draw.
+    // wherever t is small, so at a tiny x the differences of a level vanish and no quotient by h^N overflows: its
+    // levels are far from overflow too, and it is never non_finite.
     struct CountedLorentzian
     {
+        static constexpr bool never_non_finite = true;
         int *calls = nullptr;
         double operator()(double t) const
         {
@@ -637,6 +634,27 @@ namespace {
         }
     };
 
+    // t / (1 + t^2), counting its calls: as bounded and as finite, in [-1/2, 1/2], written the same way (u / (1 + u^2)
+    // for |t| > 1). But its values are of the size of a tiny t, so the levels' quotients are not far from overflow:
+    // at a tiny x the rounding of the points, divided by h^N, can overflow a level of f''' or f'''', and the result
+    // is then non_finite after fn was called (in a scratch run of these draws, for 35 to 102 of the 3000 draws for
+    // f''', the largest |x| among them 1.5e-140, and for 136 to 167 for f'''', 2.0e-88). The header at 6210a6d
+    // returns non_finite on the same draws, and an overflow of the computation is non_finite by the rule. So for
+    // this fn only the first half of the claim is asserted (docs/PHASE10.1_API.md, Step 3, the decision of
+    // 2026-12-17).
+    struct CountedOddRational
+    {
+        static constexpr bool never_non_finite = false;
+        int *calls = nullptr;
+        double operator()(double t) const
+        {
+            ++*calls;
+            if (t >= -1.0 && t <= 1.0) return t / (1.0 + t * t);
+            double const u = 1.0 / t;
+            return u / (1.0 + u * u);
+        }
+    };
+
     struct Tally
     {
         int refused = 0;       // invalid_argument
@@ -644,26 +662,35 @@ namespace {
         int disagreements = 0; // draws against the claim
     };
 
-    // One draw for one method and order: the claim is that the result is invalid_argument exactly when fn was not
-    // called, and that it is never non_finite.
-    template<typename M, int N>
+    // One draw for one fn, method and order: the claim is that the result is invalid_argument exactly when fn was not
+    // called, and, for an fn whose levels are far from overflow, that it is never non_finite.
+    template<typename Fn, typename M, int N>
     void walk_agrees(double x, double h, Tally &tally)
     {
         int calls = 0;
-        auto const r = derivative<M, N>(CountedLorentzian{ .calls = &calls }, x, h);
+        auto const r = derivative<M, N>(Fn{ .calls = &calls }, x, h);
         bool const refused = deriv_check::refused(r);
         ++(refused ? tally.refused : tally.ran);
-        if (refused == (calls == 0) && !failed(r, dv::error::non_finite)) return;
+        if (refused == (calls == 0) && (!Fn::never_non_finite || !failed(r, dv::error::non_finite))) return;
         if (++tally.disagreements <= 5) MESSAGE("against the claim: N ", N, ", x ", x, ", h ", h, ", calls ", calls);
     }
 
-    template<typename M>
+    template<typename Fn, typename M>
     void walk_agrees_for_every_order(double x, double h, Tally &tally)
     {
-        walk_agrees<M, 1>(x, h, tally);
-        walk_agrees<M, 2>(x, h, tally);
-        walk_agrees<M, 3>(x, h, tally);
-        walk_agrees<M, 4>(x, h, tally);
+        walk_agrees<Fn, M, 1>(x, h, tally);
+        walk_agrees<Fn, M, 2>(x, h, tally);
+        walk_agrees<Fn, M, 3>(x, h, tally);
+        walk_agrees<Fn, M, 4>(x, h, tally);
+    }
+
+    // The same for the three extrapolation methods.
+    template<typename Fn>
+    void walk_agrees_for_every_method(double x, double h, Tally &tally)
+    {
+        walk_agrees_for_every_order<Fn, Ridders>(x, h, tally);
+        walk_agrees_for_every_order<Fn, dv::ForwardRidders>(x, h, tally);
+        walk_agrees_for_every_order<Fn, dv::BackwardRidders>(x, h, tally);
     }
 
 } // namespace
@@ -671,9 +698,11 @@ namespace {
 TEST_CASE("ridders: the walk before fn agrees with the level loop, on generated points and steps")
 {
     // docs/PHASE10.1_API.md, Behaviour B: the steps the level loop would try are walked before fn is called, and a
-    // step that allows no two consecutive levels is refused. For an fn that is finite everywhere and far from
-    // overflow, every level the steps allow is formed, so the result is invalid_argument exactly when fn was not
-    // called, and it is never non_finite. The reference is that rule, for every base and order.
+    // step that allows no two consecutive levels is refused, so the result is invalid_argument exactly when fn was
+    // not called. For an fn that is finite everywhere and far from overflow, in its values and in the quotients of
+    // its levels, every level the steps allow is formed, and the result is never non_finite either. The reference
+    // is that rule, for every base and order: both halves for 1 / (1 + t^2), the first for t / (1 + t^2), whose
+    // levels can overflow at a tiny x (CountedOddRational says why).
     //
     // The draws come from the engine's raw 64-bit values, which the standard fixes, and not through a distribution,
     // which differs between standard libraries: the case is the same on every toolchain. A third of the draws take
@@ -690,6 +719,7 @@ TEST_CASE("ridders: the walk before fn agrees with the level loop, on generated 
         return std::bit_cast<double>((bits & (mantissa | sign)) | ((exponent % 2047U) << 52U));
     };
     Tally tally;
+    Tally first_half;
     for (int draw = 0; draw < 3000; ++draw) {
         std::uint64_t const a = engine();
         std::uint64_t const b = engine();
@@ -710,14 +740,16 @@ TEST_CASE("ridders: the walk before fn agrees with the level loop, on generated 
             x = finite(a, 2046U - c % 4U);
             h = std::ldexp(beside(x), -static_cast<int>((b >> 8U) % 64U));
         }
-        walk_agrees_for_every_order<Ridders>(x, h, tally);
-        walk_agrees_for_every_order<dv::ForwardRidders>(x, h, tally);
-        walk_agrees_for_every_order<dv::BackwardRidders>(x, h, tally);
+        walk_agrees_for_every_method<CountedLorentzian>(x, h, tally);
+        walk_agrees_for_every_method<CountedOddRational>(x, h, first_half);
     }
     CHECK(tally.disagreements == 0);
+    CHECK(first_half.disagreements == 0);
     // Both outcomes occur, so neither half of the claim holds emptily.
     CHECK(tally.refused > 0);
     CHECK(tally.ran > 0);
+    CHECK(first_half.refused > 0);
+    CHECK(first_half.ran > 0);
 }
 
 TEST_CASE("ridders: multiprecision types")
