@@ -88,4 +88,4 @@ The backlog in ROADMAP.md.
 | Phase 10.1 P01 | 38 min | 3 tasks | 5 files |
 | Phase 10.1 P02 | 2h 10m | 3 tasks | 3 files |
 | Phase 10.1 P03 | 51 min | 5 tasks | 25 files |
-| Phase 10.1 P04 | 46 min | 5 tasks | 27 files |
+| Phase 10.1 P04 | 43 min | 5 tasks | 27 files |
