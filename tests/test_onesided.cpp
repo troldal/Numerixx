@@ -396,6 +396,17 @@ namespace {
     constexpr auto jump_above = [](double t) { return t > 0x1p-60 ? 1.0 : 0.0; };
     constexpr auto jump_below = [](double t) { return jump_above(-t); };
 
+    // jump_above, counting its calls.
+    struct CountedJump
+    {
+        int *calls = nullptr;
+        constexpr double operator()(double t) const
+        {
+            ++*calls;
+            return jump_above(t);
+        }
+    };
+
     // Whether b and f are not_converged, and b's best is f's with the sign of an odd derivative changed: the same
     // estimate, bit for bit.
     constexpr bool mirrored_best(std::expected<Estimate<double>, dv::Failure<double>> const &b,
@@ -414,7 +425,7 @@ namespace {
     constexpr bool jump_bests(double value)
     {
         int calls = 0;
-        auto const forward = derivative<ForwardRidders, N>(Counted{ jump_above, &calls }, 0.0);
+        auto const forward = derivative<ForwardRidders, N>(CountedJump{ .calls = &calls }, 0.0);
         auto const backward = derivative<BackwardRidders, N>(jump_below, 0.0);
         return mirrored_best(backward, forward, N) && forward.error().best->value == value
                && *forward.error().best->abs_error >= nxx::math::abs(value) / 4 && calls == 1 + 32 * N;

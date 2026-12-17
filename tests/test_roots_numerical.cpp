@@ -344,7 +344,7 @@ TEST_CASE("roots:numerical: an untrusted numerical derivative is a failed one")
         return at_jump && at_jump->reason == dv::error::not_converged && at_jump->best.has_value();
     };
     int calls = 0;
-    Counted<decltype(jump)> const f{ jump, &calls };
+    Counted<decltype(jump)> const f{ .fn = jump, .count = &calls };
 
     // Newton from the guess 1: the derivative there is not_converged, so there is no step, and the solve ends at the
     // guess: not_converged after f(1) and the 64 calls of the derivative's 32 levels.
