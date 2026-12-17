@@ -62,3 +62,25 @@ Found while executing a plan, outside its scope, and not fixed there.
    `roots/handle-failures.md` from 525 to 574 and `basics.md` from 1885 to 1903 (the executor's count of prose
    words). The user's decision at Step 2's approval (2026-12-17): no review by the docs roles now, and the budgets
    are left to the manual's own phase. Sentences of the manual that Steps 3 to 5 change come under this item too.
+   **Step 3 (Plan 05, 7b15b6d) added to it, 2026-12-17:** sentences in `docs/sphinx/deriv/` (`handle-failures.md`,
+   `step.md`, `index.md`, and the new entry of `reference.md`) and in `docs/sphinx/basics.md`, written by the
+   executor and not reviewed by the docs roles. The executor's count of prose words: `deriv/handle-failures.md` 496
+   of its 500, `deriv/index.md` 647 of its 700, `basics.md` 1916 (1903 after Step 2). The user's decision at Step 3's
+   approval: the sentences are accepted as written now, and reviewed with the rest of this item.
+
+## From Plan 05 (2026-12-17)
+
+5. **The deriv book is out of step with the library until Phase 12** (Q6: Step 3 changed the book's example sources
+   and their tests only). Two things for Phase 12, by the user's decision at Step 3's approval (2026-12-17):
+   - **Chapter 3's text disagrees with its listing.** `docs/deriv-book/chapters/03-rounding.tex` says that the
+     library returns `error::non_finite` for a step that does not move x (line 238, before the snippet, and line 254,
+     in the sidebar on ulps). The snippet `too-small` of `docs/deriv-book/code/03-rounding-step.cpp`, which the
+     chapter quotes, prints `invalid_argument` since 5724342. A PDF built from this tree would show the two side by
+     side, so the book's PDF is neither rebuilt nor released before Phase 12 corrects the text. The other lines of
+     the chapters that name `non_finite` or the positional step are counted in `docs/PHASE10.1_API.md`, Callers
+     (37 lines at 6210a6d).
+   - **The data generator compiles and was not run.** `docs/deriv-book/tools/generate_data.cpp` names the `Failure`
+     in its three result types (5724342) and `docs/deriv-book/data/` is unchanged. Its sweeps count a result as
+     covered, uncovered or `non_finite`; an untrusted Ridders result was a success there and is `not_converged`
+     with `best` now. Whether such a result is counted by its `best`, as a failure, or as a class of its own is
+     undecided, and changes the numbers the book quotes: decide it in Phase 12, with the regeneration of the data.

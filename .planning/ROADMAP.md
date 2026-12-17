@@ -167,6 +167,10 @@ phase when the user chooses it.
   `docs/<module>/design.md`, `costs.py`); ASCII math and curly-quoted code in reference prose; `@tparam` on a concept
   rendered as "tparam T"; declarations split from their template line at page breaks, near-empty pages, and the
   hyphenated headers of the roots costs table. Changes to `include/` need the user's approval.
+- The deriv book after Phase 10.1's Step 3 (2026-12-17): chapter 3 says `error::non_finite` where its listing now
+  prints `invalid_argument`, and how the data generator counts `not_converged` is undecided. With Phase 12; the
+  book's PDF is not rebuilt before (`.planning/phases/10.1-api-conformance-with-the-c-design-guide/deferred-items.md`,
+  item 5).
 
 ### Derivatives (`nxx::deriv`)
 
