@@ -244,6 +244,40 @@ TEST_CASE("math: root_epsilon is the same at compile time and at run time")
     CHECK(at_compile_time == at_run_time);
 }
 
+namespace {
+
+    // Whether root_epsilon<N, T>() is a valid expression. Asked through a concept, because a requires-expression over
+    // an invalid expression is false only where it depends on a template parameter; elsewhere the program is
+    // ill-formed.
+    template<int N, typename T>
+    concept takes_root = requires { nxx::math::root_epsilon<N, T>(); };
+
+    // The index N is accepted, or refused, alike in the six types the algorithms are tested in.
+    template<int N>
+    constexpr bool accepted_in_every_type = takes_root<N, float> && takes_root<N, double> && takes_root<N, long double>
+                                            && takes_root<N, bin50> && takes_root<N, bin50_et> && takes_root<N, dec50>;
+    template<int N>
+    constexpr bool refused_in_every_type = !takes_root<N, float> && !takes_root<N, double> && !takes_root<N, long double>
+                                           && !takes_root<N, bin50> && !takes_root<N, bin50_et> && !takes_root<N, dec50>;
+
+} // namespace
+
+// root_epsilon is constrained on its index: with an N below 2 the call is an invalid expression, which a caller's own
+// constraint can test. An assertion inside the function would leave the expression valid for every N. 2 is the
+// smallest index accepted; its value is pinned above.
+static_assert(refused_in_every_type<-1>);
+static_assert(refused_in_every_type<0>);
+static_assert(refused_in_every_type<1>);
+static_assert(accepted_in_every_type<2>);
+
+TEST_CASE("math: root_epsilon refuses an index below 2")
+{
+    // The same cases as the static_asserts above, in one check: they say which index fails, this lists the rule in
+    // the test report.
+    CHECK((refused_in_every_type<-1> && refused_in_every_type<0> && refused_in_every_type<1>
+           && accepted_in_every_type<2>));
+}
+
 TEST_CASE("math: abs and isfinite on multiprecision types")
 {
     CHECK(nxx::math::abs(bin50(-3)) == bin50(3));
