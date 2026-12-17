@@ -8,6 +8,11 @@ the reason a method or rule of one's own returns passes through unchanged, with 
 round (numerics, simplicity, usage) is folded in ("Decisions from the reviews"), and the spike was rerun in the form
 the reviews led to. Line numbers are those of the headers at commit 6210a6d.
 
+Implemented in Steps 1 to 5 and closed on 2026-12-17 (Plan 10.1-09): the five toolchains, the push and CI (b916a82),
+the independent review with its two adopted findings, and the backlog; the last change of code is abfc1e7, and the
+toolchains passed again after it (The work, in steps, The close). Open at this record: the push of the close's
+commits and its CI run, the last box of the close.
+
 It builds on:
 - **`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`**, findings 1 (the positional step), 2 (Ridders' untrusted result
   returned as a success), 3 (`[[nodiscard]]` without a reason), 4 (`root_epsilon`'s `static_assert`), 13 (the axioms
@@ -1030,8 +1035,37 @@ Accepted by the user on 2026-12-17, with the approval of the step:
       runs only, so that one is the local build of the box above; no manual run was started. The run before it on
       dev, 49896877821 at b7f398a, failed in its `gcc` job alone, on Docker Hub's "429 Too Many Requests" for the
       image `gcc:16`, before anything was built: not this phase's, and not run again)
-- [ ] The Codex review of the phase's commits; each finding reproduced; the adopted ones recorded here
-- [ ] The backlog entries this phase closes removed, and the ones it defers added (Deferred)
+- [x] The Codex review of the phase's commits; each finding reproduced; the adopted ones recorded here (Plan
+      10.1-09, 2026-12-17; The independent review. Codex, read-only, on 6210a6d..b916a82: two findings, C1 and C2,
+      each reproduced with GCC 16 before anything was decided (b201750), and the ten points of the plan found
+      correct otherwise. The user's decision, "adopt-and-push: C1(a), C2": C1 in form (a), the saturated bound of
+      roots' `best` documented and pinned by a test (0530d1e, 8280976); C2, the second axiom of `nxx::real` reworded
+      (abfc1e7); C1's form (b) not adopted. Under `include/` only comments changed, in `roots.hpp` and `math.hpp`.
+      After these changes, on a clean tree at 0420df1, whose `include/`, `tests/`, `demo/` and examples are those of
+      abfc1e7: the GCC gate, `sh .planning/scripts/test.sh`, "100% tests passed out of 74", 97 sources compiled;
+      then `sh .planning/scripts/check-toolchains.sh`, exit status 0, its ten lines
+      `gcc: pass (100% tests passed out of 74)`, `gcc-lint: pass`,
+      `clang: pass (100% tests passed out of 74)`, `clang-lint: pass`,
+      `emscripten: pass (100% tests passed out of 74)`, `emscripten-lint: pass`,
+      `cl: pass (100% tests passed out of 74)`, `cl-lint: pass`,
+      `clang-cl: pass (100% tests passed out of 74)`, `clang-cl-lint: pass`.
+      `clang-cl-lint` is `lint_full`; the other four are `lint_cppcheck`. Clang, Emscripten, cl and clang-cl each
+      compiled 97 sources and linked 72 programs; GCC had built them in the gate. No warning, no finding and no fix.
+      The compilers: GCC 16.1.0, Clang 23.1.7 (MinGW), Emscripten's Clang 24.0.0 with the tests under node, MSVC cl
+      19.52 and clang-cl 22.1.3. `numerixx_docs` on the gcc preset: exit 0, "build succeeded" for the site and for
+      the PDF's LaTeX, no warning; the reworded axiom is on the page `core` and the sentence on the saturated bound
+      on roots' reference page. Not run: GCC and Clang under WSL, `lint_release`, `numerixx_docs_pdf`)
+- [x] The backlog entries this phase closes removed, and the ones it defers added (Deferred) (Plan 10.1-09,
+      2026-12-17, 0420df1, in `.planning/ROADMAP.md`. Removed: under Derivatives the step of `derivative_of`, whose
+      second call operator stays (D-14); under Errors the bad argument as its own entry; under Design-guide
+      conformance the public API item (findings 1 to 4), the axioms of `nxx::real` (finding 13) and the versioning
+      decision (finding 15). Added: under Derivatives the factory `derivative_of<M, N, T>` (Q2) and further members
+      of `Options` (D-10); under Design-guide conformance the check of the nodiscard reasons in `cmake/lint.py` (Q9)
+      and the tests of the axioms for the multiprecision types (Q10, N6). Kept as they were: quadrature's filter on
+      the reason, already under Errors, and every entry the Deferred section does not name)
+- [ ] The push of the close, with the user's approval, and its CI run (the user chose "adopt-and-push" at the
+      checkpoint of Plan 10.1-09, 2026-12-17, so the push is approved; the commits after b916a82 go to origin/dev by
+      refspec, and that push's CI run is checked. Run and recorded after this record was written)
 
 ## Tests
 
