@@ -935,9 +935,40 @@ defaults):
 - **Clang and Emscripten** have not built the respelled parameter: the close's five-toolchain check.
 
 **Step 5. math.hpp and the versioning statement** (D-15, D-16, D-18, D-19)
-- [ ] `requires (N >= 2)`; the axioms beside `nxx::real`; their citations in `docs/references.bib`
-- [ ] The statement in `docs/design.md` and `README.md`; README's example in the options form
-- [ ] Tests (below); the docs build; the GCC test gate
+
+Done on 2026-12-17 in Plan 10.1-07, commits 2a2b477 and d5fbe28 (the index of `root_epsilon` as a constraint: the
+tests, then the header, with the axioms, the bibliography and the design record) and da2b812 (the versioning
+statement, the decision D11, the roadmap and README's example).
+- [x] `requires (N >= 2)`; the axioms beside `nxx::real`; their citations in `docs/references.bib` (d5fbe28: the
+      clause stands on `root_epsilon`'s template head and `static_assert(N >= 2)` is gone from its body; a call with
+      N >= 2 is unchanged, as the existing cases of `root_epsilon` show, which pass unchanged. The comment of
+      `nxx::real` holds the approved text word for word; only the markup follows the header's: the namespaces
+      without code marks, and `root_epsilon()` with its parentheses, so that Doxygen links it. The works are named
+      under `@par Reference`, and the comment under the doc comment names the code that relies on each axiom:
+      `detail::sum_fits` and `detail::product_fits` of deriv, `root_epsilon`, the mirrored call in
+      `detail::derivative_with_step`, `detail::difference` and `detail::second_difference`, and roots'
+      `detail::distance_bound` and `detail::sum_fits`. `docs/references.bib`: `sterbenz1974floating`,
+      `higham2002accuracy` and `ieee2019standard`, each `note = {UNVERIFIED}`, with no `zotero_key`; the fields are
+      those of the deriv book's checked records, and both DOIs resolve at Crossref to the works named.
+      `docs/design.md`, Real types, records the axioms by key. Open for the source check: where Higham or the
+      standard states the first two axioms, which has not been read)
+- [x] The statement in `docs/design.md` and `README.md`; README's example in the options form (da2b812:
+      `docs/design.md`, Library, and `README.md`, after the sentence that names `v1.1.0-legacy`; the decision is D11
+      in `.planning/decisions/2026-12-17.md`; ROADMAP.md, Phase 13, criterion 1 names the full compatibility
+      policy. No inline namespace under `include/`. README's line, `static_assert(*nxx::deriv::derivative([](double
+      x) { return x * x; }, 3.0, {.step = 0.5}) == 6.0);`, compiles as written under GCC 16 with `-Wall -Wextra
+      -Werror`; `tests/test_deriv.cpp` 45 pins the same call)
+- [x] Tests (below); the docs build; the GCC test gate (2a2b477: the concept `takes_root<N, T>` over the call, with
+      `static_assert`s that N = -1, 0 and 1 are refused and N = 2 is accepted in the six types, and the case `math:
+      root_epsilon refuses an index below 2` beside them. Before the header change: the three refusals failed, as
+      `static_assert`s at build time and, in a build with the run-time case alone, as that case; N = 2 passed.
+      After it: the `math:` cases pass under GCC 16, MSVC cl and clang-cl, 4 test cases and 29 assertions each. No
+      test of the axioms (Q10). `numerixx_docs` on the gcc preset at da2b812: exit 0, "build succeeded" for the
+      site and the PDF's LaTeX, no warning; the new text of `nxx::real` is on the page `core`. The gate, `sh
+      .planning/scripts/test.sh`: "100% tests passed out of 74" at da2b812. Since `include/` and `tests/` changed,
+      also under MSVC cl 19.52 (`.planning/scripts/msvc.bat cl`) and clang-cl 22: "100% tests passed out of 74"
+      each, at d5fbe28. `lint` on clang-cl over the files d5fbe28 changes: no finding. Clang and Emscripten are
+      left to the close)
 - [ ] The user's approval
 
 **The close** (D-20)
