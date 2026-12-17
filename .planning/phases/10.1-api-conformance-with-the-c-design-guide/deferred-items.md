@@ -97,6 +97,9 @@ Found while executing a plan, outside its scope, and not fixed there.
      own after the phase.
    - `docs/deriv/DERIV_TUTORIAL.md` shows the positional step (lines 18 and 355) and the return type of Phase 1
      (line 229).
+   - **Step 5 (Plan 07) added to it, 2026-12-17:** the walkthrough's `static_assert` at line 525 (section A), on the
+     central difference of x * x at 3, gives its step of 0.5 by position; README's example makes the same call in the
+     options form since da2b812. The user's decision at Step 5's approval: it stays for the same pass.
 7. **The book's chapters show the positional step until Phase 12** (Q6, as item 5): Step 4 changed the example
    sources only (89ade5d). Five lines of two quoted snippets are wrapped to stay within the listings' 60 characters
    (`02-taylor-steps.cpp`, the snippet `forward-vs-central`, now 8 lines for 4; `03-rounding-noise.cpp`, the snippet
@@ -116,3 +119,28 @@ Found while executing a plan, outside its scope, and not fixed there.
    (C4056). `docs/deriv/design.md` and `docs/PHASE10.1_API.md` (Step 4) record the cause and the reduced case; the
    header's text and the manual do not state it. The user's decision at Step 4's approval (2026-12-17): the header
    does not avoid the sum, and the paragraph gets its sentence on cl with the next change of the header's text.
+   Step 5 (Plan 07) changed `math.hpp` and not `deriv.hpp`; the user's decision at Step 5's approval (2026-12-17):
+   the sentence stays deferred.
+
+## From Plan 07 (2026-12-17)
+
+10. **The three entries of `docs/references.bib` are UNVERIFIED, and two of the places they are cited for have not
+    been read.** Open for the source check at the phase's verification (`verify:pre` of the research capability).
+    `sterbenz1974floating`, `higham2002accuracy` and `ieee2019standard` (d5fbe28) each carry `note = {UNVERIFIED}`
+    and no `zotero_key`.
+    - **Known, and from where.** The entries' fields are those of the deriv book's records
+      (`docs/deriv-book/refs.bib`), which that book's review checked against catalogue records. The two DOIs resolve
+      at Crossref to the works named, checked on 2026-12-17: 10.1137/1.9780898718027 is Higham 2002 (SIAM, 2nd
+      ed.), 10.1109/IEEESTD.2019.8766229 is IEEE Std 754-2019. Sterbenz has no DOI in that record. The theorem
+      numbers of the lemma (Sterbenz, Theorem 4.3.1, p. 138; Higham, Theorem 2.5) are those of
+      `docs/deriv-book/reviews/R1-evidence.md`; the pages were not read for this phase.
+    - **Not known.** Where Higham or IEEE 754-2019 states that multiplying and dividing by the radix are exact, and
+      that negation is exact and rounding symmetric. The `@par Reference` of `nxx::real` (`math.hpp`) and
+      `docs/design.md` (Real types) cite Higham's chapter 2 and the standard for these, with no theorem, clause or
+      page.
+    - **For the source check.** Read the cited places; correct or complete the citations in `docs/design.md`,
+      `docs/references.bib` and the comment of `nxx::real` (a change under `include/`: proposed to the user first);
+      remove each note once its entry is checked. `zotero-researcher` adds a `zotero_key` for each work that is in
+      the Zotero library, which was not searched.
+    - The user's decision at Step 5's approval (2026-12-17): the entries stay UNVERIFIED until then, with no
+      `zotero_key` now, and `ieee2019standard` stays, under that key. Nothing was invented.
