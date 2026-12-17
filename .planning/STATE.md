@@ -5,16 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.1"
 current_phase_name: API conformance with the C++ design guide
 status: executing
-stopped_at: Completed 10.1-04-PLAN.md
-last_updated: "2026-12-17T10:43:59.195Z"
+stopped_at: Completed 10.1-05-PLAN.md
+last_updated: "2026-12-17T12:47:24.690Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 10.1 execution started
-state_head: aea356ae47e30744a0e4b87ad0977e7c709ecb5a
+state_head: 9c036ed0f4848e2b3cb79d247b92cc783818b00c
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 9
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ published mathematics.
 ## Current Position
 
 Phase: 10.1 (API conformance with the C++ design guide) — EXECUTING
-Plan: 5 of 9
+Plan: 6 of 9
 Status: Ready to execute
 Last activity: 2026-12-17 — Phase 10.1 execution started
 
@@ -59,6 +59,9 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.1]: Step 2 (Plan 04) is approved by the user (2026-12-17): roots' solve and search fail with Failure<T> {reason, best}, the four refusals before fn are invalid_argument with the clamps kept, the driver keeps one best (Behaviour C), a reason the method protocol does not allow becomes invalid_step (Q4), and 31 public declarations carry a nodiscard reason; built and tested on GCC only, the other four toolchains at Plan 08
 - [Phase 10.1]: Inside roots' detail the enumeration stays: checked_tolerance, prepare and outward return error, on_bracket, on_guess and run build the Failure, search converts with transform_error, and detail::reported is the one filter on what start and advance return; the method protocol and its concepts are unchanged
 - [Phase 10.1]: At Step 2's approval (2026-12-17) the user accepted four defaults: no review by the docs roles of the manual sentences that Steps 1 and 2 changed, and their page budgets (roots/handle-failures.md 574 words, basics.md 1903) left to the manual's own phase (deferred-items.md, item 4); no demo line for best; the commit trailer stays Co-Authored-By: Claude Fable 5.2
+- [Phase 10.1]: Step 3 (Plan 05) is approved by the user (2026-12-17): deriv's derivative fails with Failure<T> {reason, best}; every refusal before fn is invalid_argument, for Ridders by a walk that shares the level loop's one check of a step (Q3); every untrusted Ridders result is not_converged with best, also at the resolution of x (Q12), negated for BackwardRidders at odd N; 136 trusted successes of the Ridders tests are bit for bit those of 6210a6d; built and tested on GCC only, the other four toolchains at Plan 08
+- [Phase 10.1]: At Step 3's checkpoint after the walk (2026-12-17) the user decided: the code stays and the generated case's claim is reworded (for t / (1 + t^2) at a tiny x, f''' and f'''' can be non_finite after fn was called: an overflow of the computation, D-08); tests/deriv_check.hpp stays as a shared header of the tests; above f' the refusals run for two rules of each family in long double and the multiprecision types and one in float, all 17 in double; the header's comment on not_converged does not name Q12
+- [Phase 10.1]: At Step 3's approval (2026-12-17) the user accepted four defaults: the book's chapter 3 (03-rounding.tex) says non_finite where its listing prints invalid_argument, left to Phase 12, and the book's PDF is not rebuilt or released before then; how the book's data generator counts not_converged is left to Phase 12 (deferred-items.md, item 5); the manual's new sentences are accepted and reviewed with deferred item 4; the toolchains beyond GCC are left to the close's five-toolchain check
 
 ### Pending Todos
 
@@ -77,8 +80,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-17T10:43:59.091Z
-**Stopped at:** Completed 10.1-04-PLAN.md
+**Last session:** 2026-12-17T12:47:24.592Z
+**Stopped at:** Completed 10.1-05-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -89,3 +92,4 @@ The backlog in ROADMAP.md.
 | Phase 10.1 P02 | 2h 10m | 3 tasks | 3 files |
 | Phase 10.1 P03 | 51 min | 5 tasks | 25 files |
 | Phase 10.1 P04 | 43 min | 5 tasks | 27 files |
+| Phase 10.1 P05 | 1h 23m | 6 tasks | 29 files |
