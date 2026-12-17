@@ -24,7 +24,7 @@ auto const f = [](mp50 const &x) -> mp50 { return exp(x); };
 mp50 const x = 1;
 auto const d = derivative<Central<6>>(f, x);
 // A double step converts to mp50: h0 = 1/32.
-auto const r = derivative<Ridders>(f, x, 0.03125);
+auto const r = derivative<Ridders>(f, x, {.step = 0.03125});
 if (!d || !r) return 1;
 // Boost's arithmetic needs mp50(*r) or r->value
 mp50 const e = exp(mp50(1));

@@ -45,9 +45,9 @@ int main()
 // <check-by-steps>
 // Central<2> at its default step h, and at 2h and h/2
 double const h = nxx::deriv::default_step(T0);
-auto const d = derivative(H, T0, h);
-auto const d2 = derivative(H, T0, 2 * h);
-auto const d0 = derivative(H, T0, h / 2);
+auto const d = derivative(H, T0, {.step = h});
+auto const d2 = derivative(H, T0, {.step = 2 * h});
+auto const d0 = derivative(H, T0, {.step = h / 2});
 if (!d || !d2 || !d0) return 1;
 double const agree = std::min(
     digits(d2->value, d->value),
@@ -109,9 +109,9 @@ if (r) {
 auto const sine = [](double x) { return std::sin(x); };
 double const x = 1.5708; // just above pi/2
 double const hs = nxx::deriv::default_step(x);
-auto const s = derivative(sine, x, hs);
-auto const s2 = derivative(sine, x, 2 * hs);
-auto const s0 = derivative(sine, x, hs / 2);
+auto const s = derivative(sine, x, {.step = hs});
+auto const s2 = derivative(sine, x, {.step = 2 * hs});
+auto const s0 = derivative(sine, x, {.step = hs / 2});
 if (!s || !s2 || !s0) return 1;
 double const spread = std::max(std::abs(*s2 - *s),
                                std::abs(*s0 - *s));

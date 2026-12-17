@@ -21,7 +21,7 @@ int main()
 // <explicit-step>
 // the step, in K, as the third argument
 for (double const h : {1e-2, 1e-8}) {
-    auto const d = derivative(H, T0, h);
+    auto const d = derivative(H, T0, {.step = h});
     if (d) {
         std::println("h = {:.0e} K: rel. error {:.1e}",
                      h, std::abs(d->value - cp) / cp);
@@ -31,7 +31,7 @@ for (double const h : {1e-2, 1e-8}) {
 
 // <too-small>
 // T0 + 1e-14 K rounds back to T0: there is no difference
-auto const tiny = derivative(H, T0, 1e-14);
+auto const tiny = derivative(H, T0, {.step = 1e-14});
 if (!tiny
     && tiny.error().reason == error::invalid_argument) {
     std::println("h = 1e-14 K: invalid_argument");
@@ -44,7 +44,7 @@ if (!tiny
     // of the 1e-8 K step (DS1: 2.4e-11 against 9.5e-7).
     double const spacing = std::nextafter(T0, 2 * T0) - T0;
     auto const d_default = derivative(H, T0);
-    auto const d_small = derivative(H, T0, 1e-8);
+    auto const d_small = derivative(H, T0, {.step = 1e-8});
     if (!d_default || !d_small) return 1;
     double const e_default = std::abs(d_default->value - cp) / cp;
     double const e_small = std::abs(d_small->value - cp) / cp;

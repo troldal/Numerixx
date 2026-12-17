@@ -21,10 +21,14 @@ using nxx::deriv::Central, nxx::deriv::Forward;
 double const cp = book::shomate_cp(book::nitrogen, T0);
 
 // steps of 2 K and 1 K: the second is half the first
-auto const f2 = derivative<Forward<1>>(H, T0, 2.0);
-auto const f1 = derivative<Forward<1>>(H, T0, 1.0);
-auto const c2 = derivative<Central<2>>(H, T0, 2.0);
-auto const c1 = derivative<Central<2>>(H, T0, 1.0);
+auto const f2 =
+    derivative<Forward<1>>(H, T0, {.step = 2.0});
+auto const f1 =
+    derivative<Forward<1>>(H, T0, {.step = 1.0});
+auto const c2 =
+    derivative<Central<2>>(H, T0, {.step = 2.0});
+auto const c1 =
+    derivative<Central<2>>(H, T0, {.step = 1.0});
 if (!f2 || !f1 || !c2 || !c1) return 1;
 
 // absolute errors in J/(mol K), and their ratio

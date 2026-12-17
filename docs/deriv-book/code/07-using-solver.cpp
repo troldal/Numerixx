@@ -38,7 +38,7 @@ auto const f = [eta](double re) {
 auto const d = derivative(f, Re);
 // f is accurate to about eta: the step eta^(1/3) Re.
 double const h = std::cbrt(eta) * Re;
-auto const dh = derivative(f, Re, h);
+auto const dh = derivative(f, Re, {.step = h});
 // Ridders, whose estimate assumes machine epsilon too.
 auto const r = derivative<Ridders>(f, Re);
 // </implicit-derivative>

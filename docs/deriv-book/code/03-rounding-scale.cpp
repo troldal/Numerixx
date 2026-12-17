@@ -28,8 +28,8 @@ double const x = x0 + 0.2;
 auto const d = derivative(f, x); // step eps^(1/3) * |x|
 using nxx::math::root_epsilon;
 double const cbrt_eps = root_epsilon<3, double>();
-auto const d_w = derivative(f, x, cbrt_eps * w);
-auto const r = derivative<Ridders>(f, x, w / 4);
+auto const d_w = derivative(f, x, {.step = cbrt_eps * w});
+auto const r = derivative<Ridders>(f, x, {.step = w / 4});
 // </narrow-feature>
 
 // <small-x>
@@ -38,7 +38,7 @@ auto const r = derivative<Ridders>(f, x, w / 4);
 double const y = 1e-6;
 auto const g = [](double t) { return t * std::log(t); };
 auto const e = derivative(g, y);           // samples y < 0
-auto const e_y = derivative(g, y, cbrt_eps * y);
+auto const e_y = derivative(g, y, {.step = cbrt_eps * y});
 // </small-x>
     // clang-format on
 

@@ -19,9 +19,9 @@ using nxx::deriv::Ridders;
 // <constexpr>
 constexpr auto cube = [](double x) { return x * x * x; };
 // The truncation error h^2 f'''/6 = 0.0625, exactly:
-static_assert(derivative(cube, 2.0, 0.25) == 12.0625);
+static_assert(derivative(cube, 2.0, {.step = 0.25}) == 12.0625);
 // Ridders' extrapolation removes it:
-static_assert(derivative<Ridders>(cube, 2.0, 0.0625)
+static_assert(derivative<Ridders>(cube, 2.0, {.step = 0.0625})
               == 12.0);
 // </constexpr>
 

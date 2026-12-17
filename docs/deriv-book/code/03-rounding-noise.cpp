@@ -28,7 +28,8 @@ auto const f = [eta](double x) {
 double const x = 1.0; // so s = max(|x|, 1) = 1
 
 auto const d = derivative(f, x);          // eps^(1/3) s
-auto const d_eta = derivative(f, x, std::cbrt(eta));
+auto const d_eta =
+    derivative(f, x, {.step = std::cbrt(eta)});
 auto const r = derivative<Ridders>(f, x);
 // </noisy-function>
     // clang-format on

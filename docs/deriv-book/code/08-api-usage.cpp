@@ -54,10 +54,10 @@ int main()
 // f' by Central<2> with its default step
 auto const a = derivative(H, T0);
 // the same rule with the step h = 0.01 K
-auto const b = derivative(H, T0, 0.01);
+auto const b = derivative(H, T0, {.step = 0.01});
 // another method: a template argument
 auto const c = derivative<Central<4>>(H, T0);
-auto const d = derivative<Forward<2>>(H, T0, 0.1);
+auto const d = derivative<Forward<2>>(H, T0, {.step = 0.1});
 // f'': the order as an integer or as an order
 auto const e = derivative<Central<2>, 2>(H, T0);
 auto const g =

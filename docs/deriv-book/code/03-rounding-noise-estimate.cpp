@@ -37,7 +37,7 @@ double const h_eta = std::cbrt(eta) * Re; // the step
 
     // The step from the measured noise gives the accuracy of section 3.6, about eta^(2/3) (the answer key is the
     // implicit derivative of code/colebrook.hpp).
-    auto const d = nxx::deriv::derivative(f, Re, h_eta);
+    auto const d = nxx::deriv::derivative(f, Re, {.step = h_eta});
     if (!d) return 1;
     double const slope = book::friction_slope_exact(Re);
     double const rel_d = std::abs(d->value - slope) / std::abs(slope);
