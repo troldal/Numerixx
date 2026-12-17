@@ -49,3 +49,16 @@ Found while executing a plan, outside its scope, and not fixed there.
    number and `[HEAD=...]` baseline re-read from the tree at b7f398a, where `include/` and `tests/` equal 6210a6d;
    Plan 09 gained the close's box on the deferred backlog entries and three points for the Codex review, and Plan 08
    needed no change.
+
+## From Plan 04 (2026-12-17)
+
+4. **The manual's sentences that Steps 1 and 2 changed were not reviewed by the docs roles, and their pages' budgets
+   were not checked.** Step 1 (Plan 03) changed sentences in `docs/sphinx/quadrature/` (`costs.md`,
+   `handle-failures.md`, `infinite-intervals.md`, `method-of-your-own.md`, `index.md`) and in
+   `docs/sphinx/basics.md`; Step 2 (Plan 04, 133029e) in `docs/sphinx/roots/` (`tolerances.md`, `handle-failures.md`,
+   `method-of-your-own.md`, and the new entry of `reference.md`) and in `docs/sphinx/basics.md`. Each change corrects
+   a sentence its step made false (Q7) and was written by the executor: none went to the `docs-*` agents
+   (`docs/sphinx/CLAUDE.md`), and no page was measured against its budget. Step 2 added words:
+   `roots/handle-failures.md` from 525 to 574 and `basics.md` from 1885 to 1903 (the executor's count of prose
+   words). The user's decision at Step 2's approval (2026-12-17): no review by the docs roles now, and the budgets
+   are left to the manual's own phase. Sentences of the manual that Steps 3 to 5 change come under this item too.
