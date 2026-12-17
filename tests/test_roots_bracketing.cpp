@@ -96,6 +96,25 @@ static_assert(rt::solve<rt::Brent>(uncallable, rt::Bracket{ .lower = 1.0, .upper
 static_assert(rt::solve<rt::Brent>(uncallable, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .rel_tol = dnan })
               == failed(rt::error::invalid_argument));
 
+// fn not finite at a point Bisection tries: non_finite, with the best point solve() reached (Behaviour C): the point
+// of the last step that passed the loop's checks, with the bound a success would report. x - 2.25 on [1, 3], NaN at
+// 2.5; every number is dyadic, so every point and distance is exact, and the Root is derived by hand:
+// - fn(1) = -1.25 and fn(3) = 0.75 differ in sign, and 0 is not inside the bracket;
+// - the first step is the bracket [1, 3] with its midpoint 2, and fn(2) = -0.25 is negative, so the second step is
+//   the bracket [2, 3] with its midpoint 2.5;
+// - the second step passes the checks: the width is 1, and 2.5 is 0.5 from either end, so the bound is 0.5;
+// - fn(2.5) is NaN, so the solve fails, holding Root{2.5, 0.5}. The root 2.25 lies 0.25 from 2.5, within the bound.
+static_assert(rt::solve<rt::Bisection>([](double x) { return x == 2.5 ? dnan : x - 2.25; },
+                  rt::Bracket{ .lower = 1.0, .upper = 3.0 })
+              == failed_at(rt::error::non_finite, 2.5, 0.5));
+// A bracket around 0: zero first halves it before the method starts, and best comes from the halved bracket, not
+// from the caller's ends. x - 2.25 on [-1, 3], NaN at 1.5: fn(0) = -2.25 has the sign of fn(-1) = -3.25, so the
+// bracket becomes [0, 3]. Its first step has the midpoint 1.5 (from [-1, 3] it would be 1): the width is 3 and 1.5
+// is 1.5 from either end, so the bound is 1.5. fn(1.5) is NaN: Root{1.5, 1.5}, and 2.25 lies 0.75 from 1.5.
+static_assert(rt::solve<rt::Bisection>([](double x) { return x == 1.5 ? dnan : x - 2.25; },
+                  rt::Bracket{ .lower = -1.0, .upper = 3.0 })
+              == failed_at(rt::error::non_finite, 1.5, 1.5));
+
 // The clamps are not refusals (D-09): a tolerance that is finite and not negative is raised to the floor or capped.
 // abs_tol = -0.0 is not negative (-0.0 < 0 is false) and abs_tol = 0 is below the floor: both are raised to
 // denorm_min, the default, so the result is the default's. The smallest negative number is refused. rel_tol = 2 is
@@ -271,8 +290,17 @@ TEST_CASE("roots: fn not finite inside the bracket")
 {
     // A NaN where the method evaluates: non_finite. Bisection's first midpoint is 0.5.
     auto const hole = [](double x) { return nxx::math::abs(x - 0.5) < 0.1 ? dnan : x - 0.5; };
-    CHECK(reason(rt::solve<rt::Bisection>(hole, rt::Bracket{ 0.0, 1.0 })) == rt::error::non_finite);
-    CHECK(reason(rt::solve<rt::Brent>(hole, rt::Bracket{ 0.0, 1.0 })) == rt::error::non_finite);
+    // The failure holds the best point reached (Behaviour C). Bisection's first step is the bracket [0, 1] with its
+    // midpoint 0.5: the width is 1 and 0.5 is 0.5 from either end, so the bound is 0.5, and fn(0.5) is NaN:
+    // Root{0.5, 0.5}. Brent's first point is its own, so its best is checked by the rule's bound alone: a point of
+    // [0, 1] whose abs_error covers the hole's middle, 0.5, where the function without the hole has its root.
+    CHECK(rt::solve<rt::Bisection>(hole, rt::Bracket{ 0.0, 1.0 }) == failed_at(rt::error::non_finite, 0.5, 0.5));
+    auto const brent = rt::solve<rt::Brent>(hole, rt::Bracket{ 0.0, 1.0 });
+    CHECK(reason(brent) == rt::error::non_finite);
+    REQUIRE((!brent && brent.error().best));
+    CHECK(0.0 <= brent.error().best->value);
+    CHECK(brent.error().best->value <= 1.0);
+    CHECK(nxx::math::abs(brent.error().best->value - 0.5) <= brent.error().best->abs_error);
 
     // Not finite at 0 only, a removable singularity: zero first is skipped, and the root found. sin(x)/x - 0.5 has
     // its root at 1.8955 (mpmath); 2 ulps of sin over |f'| = 0.48 at the root give c = 5e-16. x / (e^x - 1) - 0.5
@@ -283,6 +311,40 @@ TEST_CASE("roots: fn not finite inside the bracket")
     CHECK(brackets(rt::solve<rt::Brent>(sinc, rt::Bracket{ -1.0, 3.0 }), 1.8954942670339809471, 5e-16));
     CHECK(brackets(rt::solve<rt::Bisection>(planck, rt::Bracket{ -1.0, 3.0 }), 1.2564312086261696770, 1.4e-15));
     CHECK(brackets(rt::solve<rt::Brent>(planck, rt::Bracket{ -1.0, 3.0 }), 1.2564312086261696770, 1.4e-15));
+}
+
+// The two static_asserts at the top on what best holds, at run time and in the six types. On [1, 3] the Root is the
+// same in every type: 2.25, 2.5 and the distances 1 and 0.5 are exact in radix 2 and in radix 10, each distance
+// being smaller than both of its ends. On [-1, 3] the distance from 1.5 to 3 has one end twice the other, which
+// distance_bound takes as exact in radix 2 only: in radix 10 it raises it by a unit, so there the bound is checked
+// by its limits, at least that distance and at most the width, 3. In every type the root 2.25 lies within
+// abs_error of value.
+TEST_CASE_TEMPLATE("roots: best after fn turns non-finite", T, float, double, long double, bin50, bin50_et, dec50)
+{
+    T const nan = std::numeric_limits<T>::quiet_NaN();
+    T const root = T(2.25);
+    auto const nan_at = [&nan, &root](T const &hole) {
+        return [&nan, &root, hole](T const &x) { return x == hole ? T(nan) : T(x - root); };
+    };
+
+    auto const second = rt::solve<rt::Bisection>(nan_at(T(2.5)), rt::Bracket<T>{ .lower = T(1), .upper = T(3) });
+    CHECK(second == failed_at<T>(rt::error::non_finite, T(2.5), T(0.5)));
+    auto const halved = rt::solve<rt::Bisection>(nan_at(T(1.5)), rt::Bracket<T>{ .lower = T(-1), .upper = T(3) });
+    if (std::numeric_limits<T>::radix == 2) {
+        CHECK(halved == failed_at<T>(rt::error::non_finite, T(1.5), T(1.5)));
+    } else {
+        REQUIRE((!halved && halved.error().best));
+        CHECK(halved.error().reason == rt::error::non_finite);
+        CHECK(halved.error().best->value == T(1.5));
+        CHECK(halved.error().best->abs_error >= T(1.5));
+        CHECK(halved.error().best->abs_error <= T(3));
+    }
+
+    for (auto const &r : { second, halved }) {
+        using std::abs;
+        REQUIRE((!r && r.error().best));
+        CHECK(abs(T(r.error().best->value - root)) <= r.error().best->abs_error);
+    }
 }
 
 TEST_CASE("roots: criteria")

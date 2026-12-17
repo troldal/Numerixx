@@ -9,6 +9,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -98,6 +99,11 @@ static_assert(
         - 1.41421356237309504880L) // NOLINT(modernize-use-std-numbers): libc++'s is a double
     <= 1e-15L);
 static_assert(reason(rt::solve<rt::Newton>(cycle, 0.0)) == rt::error::not_converged);
+
+// From a guess, best is empty until two iterates show a sign change (Behaviour C). x^2 + 1 is positive everywhere,
+// so no two iterates can show one, and Newton from 0.5 ends in not_converged: the whole Failure, with no best.
+static_assert(rt::solve<rt::Newton>([](double x) { return std::pair{ x * x + 1.0, 2.0 * x }; }, 0.5)
+              == failed(rt::error::not_converged));
 
 // What solve() refuses from a guess before fn is called (docs/PHASE10.1_API.md, Behaviour A): a guess that is not
 // finite, and a tolerance that is negative or not finite. Each is invalid_argument with no best. The fns are ones a
@@ -307,8 +313,9 @@ TEST_CASE("roots: the two derivative forms give the same result")
 TEST_CASE("roots: open methods, failures")
 {
     // Newton's cycle between 0 and 1 never changes sign: the cap, 4 x 53 iterations after the guess's evaluation.
+    // fn is 2 at 0 and 1 at 1, so no two iterates show a sign change: the Failure holds no best (Behaviour C).
     auto const [c, nc] = counted<rt::Newton>(cycle, 0.0);
-    CHECK(reason(c) == rt::error::not_converged);
+    CHECK(c == failed(rt::error::not_converged));
     CHECK(nc == 1 + 212);
     // Halley follows Newton there (its correction points against Newton's step), Secant escapes.
     CHECK(reason(rt::solve<rt::Halley>(cycle, 0.0)) == rt::error::not_converged);
@@ -340,6 +347,38 @@ TEST_CASE("roots: open methods, failures")
     CHECK(brackets(rt::solve<rt::Newton>(ln, 1e-13), 1e-12, 2.5e-28)); // from below it converges
 
     CHECK(std::format("{}", rt::error::not_converged) == "not_converged");
+}
+
+// What best holds from a guess (docs/PHASE10.1_API.md, Behaviour C): nothing before two iterates show a sign change,
+// and from then on the best point of the bracket they found.
+TEST_CASE("roots: open methods, the best point of a failure")
+{
+    // No sign change: x^2 + 1 is positive everywhere, so the solve ends in not_converged with no best.
+    CHECK(rt::solve<rt::Newton>([](double x) { return std::pair{ x * x + 1.0, 2.0 * x }; }, 0.5)
+          == failed(rt::error::not_converged));
+    // fn not finite at the first iterate, before any sign change: non_finite with no best. ln x from 1e-11 with the
+    // root 1e-12 scaled out: Newton's first step, -x ln(x / 1e-12) = -2.3e-11, lands below 0, where the logarithm
+    // is NaN, and the one value before it gives no sign change.
+    auto const ln = [](double x) { return std::tuple{ std::log(x / 1e-12), 1.0 / x, -1.0 / (x * x) }; };
+    CHECK(rt::solve<rt::Newton>(ln, 1e-11) == failed(rt::error::non_finite));
+
+    // A sign change found, then fn not finite inside it: non_finite with a best. x - 0.5 with a hole of NaN around
+    // its root, and a slope of one half in place of 1, which makes Newton's step from 0 twice too long:
+    // 0 - (-0.5) / 0.5 = 1, where fn is 0.5. The iterates 0 and 1 show a sign change, so solve() holds the bracket
+    // [0, 1], and every point strictly inside it that could split it evenly, by bisection or by the line through
+    // the two ends, is 0.5, in the hole. The best is then a point of [0, 1] with the bound of the rule: the smaller
+    // of the width, 1, and the distance to the farther end, so at least that distance and at most 1. The sign
+    // change, anywhere in the hole, lies within it: 0.5, the root without the hole, is checked.
+    auto const hole = [](double x) { return std::pair{ nxx::math::abs(x - 0.5) < 0.1 ? dnan : x - 0.5, 0.5 }; };
+    auto const r = rt::solve<rt::Newton>(hole, 0.0);
+    CHECK(reason(r) == rt::error::non_finite);
+    REQUIRE((!r && r.error().best));
+    rt::Root<double> const best = *r.error().best;
+    CHECK(0.0 <= best.value);
+    CHECK(best.value <= 1.0);
+    CHECK(best.abs_error >= std::max(best.value, 1.0 - best.value));
+    CHECK(best.abs_error <= 1.0);
+    CHECK(nxx::math::abs(best.value - 0.5) <= best.abs_error);
 }
 
 namespace {

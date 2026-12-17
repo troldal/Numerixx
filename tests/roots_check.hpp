@@ -83,8 +83,16 @@ namespace roots_check {
     constexpr std::unexpected<rt::Failure<T>> failed(rt::error reason)
     { return std::unexpected(rt::Failure<T>{ .reason = reason, .best = std::nullopt }); }
 
-    // The reason of a failure that may hold a best (fn not finite at a point a method tried, invalid_step,
-    // not_converged), and no reason for a success: the cases on what best holds compare the whole Failure.
+    // A failure that holds a best, to compare a result of solve() with: the point and its bound, each derived by
+    // hand beside the case that names them (Behaviour C), never read off a run.
+    template<typename T = double>
+    constexpr std::unexpected<rt::Failure<T>>
+        failed_at(rt::error reason, std::type_identity_t<T> const &value, std::type_identity_t<T> const &abs_error)
+    { return std::unexpected(rt::Failure<T>{ .reason = reason, .best = rt::Root<T>{ value, abs_error } }); }
+
+    // The reason alone of a failure that may hold a best (fn not finite at a point a method tried, invalid_step,
+    // not_converged), and no reason for a success: for the cases whose subject is the reason. The cases on what
+    // best holds compare the whole Failure.
     template<typename V, typename T>
     constexpr std::optional<rt::error> reason(std::expected<V, rt::Failure<T>> const &r)
     {

@@ -25,37 +25,48 @@ namespace {
 
     // ---- A scripted method: its steps come from a list ------------------------------------------------------------
 
-    // advance past the list's end returns no_sign_change, an error no loop branch produces, so a script too short
-    // shows in a test; fail_at makes that advance return not_converged instead.
+    // advance past the list's end returns no_sign_change, a reason the protocol does not allow a method, so a script
+    // too short shows in a test as invalid_step; fail_at makes that advance return fail_with instead, not_converged
+    // unless a case sets it; start_fails makes start return that reason. The members keep the protocol's type, the
+    // enumeration (Q4).
     template<std::size_t N>
     struct Script
     {
         std::array<rt::Step<double>, N> steps;
         int fail_at = -1;
+        rt::error fail_with = rt::error::not_converged;
+        std::optional<rt::error> start_fails{};
 
         struct State
         {
             std::array<rt::Step<double>, N> steps;
             std::size_t next = 0;
             int fail_at = -1;
+            rt::error fail_with = rt::error::not_converged;
             rt::Step<double> step{};
         };
 
         template<typename F>
         constexpr std::expected<State, rt::error>
             start(F & /*fn*/, rt::Start<double> const & /*start*/, rt::Tolerance<double> const & /*tolerance*/) const
-        { return State{ steps, 1, fail_at, steps[0] }; }
+        {
+            if (start_fails) return std::unexpected(*start_fails);
+            return State{ steps, 1, fail_at, fail_with, steps[0] };
+        }
 
         template<typename F>
         constexpr std::expected<State, rt::error>
             start(F & /*fn*/, double const & /*guess*/, rt::Tolerance<double> const & /*tolerance*/) const
-        { return State{ steps, 1, fail_at, steps[0] }; }
+        {
+            if (start_fails) return std::unexpected(*start_fails);
+            return State{ steps, 1, fail_at, fail_with, steps[0] };
+        }
 
         template<typename F>
         constexpr std::expected<void, rt::error>
             advance(F & /*fn*/, State &s, rt::Tolerance<double> const & /*tolerance*/) const
         {
-            if (static_cast<int>(s.next) == s.fail_at) return std::unexpected(rt::error::not_converged);
+            if (static_cast<int>(s.next) == s.fail_at) return std::unexpected(s.fail_with);
             if (s.next >= N) return std::unexpected(rt::error::no_sign_change);
             s.step = s.steps[s.next++];
             return {};
@@ -199,9 +210,11 @@ namespace {
                     .error()
                     .reason
                 == error::invalid_step,
-            // An error from advance is returned as it is.
+            // not_converged from advance is returned as it is; a reason the protocol does not allow a method, here
+            // no_sign_change, is the method breaking the contract: invalid_step (Q4; roots:protocol:best has the
+            // cases).
             on_unit(Script<3>{ .steps = { s0, s1, s2 }, .fail_at = 1 }).error().reason == error::not_converged,
-            on_unit(Script<1>{ .steps = { s0 } }).error().reason == error::no_sign_change,
+            on_unit(Script<1>{ .steps = { s0 } }).error().reason == error::invalid_step,
             // The caller's bracket is the validated one: on [-1, 1] zero first halves it to [0, 1] (fn(0) = -0.5),
             // so a step reaching below 0 is outside it.
             rt::solve(
@@ -305,6 +318,177 @@ namespace {
     }
 
     static_assert(std::ranges::all_of(guess_cases(), [](bool b) { return b; }));
+
+    // ---- What a failure's best holds, and the reasons a method may return (docs/PHASE10.1_API.md, Behaviour C) -----
+
+    // The scripted steps follow fn = x - 0.625 on [0, 1], whose values at these points are exact. Every distance
+    // below is exact too (a distance from 0; a difference of two positive numbers that is at most the smaller of
+    // them), so each expected Root is derived by hand from the rule of Behaviour C, never read off a run:
+    // - the seed, before any step: fn(0) = -0.625 and fn(1) = 0.375, so the end with the smaller |fn| is 1, and its
+    //   bound is the width of [0, 1]: Root{1, 1};
+    // - b0, the bracket [0, 1] with the point 0.5: the width is 1 and the point is 0.5 from either end, so the bound
+    //   is the smaller of the two, 0.5: Root{0.5, 0.5};
+    // - b1, the bracket [0.5, 1] with the point 0.75: the width is 0.5 and the point is 0.25 from either end:
+    //   Root{0.75, 0.25}. The root 0.625 lies 0.125 from 0.75, within the bound.
+    // With abs_tol = 1e-3 neither step meets the request, so the loop goes on to the next.
+    constexpr auto five_eighths_off = [](double x) { return x - 0.625; };
+    constexpr rt::Step<double> b0{ .lower = 0.0, .f_lower = -0.625, .upper = 1.0, .f_upper = 0.375, .point = 0.5 };
+    constexpr rt::Step<double> b1{ .lower = 0.5, .f_lower = -0.125, .upper = 1.0, .f_upper = 0.375, .point = 0.75 };
+    // One iterate at the guess 0.25, where fn is -0.375: a step without a sign change.
+    constexpr rt::Step<double> u0{ .lower = 0.25, .f_lower = -0.375, .upper = 0.25, .f_upper = -0.375, .point = 0.25 };
+
+    template<std::size_t N>
+    constexpr std::expected<rt::Root<double>, rt::Failure<double>> bracketed(Script<N> const &m)
+    { return rt::solve(m, five_eighths_off, unit, { .abs_tol = 1e-3 }); }
+
+    template<std::size_t N>
+    constexpr std::expected<rt::Root<double>, rt::Failure<double>> guessed(Script<N> const &m)
+    { return rt::solve(m, five_eighths_off, 0.25, { .abs_tol = 1e-3 }); }
+
+    // The start u0, the bracketed step b1, then steps without a sign change up to one past the cap: the sign change
+    // b1 found is left behind, and the cap ends the solve.
+    constexpr Script<double_cap + 2> sign_change_then_cap()
+    {
+        Script<double_cap + 2> m{};
+        m.steps[0] = u0;
+        m.steps[1] = b1;
+        for (std::size_t i = 2; i < m.steps.size(); ++i) m.steps[i] = u0;
+        return m;
+    }
+
+    constexpr std::array<bool, 30> best_cases()
+    {
+        using rt::error;
+        using rt::Step;
+        constexpr auto second = [](error reason) { return failed_at(reason, 0.75, 0.25); }; // b1's best
+        constexpr auto seed = [](error reason) { return failed_at(reason, 1.0, 1.0); };
+        return {
+            // The contract broken after two bracketed steps: invalid_step, with the best of the second step, the
+            // last that passed the checks. A third step not nested in the second (its lower end below 0.5), one
+            // whose point is outside its ends, and one that lost the sign change.
+            bracketed(Script<3>{ .steps = { b0, b1,
+                                     Step<double>{ .lower = 0.25,
+                                         .f_lower = -0.375,
+                                         .upper = 1.0,
+                                         .f_upper = 0.375,
+                                         .point = 0.5 } } })
+                == second(error::invalid_step),
+            bracketed(Script<3>{ .steps = { b0, b1,
+                                     Step<double>{ .lower = 0.5,
+                                         .f_lower = -0.125,
+                                         .upper = 0.75,
+                                         .f_upper = 0.125,
+                                         .point = 0.875 } } })
+                == second(error::invalid_step),
+            bracketed(Script<3>{ .steps = { b0, b1,
+                                     Step<double>{ .lower = 0.5,
+                                         .f_lower = 0.125,
+                                         .upper = 0.75,
+                                         .f_upper = 0.125,
+                                         .point = 0.75 } } })
+                == second(error::invalid_step),
+            // A step that holds a number that is not finite: non_finite, with the same best.
+            bracketed(Script<3>{ .steps = { b0, b1,
+                                     Step<double>{ .lower = 0.5,
+                                         .f_lower = -0.125,
+                                         .upper = 0.75,
+                                         .f_upper = dnan,
+                                         .point = 0.75 } } })
+                == second(error::non_finite),
+            // After one bracketed step only, the best is that step's: the best is the last checked step's, not the
+            // second's by position.
+            bracketed(Script<2>{ .steps = { b0,
+                                     Step<double>{ .lower = 0.5,
+                                         .f_lower = -0.125,
+                                         .upper = 0.75,
+                                         .f_upper = 0.125,
+                                         .point = 0.875 } } })
+                == failed_at(error::invalid_step, 0.5, 0.5),
+            // A first step that fails the checks, before any step passed them: the seed.
+            bracketed(Script<1>{ .steps = { Step<double>{ .lower = 0.0,
+                                     .f_lower = -0.625,
+                                     .upper = 1.0,
+                                     .f_upper = 0.375,
+                                     .point = 2.0 } } })
+                == seed(error::invalid_step),
+
+            // advance fails after two bracketed steps. The two reasons the protocol allows a method pass through,
+            // with the best of the second step, kept before advance was called.
+            bracketed(Script<3>{ .steps = { b0, b1, b1 }, .fail_at = 2 }) == second(error::not_converged),
+            bracketed(Script<3>{ .steps = { b0, b1, b1 }, .fail_at = 2, .fail_with = error::non_finite })
+                == second(error::non_finite),
+            // Any other reason is the method breaking the contract (Q4): invalid_step, with the best kept.
+            // invalid_argument would say that fn was not called, and no_sign_change that no bracket was checked.
+            bracketed(Script<3>{ .steps = { b0, b1, b1 }, .fail_at = 2, .fail_with = error::invalid_argument })
+                == second(error::invalid_step),
+            bracketed(Script<3>{ .steps = { b0, b1, b1 }, .fail_at = 2, .fail_with = error::no_sign_change })
+                == second(error::invalid_step),
+            bracketed(Script<3>{ .steps = { b0, b1, b1 }, .fail_at = 2, .fail_with = error::invalid_step })
+                == second(error::invalid_step),
+            bracketed(Script<2>{ .steps = { b0, b1 } }) == second(error::invalid_step), // past the script's end
+
+            // start fails on a bracket: the seed, the end of the validated bracket with the smaller |fn| and the
+            // bound on the width. The same filter applies to start's reason.
+            bracketed(Script<1>{ .steps = { b0 }, .start_fails = error::not_converged })
+                == seed(error::not_converged),
+            bracketed(Script<1>{ .steps = { b0 }, .start_fails = error::non_finite }) == seed(error::non_finite),
+            bracketed(Script<1>{ .steps = { b0 }, .start_fails = error::invalid_argument })
+                == seed(error::invalid_step),
+            bracketed(Script<1>{ .steps = { b0 }, .start_fails = error::no_sign_change })
+                == seed(error::invalid_step),
+            // The lower end where |fn| is smaller there: x - 0.375, with fn(0) = -0.375 and fn(1) = 0.625.
+            rt::solve(Script<1>{ .steps = { b0 }, .start_fails = error::not_converged },
+                [](double x) { return x - 0.375; },
+                unit)
+                == failed_at(error::not_converged, 0.0, 1.0),
+            // The lower end where the two |fn| tie: x - 0.5, with fn(0) = -0.5 and fn(1) = 0.5.
+            rt::solve(Script<1>{ .steps = { b0 }, .start_fails = error::not_converged }, half_off, unit)
+                == failed_at(error::not_converged, 0.0, 1.0),
+            // A bracket away from 0: x - 2.25 on [2, 3], with fn(2) = -0.25 and fn(3) = 0.75: the end 2, and the
+            // width 1, exact since it is smaller than both ends.
+            rt::solve(Script<1>{ .steps = { b0 }, .start_fails = error::not_converged },
+                [](double x) { return x - 2.25; },
+                rt::Bracket{ .lower = 2.0, .upper = 3.0 })
+                == failed_at(error::not_converged, 2.0, 1.0),
+            // A bracket around 0: the seed comes from the bracket after zero first, not from the caller's ends. On
+            // [-1, 1], fn(0) = -0.625 has the sign of fn(-1) = -1.625, so the bracket becomes [0, 1]: Root{1, 1},
+            // where the caller's ends would give the width 2.
+            rt::solve(Script<1>{ .steps = { b0 }, .start_fails = error::not_converged },
+                five_eighths_off,
+                rt::Bracket{ .lower = -1.0, .upper = 1.0 })
+                == seed(error::not_converged),
+
+            // From a guess there is no seed: a start that fails gives no best, with the same filter.
+            guessed(Script<1>{ .steps = { u0 }, .start_fails = error::not_converged })
+                == failed(error::not_converged),
+            guessed(Script<1>{ .steps = { u0 }, .start_fails = error::non_finite }) == failed(error::non_finite),
+            guessed(Script<1>{ .steps = { u0 }, .start_fails = error::invalid_argument })
+                == failed(error::invalid_step),
+            guessed(Script<1>{ .steps = { u0 }, .start_fails = error::no_sign_change })
+                == failed(error::invalid_step),
+            // Before any sign change, a failure holds no best: advance failing, and the cap.
+            guessed(Script<3>{ .steps = { u0, u0, u0 }, .fail_at = 2 }) == failed(error::not_converged),
+            from(unbracketed_then_s2<double_cap + 1>()) == failed(error::not_converged),
+            // A sign change found from a guess and left behind by the steps after it is kept: the bracket b1 still
+            // holds a sign change of fn. At the cap: not_converged, with b1's best.
+            guessed(sign_change_then_cap()) == second(error::not_converged),
+            // The same after the sign change was left behind once: a broken step, and a reason the protocol does
+            // not allow.
+            guessed(Script<4>{ .steps = { u0, b1, u0,
+                                   Step<double>{ .lower = 0.25,
+                                       .f_lower = -0.375,
+                                       .upper = 0.5,
+                                       .f_upper = -0.125,
+                                       .point = 0.75 } } })
+                == second(error::invalid_step),
+            guessed(Script<4>{ .steps = { u0, b1, u0, u0 }, .fail_at = 3, .fail_with = error::invalid_argument })
+                == second(error::invalid_step),
+            // A later sign change replaces the best: u0, b0, u0, b1, then advance fails. b0 found first, b1 last.
+            guessed(Script<5>{ .steps = { u0, b0, u0, b1, u0 }, .fail_at = 4 }) == second(error::not_converged),
+        };
+    }
+
+    static_assert(std::ranges::all_of(best_cases(), [](bool b) { return b; }));
 
     // ---- Observing changes nothing, for every method on a bracket, named and as a value -----------------------------
 
@@ -1007,6 +1191,16 @@ TEST_CASE("roots:protocol:failure")
     auto const r = rt::solve<rt::Brent>([](double x) { return x * x - 2.0; }, rt::Bracket{ 2.0, 3.0 });
     REQUIRE(!r.has_value());
     CHECK(std::format("no root: {}", r.error()) == "no root: no_sign_change");
+}
+
+TEST_CASE("roots:protocol:best")
+{
+    // The constant-evaluation cases again at run time.
+    auto const cases = best_cases();
+    for (std::size_t i = 0; i < cases.size(); ++i) {
+        INFO("best case ", i);
+        CHECK(cases[i]);
+    }
 }
 
 TEST_CASE("roots:protocol:guess")
