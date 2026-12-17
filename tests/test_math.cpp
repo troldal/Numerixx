@@ -254,11 +254,13 @@ namespace {
 
     // The index N is accepted, or refused, alike in the six types the algorithms are tested in.
     template<int N>
-    constexpr bool accepted_in_every_type = takes_root<N, float> && takes_root<N, double> && takes_root<N, long double>
-                                            && takes_root<N, bin50> && takes_root<N, bin50_et> && takes_root<N, dec50>;
+    constexpr bool accepted_in_every_type =
+        takes_root<N, float> && takes_root<N, double> && takes_root<N, long double> && takes_root<N, bin50>
+        && takes_root<N, bin50_et> && takes_root<N, dec50>;
     template<int N>
-    constexpr bool refused_in_every_type = !takes_root<N, float> && !takes_root<N, double> && !takes_root<N, long double>
-                                           && !takes_root<N, bin50> && !takes_root<N, bin50_et> && !takes_root<N, dec50>;
+    constexpr bool refused_in_every_type =
+        !takes_root<N, float> && !takes_root<N, double> && !takes_root<N, long double> && !takes_root<N, bin50>
+        && !takes_root<N, bin50_et> && !takes_root<N, dec50>;
 
 } // namespace
 

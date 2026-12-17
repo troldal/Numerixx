@@ -83,6 +83,23 @@ The rule for the `error` entries of every module: the user's decisions of Phase 
   `max()` and `root_epsilon` a positive `epsilon()`. This rejects rationals such as `cpp_rational`, whose epsilon is 0
   (the scaling loop never ended). The concept is not split into arithmetic and default-step parts: exact types have no
   current use, and even the explicit-step derivative needs `isfinite`.
+- Beyond the syntax, the algorithms assume three properties of T's arithmetic, short of overflow and underflow. No
+  requirement can express them (no expression tells an exact product from a rounded one), so they are documented
+  beside `nxx::real`, in the words of `docs/PHASE10.1_API.md` (Public API, math.hpp; D-19), and the comment under it
+  names the code that relies on each:
+  - Multiplying and dividing by the radix are exact: only the exponent changes. `higham2002accuracy` (ch. 2, the
+    floating-point number system and its rounding); for the built-in types `ieee2019standard`.
+  - Negation is exact, and rounding is symmetric: an operation on negated operands gives the negated result. The
+    same two works.
+  - A difference x - y with y / 2 <= x <= 2 y is exact, Sterbenz's lemma: `sterbenz1974floating` (Theorem 4.3.1);
+    also `higham2002accuracy` (Theorem 2.5).
+
+  The keys are those of `docs/references.bib`, where the three entries are marked UNVERIFIED: the two theorem
+  numbers are the deriv book's (`docs/deriv-book/reviews/R1-evidence.md`), and the place where Higham or the standard
+  states the first two properties has not been read; the source check at the phase's verification reads them. The
+  axioms are documented and not tested (the user's answer to Q10): a test of them would test the built-in arithmetic
+  or Boost's, not the library. A test for the multiprecision types, with references in the same radix, is deferred
+  (`docs/PHASE10.1_API.md`, Deferred).
 - The helpers in `nxx::math` (`abs`, `isfinite`, `root_epsilon`) use only comparisons and `+ - * /`. Why:
   - `<cmath>` is not constexpr for most functions in C++23 and does not accept user types.
   - ccmath (v0.3.0) failed on em++ and on llvm-mingw's libc++, and supports only the built-in floating types.

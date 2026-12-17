@@ -64,9 +64,37 @@ namespace nxx {
      * operations mean is not checked: a type that models the concept in syntax only gives wrong results, and no error
      * tells you so.
      *
+     * Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and underflow:
+     * - Multiplying and dividing by `radix` are exact: only the exponent changes. The overflow checks of nxx::deriv
+     *   (is a + b within max, is q b within max) and root_epsilon() rely on it.
+     * - Negation is exact, and rounding is symmetric: the result of an operation on negated operands is the negated
+     *   result. `BackwardRidders` differentiates fn(-t) on it.
+     * - A difference x - y with y / 2 <= x <= 2 y is exact (Sterbenz's lemma). The differences of nxx::deriv divide
+     *   by the distance between the points that were formed, and the distance bounds of nxx::roots rely on it.
+     *
+     * The built-in types hold these (IEEE 754). A type that breaks the first or the third still compiles, and its
+     * results lose the documented bounds; one whose rounding is not symmetric moves `BackwardRidders`' points by an
+     * ulp.
+     *
      * @tparam T The candidate type.
+     *
+     * @par Reference
+     * Sterbenz (1974), Floating-Point Computation, Theorem 4.3.1: the lemma. Higham (2002), Accuracy and Stability
+     * of Numerical Algorithms, 2nd ed., ch. 2: floating-point numbers and their rounding; the lemma is its Theorem
+     * 2.5. IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic: the formats and the rounding of the
+     * built-in types.
+     *
      * @since 2.0
      */
+    // The arithmetic the comment above assumes cannot be written as a requirement: no expression tells an exact
+    // product from a rounded one. Where the code relies on each part: on exact scaling by the radix, the overflow
+    // checks detail::sum_fits and detail::product_fits of nxx::deriv and the scaling of epsilon in root_epsilon; on
+    // exact negation and symmetric rounding, the mirrored call of BackwardRidders in deriv's
+    // detail::derivative_with_step; on Sterbenz's lemma, deriv's differences over the points as evaluated
+    // (detail::difference, detail::second_difference) and the bounds of nxx::roots (detail::distance_bound,
+    // detail::sum_fits). They are documented and not tested: a test of them would test T's arithmetic, not this
+    // library.
+    //
     // Constructible from int, because constants are written T(1), T(2): a double literal would silently lose precision
     // in a wider type. The operators' results need only convert to T, because Boost.Multiprecision with expression
     // templates returns an expression object from a + b, not a T. The numeric_limits members are those deriv, roots and
@@ -189,7 +217,8 @@ namespace nxx {
          * constexpr double h = nxx::math::root_epsilon<3, double>(); // 6.0554544523933e-06, the cube root of 2^-52
          * @endcode
          *
-         * @tparam N The index of the root, at least 2; a smaller N does not compile.
+         * @tparam N The index of the root, at least 2; a smaller N does not satisfy the constraint, so the call does
+         *     not compile.
          * @tparam T The real type whose epsilon is taken.
          * @return eps^(1/N) (@f$\epsilon^{1/N}@f$), where eps is std::numeric_limits<T>::epsilon().
          *
@@ -205,11 +234,13 @@ namespace nxx {
          * @since 2.0
          */
         // Epsilon is first scaled into (radix^-N, 1] by powers of radix^N, which is exact. Newton's iteration for the
-        // N-th root of the scaled value then starts at 1, above the root, and decreases until rounding stops it.
+        // N-th root of the scaled value then starts at 1, above the root, and decreases until rounding stops it. N is
+        // constrained, not asserted in the body: a bad index then fails at the call, and a caller's own constraint can
+        // test the expression.
         template<int N, real T>
+        requires (N >= 2)
         constexpr T root_epsilon()
         {
-            static_assert(N >= 2);
             T const radix = static_cast<T>(std::numeric_limits<T>::radix);
 
             // Multiplying by a power of the radix changes only the exponent, so scaled and scale stay exact, and eps =

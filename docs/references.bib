@@ -4,3 +4,50 @@
 % Keys: <firstauthor><year><firstword>, lower case, e.g. brent1973algorithms.
 %
 % Started 2026-12-12. The citations already in docs/<module>/design.md move here when a phase touches the module.
+
+% ---------------------------------------------------------------- floating-point arithmetic
+% The arithmetic the algorithms assume of a real type: the comment of nxx::real in math.hpp, and docs/design.md,
+% Real types (Phase 10.1, D-19). The three works are those of docs/deriv-book/refs.bib (higham2002, sterbenz1974,
+% ieee754-2019), whose fields that book's review checked against catalogue records
+% (docs/deriv-book/reviews/R1-evidence.md); both DOIs were checked against Crossref's records again on 2026-12-17.
+% No zotero_key: the Zotero library was not searched when the entries were written. Each stays UNVERIFIED until the
+% source check has read the places docs/design.md cites.
+
+% The lemma is Theorem 4.3.1 with its corollary, p. 138 (the book's record). No DOI: that record holds none.
+@book{sterbenz1974floating,
+  author    = {Sterbenz, Pat H.},
+  title     = {Floating-Point Computation},
+  series    = {Prentice-Hall Series in Automatic Computation},
+  publisher = {Prentice-Hall},
+  address   = {Englewood Cliffs, NJ},
+  year      = {1974},
+  isbn      = {0-13-322495-3},
+  note      = {UNVERIFIED}
+}
+
+% Chapter 2 is on floating-point arithmetic; its Theorem 2.5 is Sterbenz's lemma (seen by the book's review).
+@book{higham2002accuracy,
+  author    = {Higham, Nicholas J.},
+  title     = {Accuracy and Stability of Numerical Algorithms},
+  edition   = {2},
+  publisher = {Society for Industrial and Applied Mathematics},
+  address   = {Philadelphia},
+  year      = {2002},
+  doi       = {10.1137/1.9780898718027},
+  note      = {UNVERIFIED}
+}
+
+% The formats and the rounding rule of the built-in types. A corporate author, so the key takes the first word of
+% the title after the institute's name.
+@techreport{ieee2019standard,
+  author      = {{IEEE}},
+  title       = {{IEEE} Standard for Floating-Point Arithmetic},
+  type        = {Standard},
+  number      = {IEEE Std 754-2019 (Revision of IEEE 754-2008)},
+  institution = {Institute of Electrical and Electronics Engineers},
+  address     = {Piscataway, NJ},
+  year        = {2019},
+  isbn        = {978-1-5044-5924-2},
+  doi         = {10.1109/IEEESTD.2019.8766229},
+  note        = {UNVERIFIED}
+}
