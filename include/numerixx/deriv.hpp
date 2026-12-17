@@ -68,8 +68,9 @@ namespace nxx::deriv {
 
         /**
          * An extrapolation method ran out of levels, or reached the resolution of x, before its estimate could be
-         * trusted. Failure::best holds the last estimate it reached, whose abs_error is at least |value| / 4: use it
-         * only if that error is acceptable. The stencils never return it.
+         * trusted. Failure::best holds the last estimate it reached, whose abs_error is at least |value| / 4 as
+         * computed in T (rounded, so in a decimal type it may fall short of the exact quarter by an ulp): use it only
+         * if that error is acceptable. The stencils never return it.
          */
         not_converged,
 
@@ -159,7 +160,8 @@ namespace nxx::deriv {
          * @brief The untrusted estimate, with its error estimate; filled exactly when reason is
          * error::not_converged, and never by a stencil.
          *
-         * Its abs_error is at least |value| / 4: compare it with the accuracy you need before you use value.
+         * Its abs_error is at least |value| / 4 as computed in T (rounded, so in a decimal type it may fall short of
+         * the exact quarter by an ulp): compare it with the accuracy you need before you use value.
          *
          * @since 2.0
          */
@@ -2057,8 +2059,9 @@ namespace nxx::deriv {
      * - error::non_finite if a difference, term, sum or quotient of the rule would overflow.
      * - error::not_converged if an extrapolation method ran out of levels, or reached the resolution of x, before
      *   it had a result it trusts: fn varies on a scale below the steps it could try, as at a jump or close to a
-     *   singularity. Failure::best then holds the last result it reached, whose abs_error is at least |value| / 4.
-     *   A stencil never returns it.
+     *   singularity. Failure::best then holds the last result it reached, whose abs_error is at least |value| / 4
+     *   as computed in T (rounded, so in a decimal type it may fall short of the exact quarter by an ulp). A stencil
+     *   never returns it.
      *
      * @par Complexity
      * A stencil calls fn once per node (see the method). `Ridders` calls it at most 64 to 129 times, and the one-sided
