@@ -718,7 +718,7 @@ numbers in the boxes are those of 6210a6d.
 
 **Step 3. deriv: `Failure`, `not_converged`, `invalid_argument`** (D-01, D-02, D-05, D-06, D-07, D-08)
 
-Implemented on 2026-12-17 in Plan 10.1-05, commits 2ef1a47 and 9e09b3f (`Failure` and the refusals: tests, then the
+Done on 2026-12-17 in Plan 10.1-05, commits 2ef1a47 and 9e09b3f (`Failure` and the refusals: tests, then the
 header), 9d9b4cd and e8c5f2a (the one check of a step and the walk before fn: tests, then the header), 770d9bd and
 188ff7a (`not_converged` with `best`: tests, then the header), 5724342 (the demo, the manual's examples and the
 book's examples), 07c1994 (two findings of the static analysis in the new tests), fa5ba9e (the generated case on
@@ -767,7 +767,11 @@ t / (1 + t^2)) and 7b15b6d (the text). The line numbers in the boxes are those o
       finding, after 07c1994. No file under `docs/deriv-book/chapters` and no PDF changed: the book's text waits
       for Phase 12, and the snippet of `03-rounding-step.cpp` it quotes now prints `invalid_argument`)
 - [x] The GCC test gate (`sh .planning/scripts/test.sh`): "100% tests passed out of 74" at 7b15b6d
-- [ ] The user's approval
+- [x] The user's approval ("approved", 2026-12-17, at the checkpoint of Plan 10.1-05; with it what the step added
+      beyond its lists: `unconverged()` in `tests/deriv_check.hpp`, the closed-form cases beyond the plan's (the
+      levels' budget pinned in double, the one-sided jump), `CountedJump` in `tests/test_onesided.cpp`, the change
+      of `docs/deriv-book/tools/generate_data.cpp` that lets it compile, the two suppressions, and the manual's
+      added sentences. Four defaults were accepted with it, listed after the decisions below)
 
 Decided by the user on 2026-12-17, at the checkpoint after the walk (e8c5f2a):
 - **The generated case's claim, and the code kept.** The claim "for fn finite and far from overflow, never
@@ -780,6 +784,17 @@ Decided by the user on 2026-12-17, at the checkpoint after the walk (e8c5f2a):
 - Above f', the refusals run for two rules of each family in long double and the multiprecision types, and one in
   float; all 17 rules in double.
 - The header's comment on `not_converged` does not name Q12.
+
+Accepted by the user on 2026-12-17, with the approval of the step:
+- **The book's chapter 3 disagrees with its listing until Phase 12.** `docs/deriv-book/chapters/03-rounding.tex`
+  says `error::non_finite` (lines 238 and 254) where the snippet `too-small` of `03-rounding-step.cpp`, which it
+  quotes, now prints `invalid_argument`. The text follows in Phase 12 (Q6); the book's PDF is neither rebuilt nor
+  released before then.
+- **The book's data generator** (`docs/deriv-book/tools/generate_data.cpp`) compiles and was not run. How it counts
+  a `not_converged` is left to Phase 12, with the regeneration of the data.
+- **The manual's new sentences** are accepted as written (`deriv/handle-failures.md` at 496 of 500 words, the
+  overview at 647 of 700, `basics.md` at 1916) and are reviewed with the sentences of Steps 1 and 2.
+- **The toolchains beyond GCC** are left to the close's five-toolchain check.
 
 **Step 4. deriv: `Options` and `derivative_of(fn, options)`, the reasons** (D-10, D-11, D-12, D-13, D-14, D-17)
 - [ ] `Options<T>`; the two `derivative` overloads over the one body, `detail::derivative_default` removed;
