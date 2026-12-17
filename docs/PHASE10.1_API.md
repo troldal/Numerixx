@@ -851,7 +851,17 @@ under cl). The line numbers in the boxes are those of the header at cd0e384.
       MSVC cl 19.52, as the plan asks (`.planning/scripts/msvc.bat cl`): "100% tests passed out of 74" at 8e47254,
       the demo and the manual's and the book's examples among its targets; and under clang-cl 22
       (`msvc.bat clang-cl`): "100% tests passed out of 74". Clang and Emscripten are left to the close
-- [ ] The user's approval
+- [x] The user's approval ("approved", 2026-12-17, at the checkpoint of Plan 10.1-06; with it what the step added
+      beyond its lists: the assertions of `tests/test_callables.cpp` that name `Options<Narrow<11>>`, and the fourth
+      that states the consequence; the calls converted in `tests/deriv_check.hpp` and in
+      `docs/deriv-book/tools/generate_data.cpp`; the sentence of `docs/sphinx/deriv/step.md`; the comments of
+      `tests/CMakeLists.txt` and `tests/precision_warning.cpp`; the extra checks of
+      `docs/sphinx/examples/deriv_derivative_of.cpp`; the wrapped lines; 67e96f9, amended once before the next commit; the renames in
+      `tests/test_quadrature_protocol.cpp`, `tests/test_roots_open.cpp` and `tests/test_roots_protocol.cpp`; the
+      helpers and the 12 `static_assert`s of `tests/test_orders.cpp`; `deriv_check::evaluates_at_largest`; the
+      bullet of `docs/deriv/design.md` on cl's constant evaluation; the deferred items 8 and 9. It also covers the
+      plan's acceptance check for the parameter's approved spelling, which the spelling for cl replaces. Seven
+      defaults were accepted with it, listed after the findings below)
 
 Decided by the user on 2026-12-17, at the checkpoint after the removal (f072234), where the first build under cl
 since 2026-12-15 had failed:
@@ -904,17 +914,25 @@ What the build under MSVC cl found (cl 19.52, toolset 14.52.37025, `/W4 /WX /per
   to their run-time cases, which pass (`deriv_check::evaluates_at_largest`); the other compilers still check them
   at compile time. The header is not changed: see the question below, and `docs/deriv/design.md`.
 
-Open at the approval of the step:
-- **Whether the header should avoid that sum**, so that a float x at the largest value is an error value in a
-  constant expression under cl too. It would need a branch at each place a point is formed (the stencils' points,
-  the two-node rules, the levels of Ridders and the check of a step), or a rule that refuses x at the largest value,
-  which is a change of behaviour for every type. Recommended: leave the header, and state the exception in
-  `derivative`'s "Constant evaluation" paragraph, which names only GCC's, with the next change of the header's text.
+Accepted by the user on 2026-12-17, with the approval of the step (the two questions the step left open, then five
+defaults):
+- **The header does not avoid that sum.** Making a float x at the largest value an error value in a constant
+  expression under cl too would need a branch at each place a point is formed (the stencils' points, the two-node
+  rules, the levels of Ridders and the check of a step), or a rule that refuses x at the largest value, which is a
+  change of behaviour for every type. The code stays as it is.
+- **`derivative`'s "Constant evaluation" paragraph**, which names only GCC's exception, gets its sentence on cl with
+  the next change of the header's text (`deferred-items.md`, item 9).
 - **A user's name at namespace scope draws C4459 from a local of the headers**, under cl with `/W4` when the headers
   are not included as external ones: a scratch file with a constant named `largest` drew it at five places of
-  `deriv.hpp` (`fits` among them). Recommended: no change in this phase; the backlog, with the choice between
-  renaming nothing and stating in the manual that the headers are included as system headers
+  `deriv.hpp` (`fits` among them). No change in this phase: the backlog (ROADMAP.md, Build and tests), with the
+  choice between renaming nothing and stating in the manual that the headers are included as system headers
   (`deferred-items.md`, item 8).
+- **The `static_assert`s of `test_orders.cpp` stay split**; the tests' build gets no `/constexpr:steps` flag.
+- **The guard `deriv_check::evaluates_at_largest<T>()` is accepted**: cl does not check those calls at compile time,
+  and their run-time cases do.
+- **The tests' new names are accepted** (`dinf`, `refusal`, `br0` and `br1`, `straight`, `reached`, `every_central`
+  and so on).
+- **Clang and Emscripten** have not built the respelled parameter: the close's five-toolchain check.
 
 **Step 5. math.hpp and the versioning statement** (D-15, D-16, D-18, D-19)
 - [ ] `requires (N >= 2)`; the axioms beside `nxx::real`; their citations in `docs/references.bib`
