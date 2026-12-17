@@ -16,10 +16,13 @@
 #include <boost/multiprecision/cpp_dec_float.hpp>
 #include <doctest/doctest.h>
 
+#include <bit>
 #include <cmath>
 #include <concepts>
+#include <cstdint>
 #include <expected>
 #include <limits>
+#include <random>
 #include <numbers>
 #include <optional>
 #include <type_traits>
@@ -137,10 +140,16 @@ static_assert(failed(derivative<Ridders>(identity, qnan), dv::error::invalid_arg
 static_assert(failed(derivative<Ridders>(identity, inf), dv::error::invalid_argument));
 static_assert(failed(derivative<Ridders>(identity, -inf, 1.0), dv::error::invalid_argument));
 static_assert(failed(derivative<Ridders>(not_a_number, 1.0), dv::error::non_finite)); // never finite: 32 failing levels
+// A step that leaves no two consecutive levels is refused before fn is called (docs/PHASE10.1_API.md, Behaviour B).
 // Every step fails the overflow check.
-static_assert(failed(derivative<Ridders>(identity, dmax), dv::error::non_finite));
+static_assert(failed(derivative<Ridders>(identity, dmax), dv::error::invalid_argument));
 // h below the resolution of x at once.
-static_assert(failed(derivative<Ridders>(identity, 1.0, 1e-300), dv::error::non_finite));
+static_assert(failed(derivative<Ridders>(identity, 1.0, 1e-300), dv::error::invalid_argument));
+// The boundary, in double: with h = 2^-52 the first step passes (1 - 2^-52, 1 and 1 + 2^-52 differ) and the second,
+// 2^-53, does not (1 + 2^-53 is a tie and rounds to 1), so one level is all the step allows. With h = 2^-51 the steps
+// 2^-51 and 2^-52 both pass: for fn(x) = x both levels are exactly 1, and the tableau ends on their agreement.
+static_assert(failed(derivative<Ridders>(identity, 1.0, 0x1p-52), dv::error::invalid_argument));
+static_assert(derivative<Ridders>(identity, 1.0, 0x1p-51) == 1.0);
 
 // x that is not finite, and a step that is not positive and finite, are refused for every order, as invalid_argument
 // with an empty best and before fn is called: these compile only because fn is not called
@@ -185,6 +194,56 @@ static_assert(refuses_first<long double>(deriv_check::uncallable<long double>));
 static_assert(refuses_above_first<double>(deriv_check::uncallable<double>));
 static_assert(refuses_above_first<long double>(deriv_check::uncallable<long double>));
 static_assert(float_refusals_above_first(deriv_check::uncallable<float>));
+
+// A step that leaves no two consecutive levels is refused the same way, for every order (deriv_check.hpp says why
+// each of these steps leaves none): these compile only because fn is not called.
+namespace {
+
+    template<typename T, typename F>
+    constexpr bool refuses_step_first(F const &fn)
+    {
+        return deriv_check::extrapolation_refuses_step<Ridders, 1, T>(fn)
+               && (!std::numeric_limits<T>::is_iec559
+                   || deriv_check::extrapolation_refuses_at_boundary<Ridders, 1, T>(fn, 1));
+    }
+
+    template<typename T, typename F>
+    constexpr bool refuses_step_above_first(F const &fn)
+    {
+        bool const exact = std::numeric_limits<T>::is_iec559;
+        return deriv_check::extrapolation_refuses_step<Ridders, 2, T>(fn)
+               && deriv_check::extrapolation_refuses_step<Ridders, 3, T>(fn)
+               && deriv_check::extrapolation_refuses_step<Ridders, 4, T>(fn)
+               && (!exact || (deriv_check::extrapolation_refuses_at_boundary<Ridders, 2, T>(fn, 1)
+                              && deriv_check::extrapolation_refuses_at_boundary<Ridders, 3, T>(fn, 1)
+                              && deriv_check::extrapolation_refuses_at_boundary<Ridders, 4, T>(fn, 1)));
+    }
+
+    // float above f', spelled out as above: the step far below the resolution of 1, the boundary step, and x at the
+    // largest value, for each order from 2 to 4.
+    NUMERIXX_SILENCE_BEGIN
+    constexpr bool float_step_refusals_above_first(deriv_check::CountedIdentity<float> const &fn)
+    {
+        using deriv_check::refused;
+        constexpr float smallest = std::numeric_limits<float>::min();
+        constexpr float eps = std::numeric_limits<float>::epsilon();
+        constexpr float largest = std::numeric_limits<float>::max();
+        return refused(derivative<Ridders, 2>(fn, 1.0F, smallest)) && refused(derivative<Ridders, 2>(fn, 1.0F, eps))
+               && refused(derivative<Ridders, 2>(fn, largest))
+               && refused(derivative<Ridders, 3>(fn, 1.0F, smallest)) && refused(derivative<Ridders, 3>(fn, 1.0F, eps))
+               && refused(derivative<Ridders, 3>(fn, largest))
+               && refused(derivative<Ridders, 4>(fn, 1.0F, smallest)) && refused(derivative<Ridders, 4>(fn, 1.0F, eps))
+               && refused(derivative<Ridders, 4>(fn, largest));
+    }
+    NUMERIXX_SILENCE_END
+
+} // namespace
+static_assert(refuses_step_first<float>(deriv_check::uncallable<float>));
+static_assert(refuses_step_first<double>(deriv_check::uncallable<double>));
+static_assert(refuses_step_first<long double>(deriv_check::uncallable<long double>));
+static_assert(refuses_step_above_first<double>(deriv_check::uncallable<double>));
+static_assert(refuses_step_above_first<long double>(deriv_check::uncallable<long double>));
+static_assert(float_step_refusals_above_first(deriv_check::uncallable<float>));
 
 // Regression: the rounding floor of a large fn over a tiny step, eps 2e300 / 2e-300, overflows; it saturates at max,
 // and is computed for Ridders only, so the stencil result is a constant expression again.
@@ -354,11 +413,11 @@ TEST_CASE("ridders: failures, untrusted results and the level cap")
     // fn never finite: every level fails, and the cap ends it after 32 levels.
     CHECK(failed(derivative<Ridders>(counted(not_a_number), 1.0), dv::error::non_finite));
     CHECK(calls == 64);
-    // x = max: every step fails the overflow check, so fn is never called.
-    CHECK(failed(derivative<Ridders>(counted(identity), dmax), dv::error::non_finite));
+    // x = max: every step fails the overflow check, so the step is refused, and fn is never called.
+    CHECK(failed(derivative<Ridders>(counted(identity), dmax), dv::error::invalid_argument));
     CHECK(calls == 0);
     // h below the resolution of x, and a non-finite x: no evaluation, no assert.
-    CHECK(failed(derivative<Ridders>(counted(identity), 1.0, 1e-300), dv::error::non_finite));
+    CHECK(failed(derivative<Ridders>(counted(identity), 1.0, 1e-300), dv::error::invalid_argument));
     CHECK(calls == 0);
     CHECK(failed(derivative<Ridders>(counted(identity), qnan), dv::error::invalid_argument));
     CHECK(calls == 0);
@@ -400,6 +459,143 @@ TEST_CASE("ridders: a bad argument is refused before fn is called, in six types"
     int calls = 0;
     CHECK(float_refusals_above_first(deriv_check::CountedIdentity<float>{ &calls }));
     CHECK(calls == 0);
+}
+
+TEST_CASE("ridders: a step that leaves no two levels is refused before fn is called")
+{
+    // The compile-time cases above at run time, with an fn that counts its calls: none. The boundary step runs in
+    // the built-in types only, where the rounding is known exactly (refuses_step_first).
+    auto const check = []<typename T>(T const &) {
+        int calls = 0;
+        deriv_check::CountedIdentity<T> const counted{ &calls };
+        CHECK(refuses_step_first<T>(counted));
+        if constexpr (!std::same_as<T, float>) CHECK(refuses_step_above_first<T>(counted));
+        CHECK(calls == 0);
+    };
+    check(float{});
+    check(double{});
+    check(static_cast<long double>(0));
+    check(bin50{});
+    check(bin50_et{});
+    check(dec50{});
+
+    int calls = 0;
+    auto const counted = [&calls](auto f) {
+        calls = 0;
+        return Counted{ f, &calls };
+    };
+    CHECK(float_step_refusals_above_first(deriv_check::CountedIdentity<float>{ &calls }));
+    CHECK(calls == 0);
+
+    // The boundary in double. h = 2^-52 allows one level (the static_assert above says why): refused with no call,
+    // where the header at 6210a6d formed that level and returned non_finite after its 2 calls.
+    CHECK(failed(derivative<Ridders>(counted(identity), 1.0, 0x1p-52), dv::error::invalid_argument));
+    CHECK(calls == 0);
+    // h = 2^-51 allows two: both levels are exactly 1 for fn(x) = x, so the tableau ends after them, 2 calls each.
+    auto const two_levels = derivative<Ridders>(counted(identity), 1.0, 0x1p-51);
+    REQUIRE(two_levels.has_value());
+    CHECK(two_levels->value == 1.0);
+    CHECK(calls == 4);
+
+    // A step that is too small where fn(x) is not finite: the step is refused first, with no call. For f'' the rule
+    // has a node at x, and the header at 6210a6d called fn(x) once and returned non_finite.
+    auto const hole_at_1 = [](double t) { return t == 1.0 ? qnan : t; };
+    CHECK(failed(derivative<Ridders, 2>(counted(hole_at_1), 1.0, 1e-300), dv::error::invalid_argument));
+    CHECK(calls == 0);
+    // With a usable step the same fn is called, and what it returns at x is the computation's: non_finite, 1 call.
+    CHECK(failed(derivative<Ridders, 2>(counted(hole_at_1), 1.0), dv::error::non_finite));
+    CHECK(calls == 1);
+}
+
+namespace {
+
+    // 1 / (1 + t^2): a rational function with values in [0, 1], finite everywhere. Written so that no intermediate
+    // overflows: for |t| > 1 as u^2 / (1 + u^2) with u = 1 / t.
+    constexpr auto lorentzian = [](double t) {
+        if (t >= -1.0 && t <= 1.0) return 1.0 / (1.0 + t * t);
+        double const u = 1.0 / t;
+        return u * u / (1.0 + u * u);
+    };
+
+    struct Tally
+    {
+        int refused = 0;       // invalid_argument
+        int ran = 0;           // anything else
+        int disagreements = 0; // draws against the claim
+    };
+
+    // One draw for one method and order: the claim is that the result is invalid_argument exactly when fn was not
+    // called, and that it is never non_finite.
+    template<typename M, int N>
+    void walk_agrees(double x, double h, Tally &tally)
+    {
+        int calls = 0;
+        auto const r = derivative<M, N>(Counted{ lorentzian, &calls }, x, h);
+        bool const refused = deriv_check::refused(r);
+        ++(refused ? tally.refused : tally.ran);
+        if (refused == (calls == 0) && !failed(r, dv::error::non_finite)) return;
+        if (++tally.disagreements <= 5) MESSAGE("against the claim: N ", N, ", x ", x, ", h ", h, ", calls ", calls);
+    }
+
+    template<typename M>
+    void walk_agrees_for_every_order(double x, double h, Tally &tally)
+    {
+        walk_agrees<M, 1>(x, h, tally);
+        walk_agrees<M, 2>(x, h, tally);
+        walk_agrees<M, 3>(x, h, tally);
+        walk_agrees<M, 4>(x, h, tally);
+    }
+
+} // namespace
+
+TEST_CASE("ridders: the walk before fn agrees with the level loop, on generated points and steps")
+{
+    // docs/PHASE10.1_API.md, Behaviour B: the steps the level loop would try are walked before fn is called, and a
+    // step that allows no two consecutive levels is refused. For an fn that is finite everywhere and far from
+    // overflow, every level the steps allow is formed, so the result is invalid_argument exactly when fn was not
+    // called, and it is never non_finite. The reference is that rule, for every base and order.
+    //
+    // The draws come from the engine's raw 64-bit values, which the standard fixes, and not through a distribution,
+    // which differs between standard libraries: the case is the same on every toolchain. A third of the draws take
+    // x and h independently over every finite double (any exponent, subnormal included, both signs of x); a third
+    // put h within 2^-44 to 2^-63 of |x|, around the resolution of x; a third put x in the highest binades with h
+    // within 1 to 2^-63 of |x|, around the largest value.
+    constexpr std::uint64_t seed = 20261217;
+    MESSAGE("seed ", seed);
+    std::mt19937_64 engine(seed);
+    constexpr std::uint64_t mantissa = (std::uint64_t{ 1 } << 52U) - 1U;
+    constexpr std::uint64_t sign = std::uint64_t{ 1 } << 63U;
+    // A finite double from 64 bits: the exponent field 0 to 2046 (2047 holds the infinities and the NaNs).
+    auto const finite = [](std::uint64_t bits, std::uint64_t exponent) {
+        return std::bit_cast<double>((bits & (mantissa | sign)) | ((exponent % 2047U) << 52U));
+    };
+    Tally tally;
+    for (int draw = 0; draw < 3000; ++draw) {
+        std::uint64_t const a = engine();
+        std::uint64_t const b = engine();
+        std::uint64_t const c = engine();
+        // |x| times 8/8 to 15/8, an exact factor, to be scaled by a power of two: the same on every toolchain.
+        auto const beside = [b](double point) { return std::abs(point) * (static_cast<double>(8U + b % 8U) / 8.0); };
+        double x = 0.0;
+        double h = 0.0;
+        if (draw % 3 == 0) {
+            x = finite(a, c);
+            h = std::abs(finite(b, c >> 32U));
+        } else if (draw % 3 == 1) {
+            x = finite(a, c);
+            h = std::ldexp(beside(x), -44 - static_cast<int>((b >> 8U) % 20U));
+        } else {
+            x = finite(a, 2046U - c % 4U);
+            h = std::ldexp(beside(x), -static_cast<int>((b >> 8U) % 64U));
+        }
+        walk_agrees_for_every_order<Ridders>(x, h, tally);
+        walk_agrees_for_every_order<dv::ForwardRidders>(x, h, tally);
+        walk_agrees_for_every_order<dv::BackwardRidders>(x, h, tally);
+    }
+    CHECK(tally.disagreements == 0);
+    // Both outcomes occur, so neither half of the claim holds emptily.
+    CHECK(tally.refused > 0);
+    CHECK(tally.ran > 0);
 }
 
 TEST_CASE("ridders: multiprecision types")

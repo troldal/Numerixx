@@ -94,4 +94,32 @@ namespace deriv_check {
         return deriv_check::refused(dv::derivative<M, N>(fn, T(x), h));
     }
 
+    // What an extrapolation method M refuses, for the order N in the type T, because the step leaves it no two
+    // consecutive levels (docs/PHASE10.1_API.md, Behaviour B). Each is refused before fn is called.
+    // - x = 1 and x = -1 with h = min, the smallest positive normal number: the first step is already below the
+    //   resolution of x, in every type and far from the threshold (2.2e-308 in double, as far below it as the 1e-300
+    //   of the cases that spell the step out).
+    // - x = max and x = -max, with the default step and with h = max / 64: a step either does not fit below the
+    //   largest value, or it is so small against max that max - q h rounds to max, and then max + h and max - h round
+    //   to max too and the points coincide. So no step passes.
+    template<typename M, int N, typename T, typename F>
+    constexpr bool extrapolation_refuses_step(F const &fn)
+    {
+        T const largest = (std::numeric_limits<T>::max)();
+        T const smallest = (std::numeric_limits<T>::min)();
+        return deriv_check::refused(dv::derivative<M, N>(fn, T(1), smallest))
+               && deriv_check::refused(dv::derivative<M, N>(fn, T(-1), smallest))
+               && deriv_check::refused(dv::derivative<M, N>(fn, largest))
+               && deriv_check::refused(dv::derivative<M, N>(fn, T(-largest)))
+               && deriv_check::refused(dv::derivative<M, N>(fn, largest, T(largest / T(64))));
+    }
+
+    // The boundary of that refusal, in a binary built-in type, where the rounding is known exactly (IEEE, ties to
+    // even). At x = 1 with h = eps the first step passes: the points 1 + k eps of a level differ, for every base and
+    // order. The second step, eps / 2, does not: 1 + eps / 2 is a tie and rounds to 1. One passing step is not two
+    // consecutive levels, so the step is refused. Pass x = -1 for BackwardRidders, whose points are -1 - k h.
+    template<typename M, int N, typename T, typename F>
+    constexpr bool extrapolation_refuses_at_boundary(F const &fn, int x)
+    { return deriv_check::refused(dv::derivative<M, N>(fn, T(x), std::numeric_limits<T>::epsilon())); }
+
 } // namespace deriv_check
