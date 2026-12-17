@@ -76,8 +76,10 @@ namespace nxx::deriv {
         /**
          * An argument was refused before fn was called: x that is not finite, a step that is not positive and finite,
          * a stencil's step too small for its points to differ from x and from each other, an initial step of an
-         * extrapolation method that leaves fewer than two consecutive levels, or a point x + k h beyond the largest
-         * value. Failure::best is empty. Correct the call.
+         * extrapolation method that leaves fewer than two consecutive levels, or a step too large for x: h above
+         * max / 2q, or |x| above max - q h, with q the rule's reach (derivative() says more under Errors). That last
+         * check is symmetric in x, so the one-sided methods cannot start at the far end of their own direction
+         * (`ForwardRidders` at -max, `BackwardRidders` at max), whatever the step. Failure::best is empty.
          */
         invalid_argument
     };
@@ -1332,9 +1334,10 @@ namespace nxx::deriv {
          * @param fn The function.
          * @param x The point; a NaN x fails the overflow check.
          * @param h The step, > 0 and finite.
-         * @return The estimate; error::invalid_argument if the step is refused, which is before fn is called: its
-         *         points do not fit below the largest value, it is below the resolution of x, or two neighbouring
-         *         points coincide; error::non_finite if a value of fn is not finite or the computation overflows.
+         * @return The estimate; error::invalid_argument if the step is refused, which is before fn is called: it is
+         *         too large for x (fits() fails, which can happen with every point finite), it is below the
+         *         resolution of x, or two neighbouring points coincide; error::non_finite if a value of fn is not
+         *         finite or the computation overflows.
          */
         template<typename S, int N, real T, typename F>
         // NOLINTNEXTLINE(readability-function-cognitive-complexity): one branch per kind of rule, at compile time
@@ -1565,7 +1568,7 @@ namespace nxx::deriv {
         enum class step_check {
             /** A level can be formed: the step is positive, and its points fit and differ. */
             passes,
-            /** Its points do not fit below the largest value: it gives no level, and a smaller step may. */
+            /** It is too large for x (fits() fails): it gives no level, and a smaller step may. */
             overflows,
             /** It is not positive, or neighbouring points coincide: the resolution of x, where the levels end. */
             resolution
@@ -1614,7 +1617,7 @@ namespace nxx::deriv {
          * The walk mirrors the loop, so that it refuses exactly the steps for which the loop could never form a
          * tableau. It forms each step from the one before as the loop does, by halving in T (not as h / 2^k: halving
          * can round in a decimal T). Each step uses one of the ridders_levels the loop may spend, whatever fn
-         * returns there. A step whose points do not fit uses one and gives no level; since fits() only gets easier
+         * returns there. A step that fails fits() uses one and gives no level; since fits() only gets easier
          * as h shrinks, such steps come first. The first step at the resolution of x ends the walk, as it ends the
          * loop. Usually the first two steps pass, and the walk costs two checks.
          *
@@ -2036,13 +2039,18 @@ namespace nxx::deriv {
      * @par Errors
      * The Failure's reason is one of these. Its best is empty, except for error::not_converged.
      * - error::invalid_argument if x is not finite, or h is not positive and finite. fn is not called.
-     * - error::invalid_argument if a point x + k h of a stencil would lie beyond the largest value, or if h is below
-     *   the resolution of x: for the two-node rules of f' (`Central<2>`, `Forward<1>`, `Backward<1>`) when their two
-     *   points coincide, for every other stencil when x + h or x - h rounds to x or two neighbouring points round to
-     *   the same value. fn is not called: give a larger step.
+     * - error::invalid_argument if h is below the resolution of x: for the two-node rules of f' (`Central<2>`,
+     *   `Forward<1>`, `Backward<1>`) when their two points coincide, for every other stencil when x + h or x - h
+     *   rounds to x or two neighbouring points round to the same value. fn is not called: give a larger step.
+     * - error::invalid_argument if h is too large for x: h above max / 2q, or |x| above max - q h, with max the
+     *   largest value of T and q the rule's reach: twice the largest |k| of its points x + k h, or the denominator
+     *   of its weights if that is larger (2 for `Central<2>` and f'). The check is symmetric in x and also bounds the divisor, so it
+     *   can refuse a call whose points are all finite. The one-sided methods cannot start at the far end of their own
+     *   direction: `Forward<P>` and `ForwardRidders` at -max, `Backward<P>` and `BackwardRidders` at max, whatever
+     *   the step. fn is not called.
      * - error::invalid_argument if the initial step of an extrapolation method leaves it fewer than two consecutive
-     *   levels: h or h / 2 is below the resolution of x, or none of the steps it would try keeps its points below
-     *   the largest value. fn is not called.
+     *   levels: of the steps it would try, h, h / 2, ..., up to its budget of levels, fewer than two in a row are
+     *   neither too large for x nor below the resolution of x (as above). fn is not called.
      * - error::non_finite if fn returns an infinite or NaN value at a point the method needs, and, for an
      *   extrapolation method, no smaller step avoids it: if fn is undefined on one side of x, use a one-sided method
      *   (`Forward<P>`, `Backward<P>`, `ForwardRidders` or `BackwardRidders`).

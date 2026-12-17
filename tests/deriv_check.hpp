@@ -96,8 +96,8 @@ namespace deriv_check {
                && with(inf) && with(T(-inf));
     }
 
-    // What a stencil M refuses beyond that, for the order N in the type T: a step whose points do not fit below the
-    // largest value, and a step below the resolution of x.
+    // What a stencil M refuses beyond that, for the order N in the type T: a step too large for x (h above max / 2q,
+    // or |x| above max - q h), and a step below the resolution of x.
     // - x = 0 with h = max: h is above max / 2q for every rule (q >= 2), so no point is formed.
     // - x = max with h = max / 64: either h is above max / 2q, or q h is at most max / 2 and x exceeds max - q h.
     // - x = 1 with h = min, the smallest positive normal number: 1 + h and 1 - h round to 1 in every type, far below
@@ -129,9 +129,11 @@ namespace deriv_check {
     // - x = 1 and x = -1 with h = min, the smallest positive normal number: the first step is already below the
     //   resolution of x, in every type and far from the threshold (2.2e-308 in double, as far below it as the 1e-300
     //   of the cases that spell the step out).
-    // - x = max and x = -max, with the default step and with h = max / 64: a step either does not fit below the
-    //   largest value, or it is so small against max that max - q h rounds to max, and then max + h and max - h round
-    //   to max too and the points coincide. So no step passes.
+    // - x = max and x = -max with the default step, and x = max with h = max / 64: a step either fails the check
+    //   h <= max / 2q and |x| <= max - q h, or it is so small against max that max - q h rounds to max, and then
+    //   x + h and x - h round to x and the points coincide. So no step passes. The check is symmetric in x, so this
+    //   holds for the one-sided methods too, although the forward points from -max and the backward points from max
+    //   never near the largest value.
     template<typename M, int N, typename T, typename F>
     constexpr bool extrapolation_refuses_step(F const &fn)
     {
