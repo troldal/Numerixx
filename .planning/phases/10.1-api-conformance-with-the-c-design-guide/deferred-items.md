@@ -84,3 +84,21 @@ Found while executing a plan, outside its scope, and not fixed there.
      covered, uncovered or `non_finite`; an untrusted Ridders result was a success there and is `not_converged`
      with `best` now. Whether such a result is counted by its `best`, as a failure, or as a class of its own is
      undecided, and changes the numbers the book quotes: decide it in Phase 12, with the regeneration of the data.
+
+## From Plan 06 (2026-12-17)
+
+6. **Two documents of `docs/deriv/` describe the header as it was before Phase 10.1.** Neither is in a plan's file
+   list, and neither was changed.
+   - `docs/deriv/WALKTHROUGH.md` walks through `detail::derivative_default`, which Step 4 replaced by
+     `detail::derivative_with_options` (0f29472, df0b5ce), the four overloads of `derivative`, the positional step
+     (`derivative<M, N>(fn, x, h)`, its map of the header at line 99, its questions 2 and 8) and
+     `std::expected<Estimate<T>, error>`, which Step 3 replaced by `Failure<T>`; its line numbers are those of the
+     header before the Doxygen pass. It has its own voice and review (`docs/CLAUDE.md`), so it wants a pass of its
+     own after the phase.
+   - `docs/deriv/DERIV_TUTORIAL.md` shows the positional step (lines 18 and 355) and the return type of Phase 1
+     (line 229).
+7. **The book's chapters show the positional step until Phase 12** (Q6, as item 5): Step 4 changed the example
+   sources only (89ade5d). Five lines of two quoted snippets are wrapped to stay within the listings' 60 characters
+   (`02-taylor-steps.cpp`, the snippet `forward-vs-central`, now 8 lines for 4; `03-rounding-noise.cpp`, the snippet
+   `noisy-function`), so the listings change shape when the book is rebuilt. `docs/deriv-book/tools/generate_data.cpp`
+   passes its 42 steps in the options (0f29472); it builds and was not run.
