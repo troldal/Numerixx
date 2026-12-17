@@ -150,6 +150,13 @@ static_assert(failed(derivative<Ridders>(identity, 1.0, 1e-300), dv::error::inva
 // 2^-51 and 2^-52 both pass: for fn(x) = x both levels are exactly 1, and the tableau ends on their agreement.
 static_assert(failed(derivative<Ridders>(identity, 1.0, 0x1p-52), dv::error::invalid_argument));
 static_assert(derivative<Ridders>(identity, 1.0, 0x1p-51) == 1.0);
+// The levels' budget, in double: a step whose points do not fit below the largest value uses one of the 32 levels and
+// gives none. At x = max - 2^993 a step h fits exactly when 2h <= 2^993 (max - 2h is exact for these powers of two,
+// and h <= max / 4 holds from 2^1021 down). From h = 2^1023 the steps 0 to 30 do not fit, and step 31, 2^992, is the
+// last of the budget: one level, so the step is refused. From h = 2^1022 the steps 30 and 31 pass: two levels, both
+// exactly 1 for fn(x) = x.
+static_assert(failed(derivative<Ridders>(identity, dmax - 0x1p993, 0x1p1023), dv::error::invalid_argument));
+static_assert(derivative<Ridders>(identity, dmax - 0x1p993, 0x1p1022) == 1.0);
 
 // x that is not finite, and a step that is not positive and finite, are refused for every order, as invalid_argument
 // with an empty best and before fn is called: these compile only because fn is not called
@@ -497,6 +504,16 @@ TEST_CASE("ridders: a step that leaves no two levels is refused before fn is cal
     CHECK(two_levels->value == 1.0);
     CHECK(calls == 4);
 
+    // The levels' budget (the static_asserts above say why): from h = 2^1023 only the last of the 32 steps passes,
+    // which is refused with no call, where the header at 6210a6d formed that level and returned non_finite after its
+    // 2 calls; from h = 2^1022 the last two pass, 2 calls each.
+    CHECK(failed(derivative<Ridders>(counted(identity), dmax - 0x1p993, 0x1p1023), dv::error::invalid_argument));
+    CHECK(calls == 0);
+    auto const last_two = derivative<Ridders>(counted(identity), dmax - 0x1p993, 0x1p1022);
+    REQUIRE(last_two.has_value());
+    CHECK(last_two->value == 1.0);
+    CHECK(calls == 4);
+
     // A step that is too small where fn(x) is not finite: the step is refused first, with no call. For f'' the rule
     // has a node at x, and the header at 6210a6d called fn(x) once and returned non_finite.
     auto const hole_at_1 = [](double t) { return t == 1.0 ? qnan : t; };
@@ -509,12 +526,24 @@ TEST_CASE("ridders: a step that leaves no two levels is refused before fn is cal
 
 namespace {
 
-    // 1 / (1 + t^2): a rational function with values in [0, 1], finite everywhere. Written so that no intermediate
-    // overflows: for |t| > 1 as u^2 / (1 + u^2) with u = 1 / t.
-    constexpr auto lorentzian = [](double t) {
-        if (t >= -1.0 && t <= 1.0) return 1.0 / (1.0 + t * t);
-        double const u = 1.0 / t;
-        return u * u / (1.0 + u * u);
+    // 1 / (1 + t^2), counting its calls: a rational function with values in [0, 1], finite everywhere. Written so
+    // that no intermediate overflows: for |t| > 1 as u^2 / (1 + u^2) with u = 1 / t. Its values are 1 to rounding
+    // wherever t is small, so at a tiny x the differences of a level vanish and no quotient by h^N overflows: that
+    // too is "far from overflow" here. A bounded fn whose values are of the size of a tiny x is not. With
+    // t / (1 + t^2) and these draws, the rounding of the points divided by h^N overflows a level of f''' for 35 to
+    // 102 of the 3000 draws (the largest |x| among them 1.5e-140) and of f'''' for 136 to 167 (2.0e-88): non_finite
+    // after fn was called, as at 6210a6d. That is a scratch run, in which the first half of the claim held for
+    // every draw.
+    struct CountedLorentzian
+    {
+        int *calls = nullptr;
+        double operator()(double t) const
+        {
+            ++*calls;
+            if (t >= -1.0 && t <= 1.0) return 1.0 / (1.0 + t * t);
+            double const u = 1.0 / t;
+            return u * u / (1.0 + u * u);
+        }
     };
 
     struct Tally
@@ -530,7 +559,7 @@ namespace {
     void walk_agrees(double x, double h, Tally &tally)
     {
         int calls = 0;
-        auto const r = derivative<M, N>(Counted{ lorentzian, &calls }, x, h);
+        auto const r = derivative<M, N>(CountedLorentzian{ .calls = &calls }, x, h);
         bool const refused = deriv_check::refused(r);
         ++(refused ? tally.refused : tally.ran);
         if (refused == (calls == 0) && !failed(r, dv::error::non_finite)) return;
@@ -562,7 +591,7 @@ TEST_CASE("ridders: the walk before fn agrees with the level loop, on generated 
     // within 1 to 2^-63 of |x|, around the largest value.
     constexpr std::uint64_t seed = 20261217;
     MESSAGE("seed ", seed);
-    std::mt19937_64 engine(seed);
+    std::mt19937_64 engine(seed); // NOLINT(bugprone-random-generator-seed): fixed, so that the case is repeatable
     constexpr std::uint64_t mantissa = (std::uint64_t{ 1 } << 52U) - 1U;
     constexpr std::uint64_t sign = std::uint64_t{ 1 } << 63U;
     // A finite double from 64 bits: the exponent field 0 to 2046 (2047 holds the infinities and the NaNs).
@@ -575,7 +604,9 @@ TEST_CASE("ridders: the walk before fn agrees with the level loop, on generated 
         std::uint64_t const b = engine();
         std::uint64_t const c = engine();
         // |x| times 8/8 to 15/8, an exact factor, to be scaled by a power of two: the same on every toolchain.
-        auto const beside = [b](double point) { return std::abs(point) * (static_cast<double>(8U + b % 8U) / 8.0); };
+        auto const beside = [b](double point) {
+            return std::abs(point) * (static_cast<double>(8U + b % 8U) / 8.0);
+        };
         double x = 0.0;
         double h = 0.0;
         if (draw % 3 == 0) {

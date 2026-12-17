@@ -1521,6 +1521,88 @@ namespace nxx::deriv {
         }
 
         /**
+         * @brief What check_step() found for one step of Ridders' extrapolation.
+         */
+        enum class step_check {
+            /** A level can be formed: the step is positive, and its points fit and differ. */
+            passes,
+            /** Its points do not fit below the largest value: it gives no level, and a smaller step may. */
+            overflows,
+            /** It is not positive, or neighbouring points coincide: the resolution of x, where the levels end. */
+            resolution
+        };
+
+        /**
+         * @brief Whether a level of Ridders' extrapolation can be formed at x with the step h: the one check of a
+         * step, for the level loop of ridders() and for the walk before fn is called (allows_two_levels()), so that
+         * the two cannot drift apart.
+         *
+         * The points are formed only where they are finite, so the overflow check comes before them: below the
+         * resolution of x the points coincide, and a tiny h can have underflowed to 0. Neighbouring points must
+         * differ too: at h near 0.6 ulp, x + h and x + 2h round to the same value.
+         *
+         * @tparam T The real type.
+         * @param x The point, finite.
+         * @param h The step, finite and not negative.
+         * @param q reach() of the base rule's table.
+         * @param lo The lowest of the rule's nodes and 0.
+         * @param hi The highest of the rule's nodes and 0: the points x + k h, k from lo to hi, must differ.
+         * @return What the step allows.
+         */
+        template<real T>
+        constexpr step_check check_step(T const &x, T const &h, int q, int lo, int hi)
+        {
+            if (!(h > T(0))) return step_check::resolution;
+            if (!detail::fits(x, h, q)) return step_check::overflows;
+            auto const point = [&x, &h](int k) -> T {
+                if (k == 0) return x;
+                return T(x + T(k) * h);
+            };
+            for (int k = lo; k < hi; ++k)
+                if (point(k) == point(k + 1)) return step_check::resolution;
+            return step_check::passes;
+        }
+
+        /**
+         * @brief Whether the initial step h leaves Ridders' extrapolation two consecutive levels at x: a walk over
+         * the steps the level loop of ridders() would try, made before fn is called.
+         *
+         * A tableau needs two consecutive levels, and what fn returns can only take levels away. If the steps
+         * themselves allow no two, no value of fn helps: the step is the caller's argument to correct, and ridders()
+         * refuses it without calling fn. This is our own construction, specified in docs/PHASE10.1_API.md
+         * (Behaviour B), not part of Ridders' method.
+         *
+         * The walk mirrors the loop, so that it refuses exactly the steps for which the loop could never form a
+         * tableau. It forms each step from the one before as the loop does, by halving in T (not as h / 2^k: halving
+         * can round in a decimal T). Each step uses one of the ridders_levels the loop may spend, whatever fn
+         * returns there. A step whose points do not fit uses one and gives no level; since fits() only gets easier
+         * as h shrinks, such steps come first. The first step at the resolution of x ends the walk, as it ends the
+         * loop. Usually the first two steps pass, and the walk costs two checks.
+         *
+         * @tparam T The real type.
+         * @param x The point, finite.
+         * @param h The initial step, > 0 and finite.
+         * @param q reach() of the base rule's table.
+         * @param lo The lowest of the rule's nodes and 0.
+         * @param hi The highest of the rule's nodes and 0.
+         * @return true if two consecutive steps pass within the levels' budget.
+         */
+        template<real T>
+        constexpr bool allows_two_levels(T const &x, T const &h, int q, int lo, int hi)
+        {
+            bool previous = false; // whether the step before this one passed
+            T h_i = h;
+            for (int budget = ridders_levels; budget > 0; --budget, h_i = T(h_i / T(2))) {
+                step_check const check = detail::check_step(x, h_i, q, lo, hi);
+                if (check == step_check::resolution) return false;
+                bool const passes = check == step_check::passes;
+                if (passes && previous) return true;
+                previous = passes;
+            }
+            return false;
+        }
+
+        /**
          * @brief Ridders' extrapolation of the rule of order N of the base S at x, from the initial step h:
          * `Central<2>` for `Ridders`, `Forward<1>` for the one-sided methods.
          *
@@ -1552,8 +1634,9 @@ namespace nxx::deriv {
          * @param x The point, finite.
          * @param h The initial step, > 0 and finite.
          * @return The best entry with its error estimate; if the levels run out during restarts, the last untrusted
-         *         result; error::non_finite if fn(x) is not finite (where the table needs it) or no tableau reached
-         *         two finite levels.
+         *         result; error::invalid_argument if h leaves no two consecutive levels (allows_two_levels()), which
+         *         is before fn is called; error::non_finite if fn(x) is not finite (where the table needs it) or no
+         *         tableau reached two finite levels.
          */
         template<typename S, int N, real T, typename F>
         // NOLINTNEXTLINE(readability-function-cognitive-complexity): its refactor into named steps is Phase 10.2
@@ -1569,14 +1652,13 @@ namespace nxx::deriv {
             constexpr int lo = table.nodes[0] < 0 ? table.nodes[0] : 0;
             constexpr int hi = table.nodes[size - 1] > 0 ? table.nodes[size - 1] : 0;
             constexpr bool needs_f0 = std::ranges::find(table.nodes, 0) != table.nodes.end();
+            // Before fn is first called: a step that leaves no two consecutive levels cannot give a tableau, whatever
+            // fn returns, so it is refused as the caller's argument.
+            if (!detail::allows_two_levels(x, h, q, lo, hi)) return std::unexpected(error::invalid_argument);
             // fn(x) is part of every level where the table has node 0 (even N centrally, always forward): evaluated
             // once, and kept across restarts. If it is not finite, no step avoids it.
             T const f0 = needs_f0 ? static_cast<T>(std::invoke(fn, x)) : T(0);
             if (!math::isfinite(f0)) return std::unexpected(error::non_finite);
-            auto const point = [&x](T const &step, int k) -> T {
-                if (k == 0) return x;
-                return T(x + T(k) * step);
-            };
 
             std::array<T, ridders_levels> prev = detail::filled<ridders_levels>(T(0));
             std::array<T, ridders_levels> row = prev;
@@ -1599,22 +1681,18 @@ namespace nxx::deriv {
                 int stall = 0;
                 T h_i = h_start;
                 for (std::size_t i = 0; budget > 0; ++i, h_i = T(h_i / T(2))) {
-                    // Checked before evaluating, and after the overflow check, so that the points are only formed when
-                    // they are finite: below the resolution of x the points coincide, and a tiny h could underflow to
-                    // 0. Neighbouring points must differ too (at h near 0.6 ulp, x + h and x + 2h round to the same
-                    // value).
-                    bool const fit = detail::fits(x, h_i, q);
-                    bool coincide = false;
-                    if (fit)
-                        for (int k = lo; k < hi && !coincide; ++k) coincide = point(h_i, k) == point(h_i, k + 1);
-                    if (!(h_i > T(0)) || coincide) {
+                    // Checked before evaluating (check_step(), which the walk before fn shares). At the resolution of
+                    // x the levels end, and the step uses none of the budget; a step whose points do not fit uses one
+                    // level and gives none.
+                    step_check const check = detail::check_step(x, h_i, q, lo, hi);
+                    if (check == step_check::resolution) {
                         resolution = true;
                         break;
                     }
                     --budget;
                     std::expected<Level<T>, error> const level =
-                        fit ? detail::ridders_level<S, N>(fn, x, f0, h_i)
-                            : std::expected<Level<T>, error>(std::unexpect, error::non_finite);
+                        check == step_check::passes ? detail::ridders_level<S, N>(fn, x, f0, h_i)
+                                                    : std::expected<Level<T>, error>(std::unexpect, error::non_finite);
                     bool finite = level.has_value();
                     if (finite) {
                         row[0] = level->value;
@@ -1709,6 +1787,8 @@ namespace nxx::deriv {
                 h_start = T(h_i / T(2));
             }
             if (fallback) return *fallback;
+            // Reached only after a level went non-finite: the steps allow two consecutive levels (the walk before fn),
+            // so it was a value of fn or an overflow of the computation that took them away.
             return std::unexpected(error::non_finite);
         }
 
@@ -1759,8 +1839,7 @@ namespace nxx::deriv {
             auto const failure = [](error reason) { return Failure<T>{ .reason = reason, .best = std::nullopt }; };
             // The step and the point are the caller's input, often computed: validated here, before fn is called, the
             // same way in debug and release builds and in constant expressions (comparisons only, so a NaN is no
-            // arithmetic). Ridders evaluates fn(x) before its first overflow check; a stencil's check rejects a
-            // non-finite x as well.
+            // arithmetic). The methods' own checks of their points assume both are finite.
             if (!(h > T(0)) || !math::isfinite(h) || !math::isfinite(x))
                 return std::unexpected(failure(error::invalid_argument));
             if constexpr (std::same_as<M, BackwardRidders>) {
@@ -1887,12 +1966,13 @@ namespace nxx::deriv {
      *   the resolution of x: for the two-node rules of f' (`Central<2>`, `Forward<1>`, `Backward<1>`) when their two
      *   points coincide, for every other stencil when x + h or x - h rounds to x or two neighbouring points round to
      *   the same value. fn is not called: pass a larger step.
+     * - error::invalid_argument if the initial step of an extrapolation method leaves it fewer than two consecutive
+     *   levels: h or h / 2 is below the resolution of x, or none of the steps it would try keeps its points below
+     *   the largest value. fn is not called.
      * - error::non_finite if fn returns an infinite or NaN value at a point the method needs, and, for an
      *   extrapolation method, no smaller step avoids it: if fn is undefined on one side of x, use a one-sided method
      *   (`Forward<P>`, `Backward<P>`, `ForwardRidders` or `BackwardRidders`).
      * - error::non_finite if a difference, term, sum or quotient of the rule would overflow.
-     * - error::non_finite if the initial step of an extrapolation method leaves it no two levels: the step is below
-     *   the resolution of x, or no step it tries keeps its points below the largest value.
      *
      * @par Complexity
      * A stencil calls fn once per node (see the method). `Ridders` calls it at most 64 to 129 times, and the one-sided
