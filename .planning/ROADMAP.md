@@ -67,7 +67,7 @@ as its own `error` entry in all three modules (backlog, Errors)
      meet in one program (F13, F16; `v1.1.0-legacy` also defines `nxx::deriv`)
   3. Every changed behaviour tested against independent references; the manual's and the book's examples updated
   4. All five toolchains, CI; the Codex review and its adopted findings
-**Plans:** 6/9 plans executed
+**Plans:** 7/9 plans executed
 
 Plans:
 **Wave 1**
@@ -89,7 +89,7 @@ Plans:
 - [x] 10.1-06-PLAN.md: Step 4: deriv's `Options<T>`, the positional step removed, `derivative_of(fn, options)`
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 10.1-07-PLAN.md: Step 5: `root_epsilon`'s requires clause, the axioms beside `nxx::real`, the versioning rule
+- [x] 10.1-07-PLAN.md: Step 5: `root_epsilon`'s requires clause, the axioms beside `nxx::real`, the versioning rule
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 10.1-08-PLAN.md: the close: five toolchains, the push, CI
@@ -146,7 +146,7 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 10. The roots chapter of the manual | v2.0 | 0/4 | In progress | - |
-| 10.1. API conformance with the C++ design guide | v2.0 | 6/9 | In Progress | - |
+| 10.1. API conformance with the C++ design guide | v2.0 | 7/9 | In Progress | - |
 | 10.2. deriv internals in the design guide's form | v2.0 | 0/0 | Not started | - |
 | 11. The quadrature chapter of the manual | v2.0 | 0/0 | Not started | - |
 | 12. From the deriv book to the general book | v2.0 | 0/0 | Not started | - |

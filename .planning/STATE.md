@@ -5,16 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.1"
 current_phase_name: API conformance with the C++ design guide
 status: executing
-stopped_at: Completed 10.1-06-PLAN.md
-last_updated: "2026-12-17T14:21:06.108Z"
+stopped_at: Completed 10.1-07-PLAN.md
+last_updated: "2026-12-17T14:54:24.960Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 10.1 execution started
-state_head: 67f65b94acd7ffe4697ed66a9791c8623692d3b2
+state_head: 9c90b597f6a58b5b5cafb8e08805607bb5c4fda0
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 9
-  completed_plans: 6
+  completed_plans: 7
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ published mathematics.
 ## Current Position
 
 Phase: 10.1 (API conformance with the C++ design guide) — EXECUTING
-Plan: 7 of 9
+Plan: 8 of 9
 Status: Ready to execute
 Last activity: 2026-12-17 — Phase 10.1 execution started
 
@@ -65,12 +65,15 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.1]: Step 4 is approved by the user (2026-12-17): deriv's step travels in Options<T> {std::optional<T> step}; derivative has two overloads over one body in place of four, the positional step removed with no deprecated overload; derivative_of(fn, options) stores Options<S>, S long double for a braced list or none, its call constrained on std::convertible_to<S const &, T>; three declarations carry the D-17 reason; built and tested on GCC 16, MSVC cl 19.52 and clang-cl 22, Clang and Emscripten at Plan 08
 - [Phase 10.1]: At Step 4's checkpoint after the removal (2026-12-17), where the first build under MSVC cl had failed, the user decided five things: the options parameter is spelled std::type_identity_t<Options<T>> const & on both overloads, a fallback for cl's C2668 (the same type; constraints and call forms unchanged); derivative_of(fn) keeps the approved Options<long double>, and a named default is declined (an in-class static constexpr member of Options' own type does not compile, the type being incomplete there; a static defaults() would, but is a second spelling of Options<T>{} and does not change what derivative_of(fn) stores); the names the headers' locals hid are renamed in the tests, not the headers, and the constant-evaluation failures are investigated within the step; the manual's changed sentences are accepted and reviewed with deferred item 4; docs/deriv/WALKTHROUGH.md and DERIV_TUTORIAL.md wait for a pass after the phase (deferred item 6)
 - [Phase 10.1]: At Step 4's approval (2026-12-17) the user accepted seven defaults: the header does not avoid the float sum that cl's constant evaluation rejects at x = +-FLT_MAX; derivative's Constant evaluation paragraph gets its sentence on cl with the next change of the header's text (deferred item 9); C4459 reaching a user's names under cl /W4 goes to the backlog, not this phase (deferred item 8); the static_asserts of test_orders.cpp stay split, with no /constexpr:steps flag; the guard deriv_check::evaluates_at_largest<T>() is accepted; the tests' new names are accepted (dinf, refusal, br0, br1, straight, reached, every_central and so on); Clang and Emscripten build the respelled parameter at the close's five-toolchain check
+- [Phase 10.1]: Step 5 (Plan 07) is approved by the user (2026-12-17): math::root_epsilon<N, T>() is constrained by requires (N >= 2) in place of the assertion in its body; the comment of nxx::real states the three properties of T's arithmetic the algorithms assume (exact scaling by the radix, exact negation with symmetric rounding, Sterbenz's lemma), cited and not tested (Q10); docs/design.md and README.md state that Numerixx 1.x and 2 must not be used in one program, with no versioned inline namespace (D11, .planning/decisions/2026-12-17.md), the full compatibility policy being Phase 13's; README's example takes the options form; built and tested on GCC 16, MSVC cl 19.52 and clang-cl 22, Clang and Emscripten at Plan 08
+- [Phase 10.1]: At Step 5's approval (2026-12-17) the user accepted seven defaults: the constraint is spelled requires (N >= 2), with the space; the three entries of docs/references.bib (sterbenz1974floating, higham2002accuracy, ieee2019standard) stay UNVERIFIED, the theorem numbers (Sterbenz, Theorem 4.3.1, p. 138; Higham, Theorem 2.5) being those of docs/deriv-book/reviews/R1-evidence.md and the place where Higham or IEEE 754-2019 states exact scaling by the radix and exact negation unread, for the source check at the phase's verification (deferred item 10); no zotero_key now, zotero-researcher adds them for works in the Zotero library; ieee2019standard stays, under that key; the run-time case math: root_epsilon refuses an index below 2 stays; deferred item 9 and docs/deriv/WALKTHROUGH.md line 525 stay deferred
 
 ### Pending Todos
 
 - Step 3 of the move to GSD: the pilot, on the next code phase (the user chooses it)
-- `docs/references.bib` holds no entries yet: the citations in the modules' `design.md` move there when a phase
-  touches the module
+- `docs/references.bib` holds three entries (Phase 10.1, Step 5), each UNVERIFIED until the source check at the
+  phase's verification (the phase's `deferred-items.md`, item 10); the citations in the modules' `design.md` move
+  there when a phase touches the module
 
 ### Blockers/Concerns
 
@@ -83,8 +86,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-17T14:21:06.011Z
-**Stopped at:** Completed 10.1-06-PLAN.md
+**Last session:** 2026-12-17T14:54:24.861Z
+**Stopped at:** Completed 10.1-07-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -97,3 +100,4 @@ The backlog in ROADMAP.md.
 | Phase 10.1 P04 | 43 min | 5 tasks | 27 files |
 | Phase 10.1 P05 | 1h 23m | 6 tasks | 29 files |
 | Phase 10.1 P06 | 1h 15m | 6 tasks | 42 files |
+| Phase 10.1 P07 | 31 min | 3 tasks | 8 files |
