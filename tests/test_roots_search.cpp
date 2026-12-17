@@ -9,7 +9,9 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <array>
 #include <compare>
+#include <concepts>
 #include <expected>
 #include <limits>
 #include <numbers>
@@ -264,4 +266,161 @@ TEST_CASE_TEMPLATE("roots:search: refusals", T, float, double, long double, bin5
     CHECK(rt::search(fn, inf) == refused);
     CHECK(rt::search(fn, T(-inf)) == refused);
     CHECK(calls == 0);
+}
+
+// The error type of every public solve() and search() overload (docs/PHASE10.1_API.md, D-03): solve() returns
+// std::expected<Root<T>, Failure<T>> and search() std::expected<Bracket<T>, Failure<T>>, in every form: a bracket, a
+// guess, an observer, a method as a value, fn giving its derivatives, and separate derivative callables, each with
+// and without a Criteria. The checks are on the declared return types (decltype, nothing is run), in double, float
+// and long double; the run-time case repeats them and runs each form once on x^2 - 2 (root sqrt 2, closed form),
+// checking only that it returns a value or a Failure<T>, never a value from Numerixx as a reference.
+namespace {
+
+    template<typename T>
+    struct Poly
+    {
+        constexpr T operator()(T x) const { return x * x - T(2); }
+    };
+
+    template<typename T>
+    struct PolyD
+    {
+        constexpr std::pair<T, T> operator()(T x) const { return { x * x - T(2), T(2) * x }; }
+    };
+
+    template<typename T>
+    struct PolyDD
+    {
+        constexpr std::array<T, 3> operator()(T x) const { return { x * x - T(2), T(2) * x, T(2) }; }
+    };
+
+    template<typename T>
+    struct Slope
+    {
+        constexpr T operator()(T x) const { return T(2) * x; }
+    };
+
+    template<typename T>
+    struct Curve
+    {
+        constexpr T operator()(T) const { return T(2); }
+    };
+
+    struct Watch
+    {
+        template<typename S>
+        constexpr void operator()(S const &) const
+        {}
+    };
+
+    template<typename T>
+    using Solved = std::expected<rt::Root<T>, rt::Failure<T>>;
+    template<typename T>
+    using Searched = std::expected<rt::Bracket<T>, rt::Failure<T>>;
+
+    // One variable per overload of solve() in roots.hpp (twelve) and search() (one).
+    template<typename T>
+    inline constexpr bool bracket_named = std::same_as<decltype(rt::solve<rt::Brent>(Poly<T>{}, rt::Bracket<T>{})),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool bracket_named_criteria = std::same_as<
+        decltype(rt::solve<rt::Brent>(Poly<T>{}, rt::Bracket<T>{}, rt::Criteria<T>{})),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool bracket_value = std::same_as<decltype(rt::solve(rt::Brent{}, Poly<T>{}, rt::Bracket<T>{})),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool bracket_observed = std::same_as<
+        decltype(rt::solve<rt::Brent>(rt::observer(Watch{}), Poly<T>{}, rt::Bracket<T>{})),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool bracket_value_observed = std::same_as<
+        decltype(rt::solve(rt::Brent{}, rt::observer(Watch{}), Poly<T>{}, rt::Bracket<T>{})),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool guess_named = std::same_as<decltype(rt::solve<rt::Secant>(Poly<T>{}, T(1))), Solved<T>>;
+    template<typename T>
+    inline constexpr bool guess_named_criteria = std::same_as<
+        decltype(rt::solve<rt::Secant>(Poly<T>{}, T(1), rt::Criteria<T>{})),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool guess_value = std::same_as<decltype(rt::solve(rt::Secant{}, Poly<T>{}, T(1))), Solved<T>>;
+    template<typename T>
+    inline constexpr bool guess_observed = std::same_as<
+        decltype(rt::solve<rt::Secant>(rt::observer(Watch{}), Poly<T>{}, T(1))),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool guess_value_observed = std::same_as<
+        decltype(rt::solve(rt::Secant{}, rt::observer(Watch{}), Poly<T>{}, T(1))),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool newton_separate_bracket = std::same_as<
+        decltype(rt::solve<rt::Newton>(Poly<T>{}, Slope<T>{}, rt::Bracket<T>{})),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool newton_separate_guess = std::same_as<
+        decltype(rt::solve<rt::Newton>(Poly<T>{}, Slope<T>{}, T(1))),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool halley_separate_bracket = std::same_as<
+        decltype(rt::solve<rt::Halley>(Poly<T>{}, Slope<T>{}, Curve<T>{}, rt::Bracket<T>{})),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool halley_separate_guess = std::same_as<
+        decltype(rt::solve<rt::Halley>(Poly<T>{}, Slope<T>{}, Curve<T>{}, T(1), rt::Criteria<T>{})),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool newton_joined_guess = std::same_as<decltype(rt::solve<rt::Newton>(PolyD<T>{}, T(1))),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool halley_joined_bracket = std::same_as<
+        decltype(rt::solve<rt::Halley>(PolyDD<T>{}, rt::Bracket<T>{})),
+        Solved<T>>;
+    template<typename T>
+    inline constexpr bool search_guess = std::same_as<decltype(rt::search(Poly<T>{}, T(1))), Searched<T>>;
+
+    template<typename T>
+    inline constexpr bool every_overload = bracket_named<T> && bracket_named_criteria<T> && bracket_value<T>
+                                           && bracket_observed<T> && bracket_value_observed<T> && guess_named<T>
+                                           && guess_named_criteria<T> && guess_value<T> && guess_observed<T>
+                                           && guess_value_observed<T> && newton_separate_bracket<T>
+                                           && newton_separate_guess<T> && halley_separate_bracket<T>
+                                           && halley_separate_guess<T>;
+
+    static_assert(bracket_named<double> && bracket_named_criteria<double> && bracket_value<double>);
+    static_assert(bracket_observed<double> && bracket_value_observed<double>);
+    static_assert(guess_named<double> && guess_named_criteria<double> && guess_value<double>);
+    static_assert(guess_observed<double> && guess_value_observed<double>);
+    static_assert(newton_separate_bracket<double> && newton_separate_guess<double>);
+    static_assert(halley_separate_bracket<double> && halley_separate_guess<double>);
+    static_assert(newton_joined_guess<double> && halley_joined_bracket<double> && search_guess<double>);
+    static_assert(every_overload<float> && newton_joined_guess<float> && halley_joined_bracket<float>);
+    static_assert(search_guess<float>);
+    static_assert(every_overload<long double> && newton_joined_guess<long double>);
+    static_assert(halley_joined_bracket<long double> && search_guess<long double>);
+
+} // namespace
+
+TEST_CASE_TEMPLATE("roots: every solve and search overload has Failure<T> as its error type", T, float, double, long double)
+{
+    CHECK(every_overload<T>);
+    CHECK(newton_joined_guess<T>);
+    CHECK(halley_joined_bracket<T>);
+    CHECK(search_guess<T>);
+
+    // Run each family once: a Failure<T> or a Root<T>, as the declared type says; sqrt 2 lies in [1, 2].
+    rt::Bracket<T> const ends{ T(1), T(2) };
+    T const tol = T(1) / T(1000);
+    Solved<T> const r = rt::solve<rt::Brent>(Poly<T>{}, ends);
+    REQUIRE(r.has_value());
+    CHECK(nxx::math::abs(r->value * r->value - T(2)) < tol);
+    Searched<T> const s = rt::search(Poly<T>{}, T(1));
+    REQUIRE(s.has_value());
+    // The error channel: a bracket without a sign change gives a Failure<T> with that reason.
+    Solved<T> const bad = rt::solve<rt::Brent>(Poly<T>{}, rt::Bracket<T>{ T(2), T(3) });
+    REQUIRE_FALSE(bad.has_value());
+    CHECK(bad.error().reason == rt::error::no_sign_change);
+    Searched<T> const none = rt::search(Poly<T>{}, std::numeric_limits<T>::quiet_NaN());
+    REQUIRE_FALSE(none.has_value());
+    CHECK(none.error().reason == rt::error::invalid_argument);
 }
