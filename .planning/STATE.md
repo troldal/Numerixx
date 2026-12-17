@@ -5,16 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.1"
 current_phase_name: API conformance with the C++ design guide
 status: executing
-stopped_at: Completed 10.1-03-PLAN.md
-last_updated: "2026-12-17T09:51:46.580Z"
+stopped_at: Completed 10.1-04-PLAN.md
+last_updated: "2026-12-17T10:43:59.195Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 10.1 execution started
-state_head: 4a350b2bb54f36c4a516ca88f74bf9f6c1b9099f
+state_head: aea356ae47e30744a0e4b87ad0977e7c709ecb5a
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 9
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ published mathematics.
 ## Current Position
 
 Phase: 10.1 (API conformance with the C++ design guide) — EXECUTING
-Plan: 4 of 9
+Plan: 5 of 9
 Status: Ready to execute
 Last activity: 2026-12-17 — Phase 10.1 execution started
 
@@ -56,6 +56,9 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.1]: The error rule Steps 2 and 3 follow is docs/design.md, Errors: invalid_argument is anything refused before fn is first called, with best empty; a finite non-negative tolerance is clamped, never refused; new entries are appended
 - [Phase 10.1]: A rule of one's own that returns non_finite for a width b - a that overflows before it calls fn keeps non_finite (the manual's Simpson; the tests' Midpoint, Trapezoid, SquareAtLowerEnd): the user's decision at Step 1's approval, 2026-12-17
 - [Phase 10.1]: The refusals in six types are in tests/test_quadrature_refusals.cpp, compiled with -Wa,-mbig-obj under MinGW with GCC only (the assembler's "file too big"); the file and the flag are untested on cl, clang-cl, clang and emscripten until Plan 08's five-toolchain check
+- [Phase 10.1]: Step 2 (Plan 04) is approved by the user (2026-12-17): roots' solve and search fail with Failure<T> {reason, best}, the four refusals before fn are invalid_argument with the clamps kept, the driver keeps one best (Behaviour C), a reason the method protocol does not allow becomes invalid_step (Q4), and 31 public declarations carry a nodiscard reason; built and tested on GCC only, the other four toolchains at Plan 08
+- [Phase 10.1]: Inside roots' detail the enumeration stays: checked_tolerance, prepare and outward return error, on_bracket, on_guess and run build the Failure, search converts with transform_error, and detail::reported is the one filter on what start and advance return; the method protocol and its concepts are unchanged
+- [Phase 10.1]: At Step 2's approval (2026-12-17) the user accepted four defaults: no review by the docs roles of the manual sentences that Steps 1 and 2 changed, and their page budgets (roots/handle-failures.md 574 words, basics.md 1903) left to the manual's own phase (deferred-items.md, item 4); no demo line for best; the commit trailer stays Co-Authored-By: Claude Fable 5.2
 
 ### Pending Todos
 
@@ -74,8 +77,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-17T09:51:46.468Z
-**Stopped at:** Completed 10.1-03-PLAN.md
+**Last session:** 2026-12-17T10:43:59.091Z
+**Stopped at:** Completed 10.1-04-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -85,3 +88,4 @@ The backlog in ROADMAP.md.
 | Phase 10.1 P01 | 38 min | 3 tasks | 5 files |
 | Phase 10.1 P02 | 2h 10m | 3 tasks | 3 files |
 | Phase 10.1 P03 | 51 min | 5 tasks | 25 files |
+| Phase 10.1 P04 | 46 min | 5 tasks | 27 files |
