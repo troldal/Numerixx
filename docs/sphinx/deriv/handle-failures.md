@@ -5,20 +5,22 @@ not accurate enough; for the Ridders methods, the error estimate tells you.
 
 ## When there is no derivative
 
-A failed call returns a `std::expected` holding an {cpp:enum}`nxx::deriv::error` instead of an
+A failed call returns a `std::expected` holding a {cpp:struct}`nxx::deriv::Failure` instead of an
 {cpp:struct}`nxx::deriv::Estimate`. [Working with Numerixx](../basics.md#results) shows how to test the result, and why
-to test for success rather than for a particular error. The enumeration has one value,
-{cpp:enumerator}`nxx::deriv::error::non_finite`: no finite estimate exists. Its causes:
+to test for success rather than for a particular error. The failure's `reason` is one of the three values of
+{cpp:enum}`nxx::deriv::error`:
 
-- `fn` returned NaN or an infinity where the method needed a value. A stencil, a fixed formula such as `Central<2>`,
-  fails as soon as one of its points gives one. The Ridders methods (`Ridders`, `ForwardRidders`, `BackwardRidders`)
-  first restart with smaller steps, and fail only when no step they try avoids the bad points.
-  The usual cause is a point outside `fn`'s domain: use a one-sided method there ([Near the edge of a
-  domain](one-sided.md)).
-- `x` is not finite, or a step you gave is not positive and finite.
-- The step is below the resolution of `x`: the method's points round to the same number, as they do for $h = 10^{-300}$
-  at 1.
-- An intermediate value would overflow.
+- {cpp:enumerator}`nxx::deriv::error::non_finite`: `fn` returned NaN or an infinity where the method needed a value, or
+  an intermediate value would overflow. A stencil, a fixed formula such as `Central<2>`, fails as soon as one of its
+  points gives one. The Ridders methods (`Ridders`, `ForwardRidders`, `BackwardRidders`) first restart with smaller
+  steps, and fail only when no step they try avoids the bad points. The usual cause is a point outside `fn`'s domain:
+  use a one-sided method there ([Near the edge of a domain](one-sided.md)).
+- {cpp:enumerator}`nxx::deriv::error::invalid_argument`: the call was refused before `fn` was called. `x` is not
+  finite, a step you gave is not positive and finite, or the step is below the resolution of `x`: the method's points
+  round to the same number, as they do for $h = 10^{-300}$ at 1.
+- {cpp:enumerator}`nxx::deriv::error::not_converged`: a Ridders method reached only an estimate that it does not
+  trust. The failure's `best` holds that estimate ([A result that is not accurate
+  enough](#a-result-that-is-not-accurate-enough)).
 
 Here the central difference's points reach below 0, where $\sqrt x$ is NaN:
 
@@ -59,9 +61,9 @@ below the step `ForwardRidders` starts from, $1/32$. Its result is 7% off, and i
 near $10^{-8}$. With a step on the function's own scale ([Choose a step](step.md)), $x/8$, the result is good to
 about 12 digits.
 
-Closer still, at $10^{-12}$, the result is 70% off. Its estimate is then at least a quarter of the value, which is how
-the Ridders methods flag a result they cannot vouch for. The result at $10^{-11}$ did not raise that flag, so test
-against the accuracy you need.
+Closer still, at $10^{-12}$, the method gives up: the call fails with `not_converged`. The failure's `best` holds the
+estimate it reached, 70% off, with an `abs_error` of at least a quarter of the value. The result at $10^{-11}$ was
+returned as a success, so test against the accuracy you need.
 
 ```{note}
 Where the derivative is near 0, compare `abs_error` with a scale of your own rather than with the value. And the

@@ -24,8 +24,9 @@ module (the library, real types, the general test rules) is in `docs/design.md`;
   deprecated helper inside the body was rejected, because its warning is reported inside the header, so a pragma at
   the call cannot silence it, and GCC and MSVC suppress it for a system-header include. `NUMERIXX_NO_PRECISION_WARNING`
   turns it off; it must be defined alike in every translation unit.
-- Every method returns `std::expected<Estimate<T>, error>`, `Estimate<T> = {value, std::optional<T> abs_error}`: one
-  return type for every method (user decision). The stencils leave `abs_error` empty, because a stencil can only bound
+- Every method returns `std::expected<Estimate<T>, Failure<T>>`, `Estimate<T> = {value, std::optional<T> abs_error}`
+  and, since Phase 10.1, `Failure<T> = {error reason, std::optional<Estimate<T>> best}`: one return type for every
+  method (user decision). The stencils leave `abs_error` empty, because a stencil can only bound
   its truncation error with extra evaluations, and the rounding part alone would mislead. `Estimate` converts
   implicitly to T (user decision); it stays an aggregate. Restricting the conversion to T exactly (a deleted
   conversion template) would stop `if (*r)` and `int n = *r`, but makes `r == 6.0` ambiguous on Clang, so it was not
@@ -45,12 +46,19 @@ module (the library, real types, the general test rules) is in `docs/design.md`;
   bit (checked once when it was introduced): the one-sided rules of higher orders have no short closed form, so one
   generator builds every family and order. Every value must fit 24 bits, exact in float (the largest numerator is
   6,222,216), or constant evaluation fails.
-- The one error so far is `non_finite`: x is not finite, the step is not positive and finite, fn returned an
-  infinite or NaN value, a difference, term, sum or quotient would overflow, a point `x + k h` would overflow, or h
-  is below the resolution of x. Its documentation reserves more values, and says that a listed cause may move to a
-  new one. `std::formatter<error>` writes the enumerator's name; it is in `deriv.hpp`, which therefore includes
+- `error` has three entries (Phase 10.1; the rule for every module is in `docs/design.md`, Errors).
+  `invalid_argument`: an argument was refused before fn was called: x is not finite, the step is not positive and
+  finite, a stencil's step is below the resolution of x, an initial step of an extrapolation method leaves fewer
+  than two consecutive levels, or a point `x + k h` would lie beyond the largest value. `non_finite`: the
+  computation produced a number that is not finite: fn returned an infinite or NaN value, or a difference, term, sum
+  or quotient would overflow. `not_converged`: an extrapolation method ran out of levels, or met the resolution of
+  x, before a result passed its trust test; `Failure::best` holds the last one, and the stencils never return it.
+  Until Phase 10.1 the one entry was `non_finite`, whose documentation reserved more values and said that a listed
+  cause may move to a new one; the refusals moved. `std::formatter<error>` writes the enumerator's name, and the
+  formatter of `Failure` the name of its reason; they are in `deriv.hpp`, which therefore includes
   `<format>` (measured on a minimal file: 0.22 to 0.56 s on GCC 16, 0.32 to 0.61 s on MSVC; free where the caller
-  prints anyway). Splitting `non_finite` by cause is deferred until a use needs to tell them apart. A step that is not
+  prints anyway). Splitting `non_finite` further, a value of fn from an overflow, is deferred until a use needs to
+  tell them apart. A step that is not
   positive and finite was first a precondition (`assert`); it is now validated, because
   `derivative` is the public boundary and a step is often computed from data: under `NDEBUG` the assert vanished,
   and then `Forward<1>` with a negative step returned a backward difference (`Backward<1>` a forward one), a step
@@ -109,7 +117,7 @@ module (the library, real types, the general test rules) is in `docs/design.md`;
   initial step), so a
   caller can repeat a rule at 2h and h/2 or apply it by hand without rebuilding the formula. The overload without a
   step calls it, so the two calls give the same result for every x: a non-finite x gives a non-finite step, and both
-  return `non_finite`.
+  return `invalid_argument`.
 - The two-point difference is one helper, `detail::difference`, returning the value and the values and spacing for the
   rounding floor `(eps |f_lo| + eps |f_hi|) / (x_hi - x_lo)`; the two-node stencils and every f' Ridders level use it,
   as `detail::second_difference` serves `Central<2>` for f'' and the f'' Ridders levels. Their arithmetic is split from
@@ -167,6 +175,29 @@ In short (for every order N, `PHASE4_API.md`; the one-sided forms and the restar
 - The nearest point where fn is not finite must be at least about `2^-34 max(|x|, 1)` from x for f' and `2^-31` for
   f'' to f'''' (the 32 levels, less those a result needs); with the restart rule above this holds for poles too.
 
+Failures, since Phase 10.1 (`docs/PHASE10.1_API.md`, Step 3, Behaviours A and B):
+- **`Failure<T>` and `best` (D-01, D-02).** `detail::ridders` returns the Failure itself, since it owns the `best`;
+  a stencil reports a reason alone, and its `best` is always empty. `best` is filled exactly when the reason is
+  `not_converged`, and its `abs_error` is present.
+- **One check of a step, and the walk before fn (Q3).** `detail::check_step` says whether a level can be formed at a
+  step: the step is positive, its points fit below the largest value, and neighbouring points differ. The level loop
+  uses it, and so does `detail::allows_two_levels`, which walks the steps the loop would try before fn is called. A
+  step that leaves no two consecutive levels is `invalid_argument` after no call of fn, for every order and base;
+  before, it was `non_finite` after up to two calls. `non_finite` is then reached only through a value of fn or an
+  overflow of the computation.
+- **Every untrusted result is `not_converged` (Q12).** The trust test is unchanged. A result that fails it is kept as
+  the last untrusted one, and when the levels run out, a later tableau cannot form two levels, or the tableau met
+  the resolution of x, it is returned as `not_converged` with that result in `best`. Before, it was a success, and
+  the resolution of x made an untrusted result final: on the Heaviside step at 1 the outcome would then alternate
+  between a success and a failure as the initial step halves (2^-39 and 2^-40), so the one rule is that every
+  success has passed the trust test.
+- **`BackwardRidders` negates `best` for an odd order**, as it negates a result, through `.transform_error`.
+- **No successful run that passed the trust test changed.** A scratch harness (2026-12-17, GCC 16, not committed) ran
+  the 161 inputs of the Ridders tests at 6210a6d against that header and the new one, reading each old success's
+  trust test from the old header itself: the 136 that passed it are successes, bit for bit; the 7 that did not are
+  `not_converged` with a `best` equal to the old result, bit for bit; of the 18 old failures, 9 are
+  `invalid_argument` and 9 `non_finite`.
+
 One driver, `detail::ridders<S, N>`, serves all three methods, on the base stencil S = `detail::base<M>`: `Central<2>`
 for `Ridders`, `Forward<1>` for the one-sided methods (user decision, from the study in `PHASE5_API.md`). The reach
 for the overflow check (`detail::reach`, shared with the stencils), whether fn(x) is needed, and the points that must
@@ -189,8 +220,9 @@ The one-sided methods:
 - The initial step is `max(|x|, 1) / 32` for every N (`detail::one_sided_divisor`): the rules reach N h, and s/32 was
   the more accurate of the two starts without gross errors for f' to f''', and the best for f''''.
 - Their reach from the default step: fn must vary on a scale of at least about `2^-30 max(|x|, 1)` (sqrt or log at
-  1e-9 from 0). Closer, the levels run out and the result is wrong: either flagged by an estimate of at least
-  |value| / 4, or, as measured for f' of sqrt, log and cbrt near 0, within about twice its estimate (sqrt at 1e-11
+  1e-9 from 0). Closer, the levels run out and the result is wrong: either `not_converged`, with an estimate of at
+  least |value| / 4 in `best` (until Phase 10.1 a success, flagged by that estimate), or, as measured for f' of sqrt,
+  log and cbrt near 0, a success within about twice its estimate (sqrt at 1e-11
   from 0: 7% off, estimate 11%; at 2^-39: 33% off, estimate 15%; log at 2^-37: error 0.224, estimate 0.193; 215
   unflagged results of 828, at worst 2.2 times). Corrected 2026-11-10 (the manual's Phase 9 review, the book's U-17):
   the old text said every such result was flagged.
@@ -209,6 +241,12 @@ The one-sided methods:
   at run time, one multiprecision case; the copy, `std::ref`, the constness and the constraint (also for the narrow
   types of `test_callables.cpp`).
 
+- Failures (Phase 10.1): a refusal is checked as `invalid_argument` with an empty `best` and no call of fn, at run
+  time with an fn that counts its calls and in a `static_assert` with one a constant expression cannot call
+  (`tests/deriv_check.hpp`), in the six real types. `not_converged` is checked on functions whose tableau has a
+  closed form (the Heaviside step: each level twice the one before, `best` 7/3 of a level), with the count of calls
+  derived from the levels, and against the prototype for log at 1e-12. A generated case compares the walk before fn
+  with the level loop.
 - Ridders: the actual error must be within 6 times the estimate, and the estimate within twice the independent
   Python prototype's value for the case (for the multiprecision types, which the prototype does not model, twice the
   first C++ run's: a regression baseline, as the test rule in CLAUDE.md allows, labelled with its commit). The Phase 5

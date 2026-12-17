@@ -159,7 +159,11 @@ evidence in `PHASE<n>_API.md`.
 - **A failed derivative counts as one that is not finite** (P2, superseding `BRIEF.md` 3.4's `non_finite`): on a
   bracket a bisection step, from a guess `not_converged`, for Halley's f'' Newton's step. Stored as 0, which every
   `nxx::real` has and which has the same effect in both steps (tested against a derivative returning infinity, bit for
-  bit). Final for behaviour: an error later would turn roots found today into errors.
+  bit). Phase 10.1 (D-06, `docs/PHASE10.1_API.md`, Behaviour D) accepts exactly what this once ruled out, for
+  Ridders' untrusted results: `nxx::deriv` returns them as `not_converged` and no longer as successes, so from a
+  guess a solve may end in `not_converged` where it found a root before, by stepping on an untrusted slope (from the
+  guess 1 on H(x - 1) + x - 3: the root 2 before, `not_converged` now; on the bracket [1, 3] the root, as before).
+  The rule here and `roots.hpp` are unchanged.
 - **The cost is documented, not prevented:** with `Central<2>` a point costs 3 calls of fn for Newton, 6 for Halley
   (f'' evaluates fn(x) again; sharing it is deferred, P6). Newton then costs 1.5 to 2.3 times Secant from the same
   guess and 1.7 to 3.5 times Brent on the same bracket (6.1 on ln(x / 1e-12) over [1e-20, 1]); Halley 1.5 to 4.2 times

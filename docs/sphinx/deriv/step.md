@@ -100,7 +100,7 @@ evaluations:
 ```
 
 ```{note}
-A step too small for the points to differ, or not positive and finite, gives `non_finite` ([Handle
+A step too small for the points to differ, or not positive and finite, gives `invalid_argument` ([Handle
 failures](handle-failures.md)).
 ```
 

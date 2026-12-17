@@ -49,7 +49,8 @@ namespace nxx::deriv {
      * @brief Why derivative() returned no estimate: the reason a Failure holds.
      *
      * The values call for different responses. After invalid_argument, correct the call. After non_finite, keep the
-     * points the method samples inside fn's domain. derivative() lists the causes of each under Errors.
+     * points the method samples inside fn's domain. After not_converged, read Failure::best and judge its abs_error.
+     * derivative() lists the causes of each under Errors.
      *
      * More values may be added, and a cause listed here may move to a new value: a switch on it should have a default,
      * and you should test for success rather than for a particular error. It is formattable: std::format("{}", e)

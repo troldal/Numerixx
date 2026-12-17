@@ -796,8 +796,11 @@ templates, `cpp_dec_float_50`.
     threshold is known exactly: N = 1 at x = 1 with h = 2^-52, where the first step passes and the second does not,
     0 calls where today there are 2.
   - A generated test of the walk against the loop, with its seed printed: for x and h drawn over the range of
-    double, and fn finite and far from overflow, the result is `invalid_argument` exactly when fn was not called,
-    and never `non_finite`.
+    double, and fn finite, the result is `invalid_argument` exactly when fn was not called; and for fn far from
+    overflow, in its values and in the quotients of its levels (the rounding of the points, divided by h^N), it is
+    never `non_finite`. Both halves are asserted for 1 / (1 + t^2), whose values are 1 to rounding at a tiny x, so
+    that a level's differences vanish there; the first half alone for t / (1 + t^2), whose values are of the size
+    of a tiny x (the user's decision of 2026-12-17, recorded under Step 3).
   - `not_converged`, each count derived in a comment. The Heaviside step at 0 with the default step: 32 levels of 2
     points, 64 calls; the levels are D_i = 1 / (2 h_i) in closed form, each tableau stalls after four, and `best` is
     the last tableau's first extrapolated entry, 7/3 of its first level, to a few eps. The Heaviside step at 1 with

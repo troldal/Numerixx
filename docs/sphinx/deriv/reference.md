@@ -10,3 +10,7 @@ Derivatives of a scalar function, from `numerixx/deriv.hpp`.
 ```{doxygenstruct} std::formatter< nxx::deriv::error >
 :members:
 ```
+
+```{doxygenstruct} std::formatter< nxx::deriv::Failure< T > >
+:members:
+```
