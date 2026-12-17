@@ -11,7 +11,9 @@ the reviews led to. Line numbers are those of the headers at commit 6210a6d.
 Implemented in Steps 1 to 5 and closed on 2026-12-17 (Plan 10.1-09): the five toolchains, the push and CI (b916a82),
 the independent review with its two adopted findings, and the backlog; the last change of code is abfc1e7, and the
 toolchains passed again after it (The work, in steps, The close). The close's commits were pushed as 61e5c5b, and
-CI run 50097842032 passed on it.
+CI run 50097842032 passed on it. The source check at the phase's verification corrected comments and documents
+only: the wording and the citations of the axioms beside `nxx::real`, on 2026-12-17, in Plan 10.1-10 (The source
+check).
 
 It builds on:
 - **`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`**, findings 1 (the positional step), 2 (Ridders' untrusted result
@@ -96,17 +98,21 @@ constexpr T root_epsilon();
 
 The text added to the comment of `nxx::real` (D-19; the concept cannot check it, so it is documented):
 
-> Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and underflow:
+> Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and of underflow, meaning a nonzero
+> result smaller in magnitude than the smallest normal number:
 > - Multiplying and dividing by `radix` are exact: only the exponent changes. The overflow checks of `nxx::deriv`
 >   (is a + b within max, is q b within max) and `root_epsilon` rely on it.
 > - Negation is exact, and rounding is symmetric: the rounded value of -z is the negative of the rounded value of z,
->   so a sum or a difference of negated operands is the negated result. `BackwardRidders` differentiates fn(-t) on
->   it.
+>   so a sum or a difference of negated operands is the negated result. Rounding to nearest (ties to even or away
+>   from zero) and rounding toward zero are symmetric; rounding toward plus or minus infinity is not.
+>   `BackwardRidders` differentiates fn(-t) on it.
 > - A difference x - y with y / 2 <= x <= 2 y is exact (Sterbenz's lemma). The differences of `nxx::deriv` divide by
 >   the distance between the points that were formed, and the distance bounds of `nxx::roots` rely on it.
 >
-> The built-in types hold these (IEEE 754). A type that breaks the first or the third still compiles, and its results
-> lose the documented bounds; one whose rounding is not symmetric moves `BackwardRidders`' points by an ulp.
+> The built-in types hold these in the default rounding mode, round to nearest, and in round toward zero (IEEE 754).
+> Under `FE_UPWARD` or `FE_DOWNWARD` their rounding is not symmetric: the rounded value of -z is then the negative of
+> z rounded the other way. A type that breaks the first or the third still compiles, and its results lose the
+> documented bounds; one whose rounding is not symmetric moves `BackwardRidders`' points by an ulp.
 
 Comments:
 - `root_epsilon<1, double>()` stops naming the function at the call ("constraints not satisfied") in place of a
@@ -118,6 +124,11 @@ Comments:
 - The second axiom was reworded on 2026-12-17, with the user's adoption of C2 (The independent review). As approved
   on 2026-12-16 it read "the result of an operation on negated operands is the negated result", which is false of a
   product and a quotient.
+- The text was reworded again on 2026-12-17, after the source check, with the user's approval at the checkpoint of
+  Plan 10.1-10: underflow is defined as a nonzero result below the smallest normal number; the second axiom names the
+  rounding modes that are symmetric; the sentence on the built-in types became two, with the rounding modes in which
+  they hold the axioms. The paragraph under `@par Reference` of the header's comment changed with it: its approved
+  text is recorded in The source check, not here.
 
 ### quadrature.hpp
 
@@ -1584,14 +1595,15 @@ IEEE standards require; the entries whose cited places were read lose their UNVE
   p. 533; Muller et al., sec. 2.2, pp. 21-23, and eq. (8.2), p. 242. **The correction:** the second property names
   the modes that are symmetric and those that are not, and the built-in types are said to hold the three properties
   in the default rounding mode, round to nearest, and in round toward zero, not under `FE_UPWARD` or `FE_DOWNWARD`.
-  **Where:** `docs/design.md` (Plan 10.1-10, Task 1); the comment of `nxx::real` as proposed below.
+  **Done:** in `docs/design.md` in de28fb3, and in the comment of `nxx::real` (the second axiom and the two sentences
+  on the built-in types) in 09764db.
 - **G-10.1-5** (minor). **The claim:** Sterbenz's lemma, x - y exact for y / 2 <= x <= 2 y, is Sterbenz's Theorem
   4.3.1. **The check:** the page, 138, is right, but the theorem takes one order only, x >= y >= x / 2 >= 0; the
   two-sided form is its corollary, on the same page. Sterbenz assumes chopped arithmetic with at least one guard digit
   and an unbounded exponent range. Higham's Theorem 2.5 (1st ed., p. 50) is confirmed, with a guard digit and no
   underflow of x - y as its hypotheses. **The correction:** "Theorem 4.3.1 and its corollary, p. 138"; Higham's
-  Theorem 2.5 gets its page, and Muller et al., sec. 4.2.1, Lemma 2, p. 122, is added. **Where:** `docs/design.md`
-  (Task 1); the paragraph under `@par Reference` as proposed below.
+  Theorem 2.5 gets its page, and Muller et al., sec. 4.2.1, Lemma 2, p. 122, is added. **Done:** in `docs/design.md`
+  in de28fb3, and in the paragraph under `@par Reference` of `nxx::real` in 09764db.
 - **G-10.1-6** (minor). **The claim:** multiplying and dividing by the radix are exact, short of overflow and
   underflow, cited to Higham's ch. 2. **The check:** ch. 2 implies it, by the form of the numbers (eq. (2.1), p. 40)
   and the definition of rounding (p. 42), and states it only for radix 2, in the solution of Problem 2.7(6), p. 534.
@@ -1599,8 +1611,8 @@ IEEE standards require; the entries whose cited places were read lose their UNVE
   result no smaller in magnitude than the smallest normal number, since a subnormal result can be inexact even with
   gradual underflow. **The correction:** the property is cited to Muller et al., sec. 4.2.2, p. 124, with Higham's
   ch. 2 as the work that implies it; underflow is defined once, for the three properties, as a nonzero result
-  smaller in magnitude than the smallest normal number. **Where:** `docs/design.md` (Task 1); the comment of
-  `nxx::real` as proposed below.
+  smaller in magnitude than the smallest normal number. **Done:** in `docs/design.md` in de28fb3, and in the
+  comment of `nxx::real` (its opening sentence and its `@par Reference`) in 09764db.
 - **G-10.1-7** (minor). **The claim:** the places cited in Higham's second edition and in IEEE 754-2019 could be
   read; the three entries were UNVERIFIED. **The check:** neither work is in the Zotero library, so the check read
   Higham's first edition in place of the second, and the standard's clauses not at all; Sterbenz's fields agree with
@@ -1608,14 +1620,18 @@ IEEE standards require; the entries whose cited places were read lose their UNVE
   `higham1996accuracy` and `muller2010handbook`, each with its `zotero_key`, their fields those of the Zotero records
   in the file's style, confirmed by Open Library's record of Higham's ISBN and Crossref's record of Muller's DOI (read
   again in Task 1: no difference); `higham2002accuracy` is removed; Sterbenz's entry loses its note and the
-  standard's keeps it; `docs/design.md` cites Muller et al. for what the IEEE standards require. **Where:**
-  `docs/references.bib` and `docs/design.md` (Task 1); the paragraph under `@par Reference` as proposed below.
+  standard's keeps it; `docs/design.md` cites Muller et al. for what the IEEE standards require. **Done:** in
+  `docs/references.bib` and `docs/design.md` in de28fb3, and in the paragraph under `@par Reference` of `nxx::real`
+  in 09764db. The standard's entry stays open: its clauses are unread.
 
-**Proposed for the comment of nxx::real**, waiting for the user's approval at the checkpoint of Plan 10.1-10 (a
-change under `include/`: proposed first, written only after approval). What differs from the text in force: the
-opening sentence says what underflow means, the second property gains a sentence on the rounding modes, the sentence
-on the built-in types becomes two, and the reference paragraph cites the corollary, Muller et al. and Higham's first
-edition. The assumed arithmetic, in the markup of Public API, math.hpp:
+**The comment of nxx::real**, proposed at the checkpoint of Plan 10.1-10 (a change under `include/`: proposed
+first, written only after approval). **The user's reply** (2026-12-17): "approve", with no change of wording and the
+checkpoint's seven defaults as proposed. The text below is in the header since 09764db, in its markup (namespaces
+without code marks, root_epsilon() with its parentheses); the assumed arithmetic is also the text under Public API,
+math.hpp. What differs from the text before: the opening sentence says what underflow means, the second property
+gains a sentence on the rounding modes, the sentence on the built-in types becomes two, and the reference paragraph
+cites the corollary, Muller et al. and Higham's first edition. The assumed arithmetic, in the markup of Public API,
+math.hpp:
 
 > Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and of underflow, meaning a nonzero
 > result smaller in magnitude than the smallest normal number:

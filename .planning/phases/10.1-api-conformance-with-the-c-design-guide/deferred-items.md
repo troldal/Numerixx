@@ -144,3 +144,11 @@ Found while executing a plan, outside its scope, and not fixed there.
       the Zotero library, which was not searched.
     - The user's decision at Step 5's approval (2026-12-17): the entries stay UNVERIFIED until then, with no
       `zotero_key` now, and `ieee2019standard` stays, under that key. Nothing was invented.
+    **Resolved 2026-12-17**, by the source check at the phase's verification and Plan 10.1-10: the check read the
+    cited places (Higham's first edition and Muller et al. 2010 in the Zotero library, Sterbenz from a scan). The
+    wording and the citations were corrected in `docs/design.md`, `docs/references.bib` (de28fb3) and the comment of
+    `nxx::real` (09764db, approved by the user): symmetric rounding with its rounding modes, Sterbenz's Theorem 4.3.1
+    and its corollary, exact scaling cited to Muller et al., sec. 4.2.2, and underflow defined. The entries of
+    Sterbenz, Higham's first edition (`higham1996accuracy`, VZ7YZTSU) and Muller et al. (`muller2010handbook`,
+    WCGMUXP5) are checked and carry no note; `higham2002accuracy` is removed. The standard's entry stays open,
+    UNVERIFIED: its clauses are unread (`docs/PHASE10.1_API.md`, The source check).
