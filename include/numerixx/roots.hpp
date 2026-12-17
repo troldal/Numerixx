@@ -175,10 +175,11 @@ namespace nxx::roots {
      *
      * solve() and search() return one in place of a result. best is filled only where solve() holds a checked
      * bracket in which fn changes sign when it fails: its value is a point of that bracket and its abs_error bounds
-     * the distance from that point to the sign change, as in a Root, but the bracket is wider than the request. It is
-     * empty from a guess before a sign change was found, for error::invalid_argument and error::no_sign_change, and
-     * always from search(). It is formattable: std::format("{}", f) writes the reason's name, such as
-     * `no_sign_change`.
+     * the distance from that point to the sign change, as in a Root, but the bracket is wider than the request. The
+     * bound saturates at max, as a Root's does (solve(), Accuracy): for a checked bracket whose ends lie more than
+     * max apart, abs_error is max, the largest value of T, and no bound. best is empty from a guess before a sign
+     * change was found, for error::invalid_argument and error::no_sign_change, and always from search(). A Failure
+     * is formattable: std::format("{}", f) writes the reason's name, such as `no_sign_change`.
      *
      * @tparam T The real type.
      * @since 2.0
@@ -3503,7 +3504,8 @@ namespace nxx::roots {
      * - Failure::best is empty after error::invalid_argument, error::no_sign_change and error::non_finite at an end
      *   of the bracket, which arise before a bracket is checked. After every other failure it holds the best point
      *   reached: the point of the last step that solve() checked, or an end of the bracket where no step was, with
-     *   a bound on its distance to the sign change.
+     *   a bound on its distance to the sign change. That bound saturates at max as a Root's does (Accuracy): for a
+     *   checked bracket whose ends lie more than max apart it is max, the largest value of T, and no bound.
      *
      * @par Complexity
      * 2 evaluations of fn at the ends, 1 at 0 for a bracket around 0, then the method's own: see the method's

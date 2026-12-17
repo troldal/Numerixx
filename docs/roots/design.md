@@ -55,7 +55,14 @@ evidence in `PHASE<n>_API.md`.
     calls `advance`, since a failed `advance` may leave the state changed. From a guess it starts empty, and a step
     without a sign change does not reset it: the bracket found earlier still holds a sign change, which is why it is
     its own value and not the loop's `previous`. So `abs_error` stays a bound, on a bracket wider than the request.
-    It is empty for `invalid_argument`, fn not finite at the caller's own ends and `no_sign_change`, which arise
+    The bound saturates at max, as a `Root`'s does (`detail::distance_bound`): for a checked bracket whose ends lie
+    more than max apart, `abs_error` is max, the largest value of T, and no bound, since no number of T bounds such a
+    distance. From the library's methods that takes a bracket around 0 wider than max where fn(0) is not finite,
+    failing before the bracket has narrowed (zero first halves any other). Documented and not changed (the
+    independent review of Phase 10.1, C1; the user's decision of 2026-12-17): holding the point 0 there instead would
+    change which point `best` holds (Q5) for this corner alone. `tests/test_roots_protocol.cpp` pins the case,
+    `Root{-M, M}` for fn with its sign change at M / 2.
+    `best` is empty for `invalid_argument`, fn not finite at the caller's own ends and `no_sign_change`, which arise
     before the seed, from a guess before a sign change, and always from `search`. Only a method of one's own reaches
     a failed `start` on a bracket and the cap with a sign change kept; the library's own case is fn turning
     non-finite mid-solve.

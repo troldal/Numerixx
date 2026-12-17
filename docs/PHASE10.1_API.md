@@ -505,6 +505,9 @@ bit for bit.
   checks with a sign change**: the step's point, and as `abs_error` the expression a success uses, the smaller of
   the bound on the bracket's width and the bound on the distance from the point to the farther end. Both bound the
   distance from the point to the sign change, so `abs_error` keeps meaning a bound; it does not meet the tolerance.
+  The bound saturates at max, as a `Root`'s does (`solve`'s Accuracy): for a checked bracket whose ends lie more
+  than max apart, `abs_error` is max, the largest value of T, and no bound (added 2026-12-17 from the independent
+  review, C1, form (a): the behaviour is unchanged, the sentence states it).
 - When the solve fails, the `Failure` holds that value. So `best` is filled when fn returns a value that is not
   finite at a point the method tries, when a method of one's own breaks the contract (`invalid_step`), where its
   `start` fails on a bracket, and at the cap from a guess if a sign change was found on the way.
