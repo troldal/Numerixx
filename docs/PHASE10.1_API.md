@@ -717,18 +717,69 @@ numbers in the boxes are those of 6210a6d.
       on the `Failure` formatter as on quadrature's, the edits of the demo and the examples, the manual's sentences)
 
 **Step 3. deriv: `Failure`, `not_converged`, `invalid_argument`** (D-01, D-02, D-05, D-06, D-07, D-08)
-- [ ] `Failure<T>`, its formatter, `detail::name` with the `error` formatter delegating to it; `derivative` returns
-      it; the refusals of A
-- [ ] Ridders as in B: the one check of a step shared by the loop and the walk (Q3); `not_converged` (Q12);
-      `BackwardRidders`' `best` negated for odd N
-- [ ] A scratch harness, not committed: the outputs of the header at 6210a6d and of the new one, in hexadecimal,
+
+Implemented on 2026-12-17 in Plan 10.1-05, commits 2ef1a47 and 9e09b3f (`Failure` and the refusals: tests, then the
+header), 9d9b4cd and e8c5f2a (the one check of a step and the walk before fn: tests, then the header), 770d9bd and
+188ff7a (`not_converged` with `best`: tests, then the header), 5724342 (the demo, the manual's examples and the
+book's examples), 07c1994 (two findings of the static analysis in the new tests), fa5ba9e (the generated case on
+t / (1 + t^2)) and 7b15b6d (the text). The line numbers in the boxes are those of 6210a6d.
+- [x] `Failure<T>`, its formatter, `detail::name` with the `error` formatter delegating to it; `derivative` returns
+      it; the refusals of A (9e09b3f: the type, the two formatters through one `detail::name`, `derivative` and
+      `derivative_of`'s callable returning it; a non-finite x, a step that is not positive and finite, a stencil's
+      step below the resolution of x and a point beyond the largest value are `invalid_argument` before fn is
+      called)
+- [x] Ridders as in B: the one check of a step shared by the loop and the walk (Q3); `not_converged` (Q12);
+      `BackwardRidders`' `best` negated for odd N (e8c5f2a: `detail::check_step`, used by the level loop and by
+      `detail::allows_two_levels`, the walk made before fn; a step that leaves no two consecutive levels is
+      `invalid_argument` after no call. 188ff7a: `detail::ridders` returns the Failure itself; the trust test is
+      unchanged; a result that fails it is kept as the last untrusted one and returned as `not_converged` with it in
+      `best`, also where the tableau met the resolution of x; `.transform_error` negates `best` for odd N. No
+      `return *fallback` and no `!untrusted || resolution` are left)
+- [x] A scratch harness, not committed: the outputs of the header at 6210a6d and of the new one, in hexadecimal,
       over the inputs of the Ridders tests; every success that passes the trust test is identical, and every `best`
-      equals the result the old header returned as a success
-- [ ] Tests (below), with roots' tests on a failed derivative (D); every caller
-- [ ] The Doxygen comments, with the sweep (1721-1722, 1796-1804 and 1961 among the hits); `docs/deriv/design.md`
-      (48-50, 110-112); `docs/roots/design.md` 133-136 (D); the docs build
-- [ ] The GCC test gate
+      equals the result the old header returned as a success (`.scratch/phase10.1-ridders-harness/`, GCC 16, run
+      again at 7b15b6d: 161 inputs of `test_ridders.cpp` and `test_onesided.cpp` as at 6210a6d, in the six types.
+      The old header's trust test is read from a copy that differs from it in one statement, which records the
+      test's outcome, and whose output equals the old header's. 136 old successes passed it: successes, the same
+      value and estimate bit for bit. 7 did not: `not_converged`, with a `best` equal to the old result bit for bit
+      (opposite_change; the Heaviside step at 1 with h = 2^-51 and at 0; log at 1e-12 by `ForwardRidders`, N = 1 to
+      4). Of the 18 old failures, 9 are `invalid_argument` and 9 `non_finite`. No line differs)
+- [x] Tests (below), with roots' tests on a failed derivative (D); every caller (2ef1a47, 9d9b4cd, 770d9bd, fa5ba9e:
+      the refusals with a counted fn at 0 calls and a constant twin whose fn a constant expression cannot call
+      (`tests/deriv_check.hpp`), for every stencil and Ridders base, in the six types; the boundary h = 2^-52 at 1;
+      the generated case, 3000 draws, seed printed; the Heaviside step at 0 (64 calls) and at 1 with h = 2^-39 and
+      2^-40 (28 and 26 calls), `best` 7/3 of the first level within 4 eps, with `static_assert` twins, and in the six
+      types through steps scaled by eps; log at 1e-12 against the prototype `ridders5.py` (run 2026-12-17),
+      1 + 32 N calls; `BackwardRidders`' `best` against `ForwardRidders`' on the mirrored function, and on a
+      one-sided jump whose `best` is 3 and -7 times the first level, exactly; D-06 on H(x - 1) + x - 3: Newton from
+      the guess 1 is `not_converged` after 65 calls of fn, on the bracket [1, 3] the root 2, Halley with Ridders'
+      f'' equal to Newton bit for bit. 5724342: the demo, three example programs of the manual and seven of the
+      book, and `docs/deriv-book/tools/generate_data.cpp`, which is built but was not run; one program met a
+      result that became `not_converged`, `deriv_handle_failures.cpp`, sqrt at 1e-12, in a check and not in quoted
+      output. The deriv and roots cases: 117 test cases, 2,155 assertions, all passing)
+- [x] The Doxygen comments, with the sweep (1721-1722, 1796-1804 and 1961 among the hits); `docs/deriv/design.md`
+      (48-50, 110-112); `docs/roots/design.md` 133-136 (D); the docs build (9e09b3f, e8c5f2a, 188ff7a, 7b15b6d. The
+      sweep: 42 lines of the header name `non_finite`, none for a refusal before fn or for an untrusted result:
+      `default_step`'s return names `invalid_argument`, `derivative`'s Errors sort the causes under the three
+      entries, and the callable's return names the Failure. The manual: `handle-failures.md`, `step.md`, the
+      overview and `basics.md`, and the formatter of `Failure` on the reference page. `numerixx_docs` on the gcc
+      preset: exit 0, "build succeeded" for the site and the PDF's LaTeX, no warning. `lint_full` on clang-cl: no
+      finding, after 07c1994. No file under `docs/deriv-book/chapters` and no PDF changed: the book's text waits
+      for Phase 12, and the snippet of `03-rounding-step.cpp` it quotes now prints `invalid_argument`)
+- [x] The GCC test gate (`sh .planning/scripts/test.sh`): "100% tests passed out of 74" at 7b15b6d
 - [ ] The user's approval
+
+Decided by the user on 2026-12-17, at the checkpoint after the walk (e8c5f2a):
+- **The generated case's claim, and the code kept.** The claim "for fn finite and far from overflow, never
+  `non_finite`" did not hold for t / (1 + t^2) at a tiny x: f''' and f'''' divide the rounding of the points by h^3
+  and h^4, and that quotient can overflow after fn was called. The header at 6210a6d gives `non_finite` on the same
+  draws, and an overflow of the computation is `non_finite` by D-08. The code stays; the claim is worded for the
+  levels' quotients (Tests, Step 3), and the case asserts for t / (1 + t^2) only that the result is
+  `invalid_argument` exactly when fn was not called (fa5ba9e).
+- `tests/deriv_check.hpp`, the forms a refusal and a failure are compared in, stays as a shared header of the tests.
+- Above f', the refusals run for two rules of each family in long double and the multiprecision types, and one in
+  float; all 17 rules in double.
+- The header's comment on `not_converged` does not name Q12.
 
 **Step 4. deriv: `Options` and `derivative_of(fn, options)`, the reasons** (D-10, D-11, D-12, D-13, D-14, D-17)
 - [ ] `Options<T>`; the two `derivative` overloads over the one body, `detail::derivative_default` removed;
