@@ -134,7 +134,7 @@ TEST_CASE("quadrature: infinite: the opt-in")
         CHECK(qd::integrate<qd::Romberg>(qd::observer([](qd::Step<double> const &) {}), counted, a, b)
               == std::unexpected(refused));
         CHECK(qd::integrate(gk15{}, counted, a, b) == std::unexpected(refused));
-        CHECK(qd::integrate<qd::GaussLegendre<7>>(counted, a, b) == std::unexpected(qd::error::non_finite));
+        CHECK(qd::integrate<qd::GaussLegendre<7>>(counted, a, b) == std::unexpected(refused));
     }
     CHECK(n == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
     // TanhSinh: a NaN end is refused, an equal infinity {0, 0}, both without calling fn.

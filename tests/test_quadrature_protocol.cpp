@@ -30,15 +30,19 @@ namespace {
 
     // A fixed rule with a run-time parameter: the composite midpoint rule on `panels` panels of [a, b], a < b. fn is
     // evaluated only inside [a, b]: a width that overflows is refused, and a point that rounds past b is clamped.
+    // Its failures are a Failure without a best, as the concept requires of a fixed rule: invalid_argument for the
+    // parameter of its own that it refuses before it calls fn, non_finite for what its computation produced.
     struct Midpoint
     {
         int panels = 100;
 
         template<nxx::real T, typename F>
-        constexpr std::expected<T, qd::error> apply(F &fn, T const &a, T const &b) const
+        constexpr std::expected<T, qd::Failure<T>> apply(F &fn, T const &a, T const &b) const
         {
+            qd::Failure<T> const broken{ qd::error::non_finite, std::nullopt };
+            if (panels < 1) return std::unexpected(qd::Failure<T>{ qd::error::invalid_argument, std::nullopt });
             T const h = T(T(b - a) / T(panels));
-            if (!nxx::math::isfinite(h)) return std::unexpected(qd::error::non_finite);
+            if (!nxx::math::isfinite(h)) return std::unexpected(broken);
             T sum = T(0);
             for (int i = 0; i < panels; ++i) {
                 T x = T(a + T(h * T(T(i) + T(1) / T(2))));
@@ -46,7 +50,7 @@ namespace {
                 sum = T(sum + T(std::invoke(fn, x)));
             }
             T const r = T(sum * h);
-            if (!nxx::math::isfinite(r)) return std::unexpected(qd::error::non_finite);
+            if (!nxx::math::isfinite(r)) return std::unexpected(broken);
             return r;
         }
     };
@@ -283,8 +287,21 @@ namespace {
     struct NaNRule
     {
         template<typename F>
-        constexpr std::expected<double, qd::error> apply(F & /*fn*/, double const & /*a*/, double const & /*b*/) const
+        constexpr std::expected<double, qd::Failure<double>>
+            apply(F & /*fn*/, double const & /*a*/, double const & /*b*/) const
         { return std::numeric_limits<double>::quiet_NaN(); }
+    };
+
+    // A fixed rule that returns the Failure it holds: its reason passes through integrate() unchanged, and a best,
+    // which no fixed rule may return, breaks the contract.
+    struct FailingRule
+    {
+        qd::Failure<double> failure;
+
+        template<typename F>
+        constexpr std::expected<double, qd::Failure<double>>
+            apply(F & /*fn*/, double const & /*a*/, double const & /*b*/) const
+        { return std::unexpected(failure); }
     };
 
     // Not methods.
@@ -295,10 +312,20 @@ namespace {
         { return T(0); }
     };
 
+    // The return type the concept requires, so that the missing const alone keeps it from being a rule.
     struct NotConst
     {
         template<nxx::real T, typename F>
-        constexpr std::expected<T, qd::error> apply(F & /*fn*/, T const & /*a*/, T const & /*b*/)
+        constexpr std::expected<T, qd::Failure<T>> apply(F & /*fn*/, T const & /*a*/, T const & /*b*/)
+        { return T(0); }
+    };
+
+    // A rule written to the concept as it was before Phase 10.1 (docs/PHASE10.1_API.md, Q8): the enumeration as its
+    // error type. It no longer models fixed_rule.
+    struct EnumerationRule
+    {
+        template<nxx::real T, typename F>
+        constexpr std::expected<T, qd::error> apply(F & /*fn*/, T const & /*a*/, T const & /*b*/) const
         { return T(0); }
     };
 
@@ -461,6 +488,8 @@ static_assert(!qd::iterative_method<qd::GaussLegendre<7>, double> && !qd::estima
 // What is not a method: a wrong return type, a member that is not const, an iterative method without settle, int.
 static_assert(!qd::fixed_rule<WrongReturn, double> && !integrable<WrongReturn>);
 static_assert(!qd::fixed_rule<NotConst, double> && !integrable<NotConst>);
+static_assert(!qd::fixed_rule<EnumerationRule, double> && !integrable<EnumerationRule>);
+static_assert(qd::fixed_rule<NaNRule, double> && qd::fixed_rule<FailingRule, double>);
 static_assert(!qd::iterative_method<NoSettle, double> && !integrable<NoSettle>);
 // The state by non-const reference in advance and settle; the same type with both so is a method.
 static_assert(qd::iterative_method<CopiedState<false, false>, double>);
@@ -632,7 +661,31 @@ static_assert(qd::integrate(Returning<broken>{ std::unexpected(
                   0.0,
                   1.0)
               == std::unexpected(qd::Failure<double>{ .reason = qd::error::not_converged, .best = two }));
-static_assert(qd::integrate(NaNRule{}, one, 0.0, 1.0) == std::unexpected(qd::error::non_finite));
+static_assert(qd::integrate(NaNRule{}, one, 0.0, 1.0) == std::unexpected(non_finite));
+// A fixed rule of one's own (docs/PHASE10.1_API.md, Q8): the reason it returns passes through unchanged while it
+// holds no best, whatever the reason; a best, which a fixed rule has no estimate to fill, breaks the contract, so it
+// is non_finite with best empty, for a < b and for b < a, where a best would otherwise be negated.
+static_assert(qd::integrate(FailingRule{ refused }, one, 0.0, 1.0) == std::unexpected(refused));
+static_assert(qd::integrate(FailingRule{ non_finite }, one, 1.0, 0.0) == std::unexpected(non_finite));
+static_assert(qd::integrate(FailingRule{ { .reason = qd::error::not_converged, .best = std::nullopt } }, one, 0.0, 1.0)
+              == std::unexpected(qd::Failure<double>{ .reason = qd::error::not_converged, .best = std::nullopt }));
+static_assert(qd::integrate(FailingRule{ { .reason = qd::error::not_converged, .best = two } }, one, 0.0, 1.0)
+              == std::unexpected(non_finite));
+static_assert(qd::integrate(FailingRule{ { .reason = qd::error::not_converged, .best = two } }, one, 1.0, 0.0)
+              == std::unexpected(non_finite));
+static_assert(qd::integrate(FailingRule{ { .reason = qd::error::invalid_argument, .best = two } }, one, 1.0, 0.0)
+              == std::unexpected(non_finite));
+// A rule that refuses a parameter of its own before it calls fn returns invalid_argument, and integrate() passes it
+// through: Midpoint with no panel, with the fn that a constant expression cannot call.
+static_assert(qd::integrate(Midpoint{ .panels = 0 }, uncallable, 0.0, 1.0) == std::unexpected(refused));
+// One piece of generic code reads the reason of any integrate(), a fixed rule's included: both are a Failure.
+namespace {
+    template<typename R>
+    constexpr qd::error reason_of(R const &r)
+    { return r.error().reason; }
+} // namespace
+static_assert(reason_of(qd::integrate<gk15>(uncallable, 0.0, dinf)) == qd::error::invalid_argument);
+static_assert(reason_of(qd::integrate<qd::GaussLegendre<20>>(uncallable, 0.0, dinf)) == qd::error::invalid_argument);
 // A method of one's own may refuse what it does not take with invalid_argument: its reason passes through unchanged
 // (docs/PHASE10.1_API.md, Q8). With a best it breaks the contract like any reason but not_converged: non_finite.
 static_assert(qd::integrate(Returning<broken>{ std::unexpected(refused) }, one, 0.0, 1.0) == std::unexpected(refused));
@@ -648,7 +701,21 @@ TEST_CASE("quadrature: protocol: a result that breaks the contract is non_finite
     CHECK(qd::integrate(Returning<broken>{ qd::Integral<double>{ dnan, 0.0 } }, one, 0.0, 1.0) == std::unexpected(non_finite));
     CHECK(qd::integrate(Returning<broken>{ qd::Integral<double>{ 1.0, -1.0 } }, one, 0.0, 1.0)
           == std::unexpected(non_finite));
-    CHECK(qd::integrate(NaNRule{}, one, 0.0, 1.0) == std::unexpected(qd::error::non_finite));
+    CHECK(qd::integrate(NaNRule{}, one, 0.0, 1.0) == std::unexpected(non_finite));
+    // The run-time twins of a fixed rule's Failure: a best breaks the contract in either order of the ends, and a
+    // reason without one passes through. calls stays 0 for Midpoint without a panel: it refuses its own parameter
+    // before its first call of fn.
+    CHECK(qd::integrate(FailingRule{ { .reason = qd::error::not_converged, .best = two } }, one, 0.0, 1.0)
+          == std::unexpected(non_finite));
+    CHECK(qd::integrate(FailingRule{ { .reason = qd::error::not_converged, .best = two } }, one, 1.0, 0.0)
+          == std::unexpected(non_finite));
+    CHECK(qd::integrate(FailingRule{ refused }, one, 1.0, 0.0) == std::unexpected(refused));
+    int calls = 0;
+    CHECK(qd::integrate(Midpoint{ .panels = 0 }, Counted{ .fn = +square, .count = &calls }, 0.0, 1.0)
+          == std::unexpected(refused));
+    CHECK(calls == 0);
+    CHECK(reason_of(qd::integrate<gk15>(one, 0.0, dinf)) == qd::error::invalid_argument);
+    CHECK(reason_of(qd::integrate<qd::GaussLegendre<20>>(one, 0.0, dinf)) == qd::error::invalid_argument);
     CHECK(qd::integrate(Scripted{ { qd::Step<double>{ .current = qd::Integral<double>{ dnan, 0.0 } }, miss, miss, miss } },
               one, 0.0, 1.0, { .rel_tol = 0.0 })
           == std::unexpected(non_finite));
@@ -987,7 +1054,9 @@ TEST_CASE("quadrature: protocol: an observer reports each step and changes nothi
 // every node (0.5, 1.5, 2.5) and sum is exact in double.
 static_assert(*qd::integrate(Midpoint{ .panels = 3 }, square, 0.0, 3.0) == 8.75);
 static_assert(*qd::integrate(Midpoint{ .panels = 3 }, square, 3.0, 0.0) == -8.75);
-static_assert(qd::integrate<Midpoint>(square, 0.0, dinf) == std::unexpected(qd::error::non_finite));
+// An infinite end is refused by integrate() before the rule is called; its own width that overflows is the rule's.
+static_assert(qd::integrate<Midpoint>(uncallable, 0.0, dinf) == std::unexpected(refused));
+static_assert(qd::integrate(Midpoint{}, [](double) { return 0.25; }, -dmax, dmax) == std::unexpected(non_finite));
 
 // The trapezoidal rule on x^3 - x over [-1, 2] errs by exactly (h^2 / 12) (f'(2) - f'(-1)) = 3 h^2 / 4
 // (Euler-Maclaurin ends after one term: f''' is constant). Its change between levels is 9 h^2 / 4, at most
@@ -1004,7 +1073,7 @@ TEST_CASE("quadrature: protocol: methods of one's own")
         int outside = 0;
         auto const quarter =
             Confined{ .fn = [](double) { return 0.25; }, .lo = -dmax, .hi = dmax, .outside = &outside };
-        CHECK(qd::integrate(Midpoint{}, quarter, -dmax, dmax) == std::unexpected(qd::error::non_finite));
+        CHECK(qd::integrate(Midpoint{}, quarter, -dmax, dmax) == std::unexpected(non_finite));
         auto const linear = Confined{ .fn = [](double x) { return x; }, .lo = 0.0, .hi = 1.0, .outside = &outside };
         CHECK(qd::integrate(Midpoint{ .panels = 7 }, linear, 1.0, 0.0).has_value());
         CHECK(outside == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter

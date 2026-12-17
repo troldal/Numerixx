@@ -16,9 +16,12 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <expected>
+#include <format>
 #include <iterator>
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -313,10 +316,18 @@ static_assert(nxx::math::abs(qd::integrate<qd::GaussLegendre<7>>([](float x) { r
 static_assert(
     nxx::math::abs(qd::integrate<qd::GaussLegendre<7>>([](long double x) { return x * x; }, 0.0L, 3.0L).value() - 9.0L)
     <= 36.0L * std::numeric_limits<long double>::epsilon());
-// The edges are values in constant expressions too.
+// The edges are values in constant expressions too. An end that is not finite is refused before fn is called
+// (docs/PHASE10.1_API.md, Behaviour A): invalid_argument with no best, with the fn that a constant expression cannot
+// call, so that these compile only because fn is not called.
+namespace {
+    constexpr qd::Failure<double> fixed_refused{ .reason = qd::error::invalid_argument, .best = std::nullopt };
+    // What the computation produced: a value of fn or a sum that is not finite. A fixed rule's best is always empty.
+    constexpr qd::Failure<double> fixed_broken{ .reason = qd::error::non_finite, .best = std::nullopt };
+} // namespace
 static_assert(qd::integrate<qd::GaussLegendre<10>>(square, 1.0, 1.0) == 0.0); // a == b: 0, fn not called
-static_assert(qd::integrate<qd::GaussLegendre<10>>(square, dnan, 1.0) == std::unexpected(qd::error::non_finite));
-static_assert(qd::integrate<qd::GaussLegendre<10>>(square, 0.0, dinf) == std::unexpected(qd::error::non_finite));
+static_assert(qd::integrate<qd::GaussLegendre<10>>(uncallable, dnan, 1.0) == std::unexpected(fixed_refused));
+static_assert(qd::integrate<qd::GaussLegendre<10>>(uncallable, 0.0, dinf) == std::unexpected(fixed_refused));
+static_assert(qd::integrate(qd::GaussLegendre<10>{}, uncallable, -dinf, dinf) == std::unexpected(fixed_refused));
 static_assert(nxx::math::abs(qd::integrate<qd::GaussLegendre<7>>(square, 3.0, 0.0).value() + 9.0) <= tol_gl7);
 
 // The internals the rule rests on, in constant expressions (run-time twins in "quadrature: gauss: internals").
@@ -357,11 +368,14 @@ static_assert(qd::integrate<qd::GaussLegendre<1>>(zero_fn, -dmax, dmax).value() 
 static_assert(qd::integrate<qd::GaussLegendre<10>>(zero_fn, -dmax, dmax).value() == 0.0);
 static_assert(qd::integrate<qd::GaussLegendre<10>>(zero_fn, dmax, -dmax).value() == 0.0);
 // A value of fn that is not finite, and a sum that overflows (max on [0, 3]: 3 max): non_finite, as at run time.
-static_assert(qd::integrate<qd::GaussLegendre<1>>(nan_fn, 0.0, 1.0) == std::unexpected(qd::error::non_finite));
-static_assert(qd::integrate<qd::GaussLegendre<10>>(inf_fn, 0.0, 1.0) == std::unexpected(qd::error::non_finite));
-static_assert(qd::integrate<qd::GaussLegendre<2>>(max_fn, 0.0, 3.0) == std::unexpected(qd::error::non_finite));
+static_assert(qd::integrate<qd::GaussLegendre<1>>(nan_fn, 0.0, 1.0) == std::unexpected(fixed_broken));
+static_assert(qd::integrate<qd::GaussLegendre<10>>(inf_fn, 0.0, 1.0) == std::unexpected(fixed_broken));
+static_assert(qd::integrate<qd::GaussLegendre<2>>(max_fn, 0.0, 3.0) == std::unexpected(fixed_broken));
 // Conservative in constant evaluation: a term above max / 2 is non_finite there, where run time gives 0.8 max.
-static_assert(qd::integrate<qd::GaussLegendre<1>>(large_fn, 0.0, 1.0) == std::unexpected(qd::error::non_finite));
+static_assert(qd::integrate<qd::GaussLegendre<1>>(large_fn, 0.0, 1.0) == std::unexpected(fixed_broken));
+// The same two failures from the rule's apply called directly, as integrate() calls it (a < b, both finite).
+static_assert(qd::GaussLegendre<1>{}.apply(nan_fn, 0.0, 1.0) == std::unexpected(fixed_broken));
+static_assert(qd::GaussLegendre<2>{}.apply(max_fn, 0.0, 3.0) == std::unexpected(fixed_broken));
 // A real type without a default constructor: 1 on [0, 1] within the rounding bound of the 3-point rule (2.2 eps,
 // checked at run time; the generator runs in Wrapped as in double).
 static_assert(
@@ -448,9 +462,11 @@ TEST_CASE("quadrature: gauss: constant evaluation of the edges")
     CHECK(*qd::integrate<qd::GaussLegendre<1>>(zero_fn, -dmax, dmax) == 0.0);
     CHECK(*qd::integrate<qd::GaussLegendre<10>>(zero_fn, -dmax, dmax) == 0.0);
     CHECK(*qd::integrate<qd::GaussLegendre<10>>(zero_fn, dmax, -dmax) == 0.0);
-    CHECK(qd::integrate<qd::GaussLegendre<1>>(nan_fn, 0.0, 1.0) == std::unexpected(qd::error::non_finite));
-    CHECK(qd::integrate<qd::GaussLegendre<10>>(inf_fn, 0.0, 1.0) == std::unexpected(qd::error::non_finite));
-    CHECK(qd::integrate<qd::GaussLegendre<2>>(max_fn, 0.0, 3.0) == std::unexpected(qd::error::non_finite));
+    CHECK(qd::integrate<qd::GaussLegendre<1>>(nan_fn, 0.0, 1.0) == std::unexpected(fixed_broken));
+    CHECK(qd::integrate<qd::GaussLegendre<10>>(inf_fn, 0.0, 1.0) == std::unexpected(fixed_broken));
+    CHECK(qd::integrate<qd::GaussLegendre<2>>(max_fn, 0.0, 3.0) == std::unexpected(fixed_broken));
+    CHECK(qd::GaussLegendre<1>{}.apply(nan_fn, 0.0, 1.0) == std::unexpected(fixed_broken));
+    CHECK(qd::GaussLegendre<2>{}.apply(max_fn, 0.0, 3.0) == std::unexpected(fixed_broken));
     // At run time the conservative case gives its value: 0.8 max, one term (w / 2 = 1) exact.
     auto const large = qd::integrate<qd::GaussLegendre<1>>(large_fn, 0.0, 1.0);
     REQUIRE(large.has_value());
@@ -510,7 +526,8 @@ TEST_CASE("quadrature: gauss: edges")
     int n = 0;
     auto const counted_exp = Counted{ .fn = [](double x) { return std::exp(x); }, .count = &n };
 
-    // N evaluations of fn, and none for a == b, a NaN or an infinite end.
+    // N evaluations of fn, and none for a == b, a NaN or an infinite end: the end is refused before fn is called, so
+    // it is invalid_argument, and n stays 0 because integrate() returns before it calls the rule.
     REQUIRE(qd::integrate<qd::GaussLegendre<10>>(counted_exp, 0.0, 1.0).has_value());
     CHECK(n == 10); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
     n = 0;
@@ -522,7 +539,7 @@ TEST_CASE("quadrature: gauss: edges")
     CHECK(*same == 0.0); // defined as 0 (A3), not computed
     for (auto const &[a, b] : { std::pair{ dnan, 1.0 }, std::pair{ 0.0, dnan }, std::pair{ -dinf, 1.0 },
                                 std::pair{ 0.0, dinf } })
-        CHECK(qd::integrate<qd::GaussLegendre<10>>(counted_exp, a, b) == std::unexpected(qd::error::non_finite));
+        CHECK(qd::integrate<qd::GaussLegendre<10>>(counted_exp, a, b) == std::unexpected(fixed_refused));
     CHECK(n == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
 
     // Reversed ends negate every term exactly (hw and b - a change sign, the nodes are the same), so the negated
@@ -535,11 +552,19 @@ TEST_CASE("quadrature: gauss: edges")
 
     // fn not finite at a node: non_finite, from the one check of the sum. The centre of an odd rule; an outer node.
     CHECK(qd::integrate<qd::GaussLegendre<7>>([](double x) { return 1.0 / (x - 0.5); }, 0.0, 1.0)
-          == std::unexpected(qd::error::non_finite));
+          == std::unexpected(fixed_broken));
     CHECK(qd::integrate<qd::GaussLegendre<10>>([](double x) { return x > 0.9 ? dnan : x; }, 0.0, 1.0)
-          == std::unexpected(qd::error::non_finite));
+          == std::unexpected(fixed_broken));
     CHECK(qd::integrate<qd::GaussLegendre<10>>([](double x) { return x > 0.9 ? -dinf : x; }, 0.0, 1.0)
-          == std::unexpected(qd::error::non_finite));
+          == std::unexpected(fixed_broken));
+
+    // A fixed rule's failure formats as its reason's name, like every other Failure.
+    auto const refused = qd::integrate<qd::GaussLegendre<10>>(exp_fn, 0.0, dinf);
+    REQUIRE(!refused.has_value());
+    CHECK(std::format("{}", refused.error()) == "invalid_argument");
+    auto const broken = qd::integrate<qd::GaussLegendre<10>>([](double) { return dnan; }, 0.0, 1.0);
+    REQUIRE(!broken.has_value());
+    CHECK(std::format("no integral: {}", broken.error()) == "no integral: non_finite");
 
     // The order of each term's products (detail::Interval::term). fn is constant in every case: f' = 0, rho = 0.
     auto const zero = [](double) { return 0.0; };
@@ -599,6 +624,42 @@ TEST_CASE("quadrature: gauss: edges")
     REQUIRE(narrowing.has_value());
     CHECK(error_of(*narrowing, "1") <= rounding_bound(nodes_of<float, 7>(), [](double x) { return 2.0 * x; },
                                                       [](double) { return 2.0; }, 0.0, 1.0, eps_of<float>(), 0.0));
+}
+
+// Every failure of a fixed rule is a Failure whose best is empty (docs/PHASE10.1_API.md, Q8), in six types and in
+// both forms of integrate(). An end that is not finite is refused before fn is called: invalid_argument, with a
+// counted fn that stays at 0 because integrate() returns before it calls the rule. A value of fn that is not finite
+// at a node, and a sum that overflows (max on [0, 3]: 3 max), are what the computation produced: non_finite, from
+// integrate() and from the rule's apply called directly. The reference of each is the rule, not a number; the
+// success beside them counts the rule's N evaluations, and its value is checked in the cases above.
+TEST_CASE_TEMPLATE("quadrature: gauss: failures in six types", T, float, double, long double, bin50, bin50_et, dec50)
+{
+    using rule = qd::GaussLegendre<4>;
+    using result = std::expected<T, qd::Failure<T>>;
+    T const nan = std::numeric_limits<T>::quiet_NaN();
+    T const inf = std::numeric_limits<T>::infinity();
+    result const refused =
+        std::unexpected(qd::Failure<T>{ .reason = qd::error::invalid_argument, .best = std::nullopt });
+    result const broken = std::unexpected(qd::Failure<T>{ .reason = qd::error::non_finite, .best = std::nullopt });
+
+    int calls = 0;
+    CountedSquare<T> const fn{ &calls };
+    auto const ends = std::to_array<std::pair<T, T>>({ { nan, T(1) }, { T(0), nan }, { nan, nan }, { nan, inf },
+        { T(-inf), T(1) }, { T(0), inf }, { inf, T(0) }, { T(-inf), inf }, { inf, inf } });
+    for (auto const &[a, b] : ends) {
+        CHECK(qd::integrate<rule>(fn, a, b) == refused);
+        CHECK(qd::integrate(rule{}, fn, a, b) == refused);
+    }
+    CHECK(calls == 0);
+    CHECK(qd::integrate<rule>(fn, T(0), T(3)).has_value());
+    CHECK(calls == 4); // the rule's N evaluations: fn is called once the ends are accepted
+
+    auto const nan_at_a_node = [nan](T const &) { return nan; };
+    auto const overflowing = [](T const &) { return T((std::numeric_limits<T>::max)()); };
+    CHECK(qd::integrate<rule>(nan_at_a_node, T(0), T(1)) == broken);
+    CHECK(qd::integrate(rule{}, overflowing, T(0), T(3)) == broken);
+    CHECK(rule{}.apply(nan_at_a_node, T(0), T(1)) == broken);
+    CHECK(rule{}.apply(overflowing, T(0), T(3)) == broken);
 }
 
 // Emscripten's default build compiles throw but aborts on it rather than unwinding to a catch, so the test runs
