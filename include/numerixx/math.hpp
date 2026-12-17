@@ -64,26 +64,32 @@ namespace nxx {
      * operations mean is not checked: a type that models the concept in syntax only gives wrong results, and no error
      * tells you so.
      *
-     * Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and underflow:
+     * Beyond the syntax, the algorithms assume this arithmetic of T, short of overflow and of underflow, meaning a
+     * nonzero result smaller in magnitude than the smallest normal number:
      * - Multiplying and dividing by `radix` are exact: only the exponent changes. The overflow checks of nxx::deriv
      *   (is a + b within max, is q b within max) and root_epsilon() rely on it.
      * - Negation is exact, and rounding is symmetric: the rounded value of -z is the negative of the rounded value
-     *   of z, so a sum or a difference of negated operands is the negated result. `BackwardRidders` differentiates
-     *   fn(-t) on it.
+     *   of z, so a sum or a difference of negated operands is the negated result. Rounding to nearest (ties to even
+     *   or away from zero) and rounding toward zero are symmetric; rounding toward plus or minus infinity is not.
+     *   `BackwardRidders` differentiates fn(-t) on it.
      * - A difference x - y with y / 2 <= x <= 2 y is exact (Sterbenz's lemma). The differences of nxx::deriv divide
      *   by the distance between the points that were formed, and the distance bounds of nxx::roots rely on it.
      *
-     * The built-in types hold these (IEEE 754). A type that breaks the first or the third still compiles, and its
+     * The built-in types hold these in the default rounding mode, round to nearest, and in round toward zero
+     * (IEEE 754). Under `FE_UPWARD` or `FE_DOWNWARD` their rounding is not symmetric: the rounded value of -z is then
+     * the negative of z rounded the other way. A type that breaks the first or the third still compiles, and its
      * results lose the documented bounds; one whose rounding is not symmetric moves `BackwardRidders`' points by an
      * ulp.
      *
      * @tparam T The candidate type.
      *
      * @par Reference
-     * Sterbenz (1974), Floating-Point Computation, Theorem 4.3.1: the lemma. Higham (2002), Accuracy and Stability
-     * of Numerical Algorithms, 2nd ed., ch. 2: floating-point numbers and their rounding; the lemma is its Theorem
-     * 2.5. IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic: the formats and the rounding of the
-     * built-in types.
+     * Sterbenz (1974), Floating-Point Computation, Theorem 4.3.1 and its corollary, p. 138: the lemma. Muller et al.
+     * (2010), Handbook of Floating-Point Arithmetic: sec. 2.2, rounding and the modes that are symmetric; sec. 4.2,
+     * the operations that are exact (scaling by a power of the radix, the lemma) and what the IEEE standards require
+     * of them. Higham (1996), Accuracy and Stability of Numerical Algorithms, ch. 2: floating-point numbers and their
+     * rounding; the lemma is its Theorem 2.5. IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic: the
+     * standard of the built-in types.
      *
      * @since 2.0
      */
