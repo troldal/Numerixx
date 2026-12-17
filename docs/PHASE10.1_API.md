@@ -711,7 +711,10 @@ numbers in the boxes are those of 6210a6d.
       gcc preset: exit 0, "build succeeded" for the site and the PDF's LaTeX, no warning. `lint_full` on clang-cl:
       no finding, after 97cb3e3)
 - [x] The GCC test gate (`sh .planning/scripts/test.sh`): "100% tests passed out of 74" at 133029e
-- [ ] The user's approval
+- [x] The user's approval ("approved", 2026-12-17, at the checkpoint of Plan 10.1-04; with it what the step added
+      beyond its lists: the helpers in `tests/roots_check.hpp` and the tests' `Script<N>`, the case past the
+      script's end that expects `invalid_step`, the dec50 check of the bound on the halved bracket, the one NOLINT
+      on the `Failure` formatter as on quadrature's, the edits of the demo and the examples, the manual's sentences)
 
 **Step 3. deriv: `Failure`, `not_converged`, `invalid_argument`** (D-01, D-02, D-05, D-06, D-07, D-08)
 - [ ] `Failure<T>`, its formatter, `detail::name` with the `error` formatter delegating to it; `derivative` returns
