@@ -10,6 +10,12 @@ decisions are in `docs/<module>/design.md` (`docs/deriv/design.md`).
   The tests fetch doctest and Boost.Multiprecision with CPM.
 - One header per module (`deriv.hpp`, `roots.hpp`), plus `math.hpp` for what the modules share. A shared core grows
   only when a second module needs something.
+- Numerixx 1.x (the tag `v1.1.0-legacy`) and Numerixx 2 must not be used in one program. Both define `nxx::deriv`,
+  and the linker would merge templates of the same name without a diagnostic. There is no versioned inline
+  namespace, which would give the two versions distinct symbols: the rule is stated in its place (the user's
+  decision of Phase 10.1, D-15; recorded as D11 in `.planning/decisions/2026-12-17.md`). The choice is one-way after
+  the 2.0 release, since an inline namespace added then would change every mangled name. The full compatibility
+  policy (what is public, what may change in a minor version, the accuracy contracts) is decided in Phase 13 (D-16).
 - Numerixx never throws and never catches: an exception thrown by fn or by T's operations passes through unchanged.
   Catching would break builds without exceptions, such as Emscripten's default. The one exception is std::bad_alloc
   from an allocation: `nxx::quadrature`'s GaussKronrod (its panels and heap) and TanhSinh in a type without a

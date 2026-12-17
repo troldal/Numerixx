@@ -14,8 +14,10 @@ finite differences of orders up to 10, and Ridders' extrapolation with an error 
 the first to the fourth derivative; and roots of a function of one variable, in a bracket by bisection, Brent's method
 or a safeguarded Newton or Halley, or from a guess by Newton, Halley or the secant method, each with a bound on its
 error; and integrals of a function of one variable, by adaptive Gauss-Kronrod (the default), the tanh-sinh rule (also
-on infinite intervals) or Romberg's method, each with an error estimate, or by a fixed Gauss-Legendre rule. Numerixx
-1.x is at the tag `v1.1.0-legacy`.
+on infinite intervals) or Romberg's method, each with an error estimate, or by a fixed Gauss-Legendre rule.
+
+Numerixx 1.x is at the tag `v1.1.0-legacy`. Numerixx 1.x and Numerixx 2 must not be used in one program: both define
+`nxx::deriv`, and the linker would merge templates of the same name without a diagnostic.
 
 ```cpp
 #include <numerixx/deriv.hpp>
@@ -34,7 +36,7 @@ auto de = nxx::deriv::derivative<nxx::deriv::ForwardRidders>([](double x) { retu
 // x and above only, with an error estimate: for a domain edge, or the end of a correlation's range
 auto d3 = nxx::deriv::derivative<Central<2>, nxx::deriv::order::third>([](double x) { return std::sin(x); }, 1.0);
 
-static_assert(*nxx::deriv::derivative([](double x) { return x * x; }, 3.0, 0.5) == 6.0);
+static_assert(*nxx::deriv::derivative([](double x) { return x * x; }, 3.0, {.step = 0.5}) == 6.0);
 ```
 
 ```cpp

@@ -136,7 +136,8 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 **Requirements**: REL-01
 **Success Criteria** (what must be TRUE):
   1. The user has decided hosting (GitHub Pages from CI, or Read the Docs) and versioning, with `linkcheck` and the
-     install section of getting-started
+     install section of getting-started. The versioning decision includes the full compatibility policy: what is
+     public, what may change in a minor version, and the accuracy contracts (deferred from Phase 10.1, D-16)
   2. The release scope is decided and met; the pull request to `master` is opened when the user asks
 **Plans**: TBD
 
