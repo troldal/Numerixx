@@ -67,7 +67,7 @@ as its own `error` entry in all three modules (backlog, Errors)
      meet in one program (F13, F16; `v1.1.0-legacy` also defines `nxx::deriv`)
   3. Every changed behaviour tested against independent references; the manual's and the book's examples updated
   4. All five toolchains, CI; the Codex review and its adopted findings
-**Plans:** 9/9 plans executed
+**Plans:** 9/10 plans executed
 
 Plans:
 **Wave 1**
@@ -96,6 +96,10 @@ Plans:
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [x] 10.1-09-PLAN.md: the close: the Codex review, adopted fixes, the backlog
+
+**Wave 10** *(gap closure, from the UAT's source check)*
+- [ ] 10.1-10-PLAN.md: the axioms of `nxx::real` as their sources support them: wording and citations in
+      `docs/design.md`, `math.hpp`'s comment and `docs/references.bib` (G-10.1-4 to G-10.1-7)
 
 ### Phase 10.2: deriv internals in the design guide's form (INSERTED)
 **Goal**: `deriv.hpp`'s `detail` code meets the guide (review findings 5-12): `detail::ridders` as an E4 loop over an
@@ -146,7 +150,7 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 10. The roots chapter of the manual | v2.0 | 0/4 | In progress | - |
-| 10.1. API conformance with the C++ design guide | v2.0 | 9/9 | In Progress | - |
+| 10.1. API conformance with the C++ design guide | v2.0 | 9/10 | In Progress | - |
 | 10.2. deriv internals in the design guide's form | v2.0 | 0/0 | Not started | - |
 | 11. The quadrature chapter of the manual | v2.0 | 0/0 | Not started | - |
 | 12. From the deriv book to the general book | v2.0 | 0/0 | Not started | - |
