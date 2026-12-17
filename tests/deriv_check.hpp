@@ -1,4 +1,4 @@
-// What the nxx::deriv tests share: the form a failure is compared in, an fn that a constant expression cannot call,
+// What the nxx::deriv tests share: the forms a failure is compared in, an fn that a constant expression cannot call,
 // and the refusals of an argument, which the tests of every method run in the real types.
 //
 // The reference of a refusal is the rule of docs/PHASE10.1_API.md (Behaviour A): what is refused before fn is called
@@ -28,6 +28,15 @@ namespace deriv_check {
     template<typename T>
     constexpr bool refused(std::expected<dv::Estimate<T>, dv::Failure<T>> const &r)
     { return deriv_check::failed(r, dv::error::invalid_argument); }
+
+    // An untrusted result of an extrapolation method (docs/PHASE10.1_API.md, Behaviour B): not_converged, with the
+    // estimate that was reached in best and its error estimate present. The cases compare what best holds.
+    template<typename T>
+    constexpr bool unconverged(std::expected<dv::Estimate<T>, dv::Failure<T>> const &r)
+    {
+        return !r && r.error().reason == dv::error::not_converged && r.error().best.has_value()
+               && r.error().best->abs_error.has_value();
+    }
 
     // fn(x) = x, counting its calls. Without a counter a constant expression cannot call it, since std::abort is not
     // constexpr: a static_assert on a call of derivative() with uncallable compiles only if fn is not called. It is

@@ -298,17 +298,26 @@ TEST_CASE("onesided: domain edges")
     CHECK(accurate<3>(behind, 0.0, pole_n(3, -1e-4), { 6.6e-9, 2.2e-6, 64 }));
     CHECK(accurate<4>(behind, 0.0, pole_n(4, -1e-4), { 8.4e-7, 6.8e-4, 81 }));
 
-    // Beyond the reach of the default step, log at 1e-12: the levels run out and the result is wrong (90 to 100%
-    // off in the prototype), but flagged by an estimate of at least |value| / 4.
-    auto const flagged = []<int N>(std::integral_constant<int, N>, auto fn) {
+    // Beyond the reach of the default step, log at 1e-12: every tableau is untrusted and the levels run out, so the
+    // outcome is not_converged (docs/PHASE10.1_API.md, Behaviour B) after 1 + 32 N calls: fn(x) once, then N new
+    // points at each of the 32 levels. best holds the last untrusted result, which is wrong (90 to 100% off) and
+    // flagged by an estimate of at least |value| / 4, in the header's own expression. Its value against the prototype
+    // ridders5.py, run 2026-12-17 with numpy's log. Bound: 1e-8 of the value. A libm whose log is an ulp of 25
+    // (3.6e-15) off at a point moves the N-th difference by at most 2^N of that over h^N, with h >= 2^-36: 5e-15
+    // of these values for N = 1 and 3e-12 for N = 4, and the tableau amplifies it about 3.5 times (deriv.hpp); the
+    // points x + k h are exact in h, a power of two, so a fused a * b + c moves nothing.
+    auto const flagged = []<int N>(std::integral_constant<int, N>, auto fn, double prototype) {
         int calls = 0;
         auto const r = derivative<ForwardRidders, N>(Counted{ fn, &calls }, 1e-12);
-        return r && 4 * *r->abs_error >= std::abs(r->value) && calls == 1 + 32 * N;
+        if (!deriv_check::unconverged(r)) return false;
+        Estimate<double> const &best = *r.error().best;
+        return *best.abs_error >= std::abs(best.value) / 4
+               && std::abs(best.value - prototype) <= 1e-8 * std::abs(prototype) && calls == 1 + 32 * N;
     };
-    CHECK(flagged(std::integral_constant<int, 1>{}, log));
-    CHECK(flagged(std::integral_constant<int, 2>{}, log));
-    CHECK(flagged(std::integral_constant<int, 3>{}, log));
-    CHECK(flagged(std::integral_constant<int, 4>{}, log));
+    CHECK(flagged(std::integral_constant<int, 1>{}, log, 9.92866417709531e10));
+    CHECK(flagged(std::integral_constant<int, 2>{}, log, -1.704053997528932e21));
+    CHECK(flagged(std::integral_constant<int, 3>{}, log, 2.917969793115284e31));
+    CHECK(flagged(std::integral_constant<int, 4>{}, log, -4.9399693623014664e41));
 
     // Between the reach and that flag, sqrt at 1e-11 and 2^-39 (exact in double): the result is wrong without the flag,
     // but within about twice its estimate (the header's "either ... or"). References: the closed form 1 / (2 sqrt x),
@@ -370,6 +379,51 @@ TEST_CASE("onesided: fn is evaluated on one side of x only, restarts included")
           == std::pair{ 0.375, 1.0 });
 }
 
+// BackwardRidders' untrusted result is ForwardRidders' on the mirrored function, with the sign of an odd derivative
+// changed in best as in a result (docs/PHASE10.1_API.md, Behaviour B), on a jump with a closed form: fn is 0 up to
+// 2^-60 and 1 above it, at x = 0, and the mirrored function at the same point. The default step is 1/32 and the
+// smallest of the 32 steps is 2^-36, so every step reaches over the jump. With d the first level of a tableau:
+// - f': the levels are 1 / h, each twice the one before. The first extrapolated entry (ratio 2) is 2 d + (2 d - d)
+//   = 3 d, and it changed by 2 d from its parent; every later entry changes by 4 d or more.
+// - f'': the levels are (0 - 2 + 1) / h^2 = -1 / h^2, each four times the one before. The first extrapolated entry
+//   is 4 d + (4 d - d) = 7 d, and it changed by 6 |d|; every later entry changes by 24 |d| or more.
+// So each tableau stalls at its fourth level with an untrusted result (the estimate above a quarter of the value),
+// the 32 levels are 8 tableaux, and the last starts at level 28, h = 2^-33: best is 3 * 2^33 for f' and
+// -7 * 2^66 for f'', exactly (every operation on these powers of two is exact), after 1 + 32 N calls. Backwards:
+// -3 * 2^33 and -7 * 2^66.
+namespace {
+
+    constexpr auto jump_above = [](double t) { return t > 0x1p-60 ? 1.0 : 0.0; };
+    constexpr auto jump_below = [](double t) { return jump_above(-t); };
+
+    // Whether b and f are not_converged, and b's best is f's with the sign of an odd derivative changed: the same
+    // estimate, bit for bit.
+    constexpr bool mirrored_best(std::expected<Estimate<double>, dv::Failure<double>> const &b,
+        std::expected<Estimate<double>, dv::Failure<double>> const &f,
+        int n)
+    {
+        if (!deriv_check::unconverged(b) || !deriv_check::unconverged(f)) return false;
+        Estimate<double> const &back = *b.error().best;
+        Estimate<double> const &forward = *f.error().best;
+        return back.value == (n % 2 == 1 ? -forward.value : forward.value) && back.abs_error == forward.abs_error;
+    }
+
+    // ForwardRidders on the jump and BackwardRidders on its mirror image, at 0: the forward best is `value` after
+    // 1 + 32 N calls, with an estimate of at least a quarter of it, and the backward one mirrors it.
+    template<int N>
+    constexpr bool jump_bests(double value)
+    {
+        int calls = 0;
+        auto const forward = derivative<ForwardRidders, N>(Counted{ jump_above, &calls }, 0.0);
+        auto const backward = derivative<BackwardRidders, N>(jump_below, 0.0);
+        return mirrored_best(backward, forward, N) && forward.error().best->value == value
+               && *forward.error().best->abs_error >= nxx::math::abs(value) / 4 && calls == 1 + 32 * N;
+    }
+
+} // namespace
+static_assert(jump_bests<1>(0x1.8p34));
+static_assert(jump_bests<2>(-0x1.cp68));
+
 TEST_CASE("onesided: BackwardRidders is ForwardRidders on the mirrored function")
 {
     // The same points, so the same values and estimates, bit for bit; the N-th derivative changes sign for odd N.
@@ -385,6 +439,22 @@ TEST_CASE("onesided: BackwardRidders is ForwardRidders on the mirrored function"
     CHECK(same(std::integral_constant<int, 3>{}, runge, mirrored, 0.3));
     CHECK(same(std::integral_constant<int, 4>{}, runge, mirrored, 0.3));
     CHECK(same(std::integral_constant<int, 3>{}, runge, mirrored, -2.5));
+
+    // An untrusted result too: log at 1e-12, where the levels run out (the case above). Both are not_converged, and
+    // BackwardRidders' best is ForwardRidders' with the sign of an odd derivative changed, as a result's is
+    // (docs/PHASE10.1_API.md, Behaviour B).
+    auto const log = [](double t) { return std::log(t); };
+    auto const log_mirrored = [](double t) { return std::log(-t); };
+    auto const same_best = []<int N>(std::integral_constant<int, N>, auto f, auto g, double x) {
+        return mirrored_best(derivative<BackwardRidders, N>(f, x), derivative<ForwardRidders, N>(g, -x), N);
+    };
+    CHECK(same_best(std::integral_constant<int, 1>{}, log_mirrored, log, -1e-12));
+    CHECK(same_best(std::integral_constant<int, 2>{}, log_mirrored, log, -1e-12));
+    CHECK(same_best(std::integral_constant<int, 3>{}, log_mirrored, log, -1e-12));
+    CHECK(same_best(std::integral_constant<int, 4>{}, log_mirrored, log, -1e-12));
+    // The constant-expression case above at run time.
+    CHECK(jump_bests<1>(0x1.8p34));
+    CHECK(jump_bests<2>(-0x1.cp68));
 }
 
 // x that is not finite, and a step that is not positive and finite, are refused by both one-sided methods for every

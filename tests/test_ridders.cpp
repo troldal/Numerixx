@@ -121,6 +121,65 @@ namespace {
 
     constexpr bool within(double a, double b, double tolerance) { return nxx::math::abs(a - b) <= tolerance; }
 
+    // The Heaviside step with its jump at `at`: 0 below it, 1 from it on.
+    template<typename T>
+    struct Heaviside
+    {
+        T at;
+        constexpr T operator()(T const &x) const { return x < at ? T(0) : T(1); }
+    };
+
+    // The outcome on the Heaviside step by its closed form (the comment at its static_asserts below): not_converged,
+    // with a best within 4 eps of 7/3 d, where d is the first level of the last tableau that gave a result (the
+    // division by 3 and the sum round once each, and so does 7/3 d here), and an estimate of at least a quarter of
+    // the value. That is the header's own expression: in radix 10 the quotient rounds, so four times the estimate
+    // against the value can differ by an ulp.
+    template<typename T>
+    constexpr bool heaviside_best(std::expected<Estimate<T>, dv::Failure<T>> const &r, T const &d)
+    {
+        if (!deriv_check::unconverged(r)) return false;
+        Estimate<T> const &best = *r.error().best;
+        T const eps = std::numeric_limits<T>::epsilon();
+        T const expected = T(T(7) * d / T(3));
+        return nxx::math::abs(T(best.value - expected)) <= T(T(4) * eps * expected)
+               && *best.abs_error >= T(nxx::math::abs(best.value) / T(4));
+    }
+
+    // derivative<Ridders> of the Heaviside step at its jump x, from the step h: that outcome, after `expected` calls
+    // of fn.
+    template<typename T>
+    constexpr bool heaviside(T const &x, T const &h, T const &d, int expected)
+    {
+        int calls = 0;
+        return heaviside_best(derivative<Ridders>(Counted{ Heaviside<T>{ x }, &calls }, x, h), d) && calls == expected;
+    }
+
+    // The same from the default step.
+    template<typename T>
+    constexpr bool heaviside(T const &x, T const &d, int expected)
+    {
+        int calls = 0;
+        return heaviside_best(derivative<Ridders>(Counted{ Heaviside<T>{ x }, &calls }, x), d) && calls == expected;
+    }
+
+    // The cases of the static_asserts below in the type T, with the steps at 1 in units of eps, the spacing of the
+    // values above 1: 2^13 eps, 2^12 eps and 2 eps are 2^-39, 2^-40 and 2^-51 in double, and the levels 1 / (4 eps)
+    // and 1 / (32 eps) are 2^50 and 2^47. At 0 every type has the closed form: the steps are 2^-5 ... 2^-36, and a
+    // decimal type's rounding of 1 / (2 h) is far below the 4 eps of the bound. At 1 only a binary type has it: the
+    // step eps / 2 is at the resolution of 1 because 1 + eps / 2 rounds to 1, which a decimal type's guard digits
+    // do not promise.
+    template<typename T>
+    constexpr bool heaviside_in()
+    {
+        T const eps = std::numeric_limits<T>::epsilon();
+        bool const at_0 = heaviside(T(0), T(0x1p32), 64);
+        if (std::numeric_limits<T>::radix != 2) return at_0;
+        T const near_resolution = T(T(1) / T(T(4) * eps));
+        return at_0 && heaviside(T(1), T(T(8192) * eps), near_resolution, 28)
+               && heaviside(T(1), T(T(4096) * eps), T(T(1) / T(T(32) * eps)), 26)
+               && heaviside(T(1), T(T(2) * eps), near_resolution, 4);
+    }
+
 } // namespace
 
 // Polynomials with dyadic x and h are exact at every level (binary types only: decimal division need not round
@@ -260,10 +319,13 @@ static_assert(derivative<Ridders>(huge, 0.0, 1e-300) == Estimate<double>{ .value
 // Regression: finite tableau entries of opposite sign near max differ by more than max. The change from the parent
 // and the disagreement overflowed to an infinite estimate (a compile error here), and the tableau update overflowed
 // (a compile error here, a restart at run time). Now the change saturates at max, like the floor: the result is
-// untrusted, the restart below h_change meets the resolution of x, and the first tableau's result is returned. Its
-// value is 0.9 max to within the rounding of fn's few operations, a few eps relative, so 4 eps.
-static_assert(derivative<Ridders>(opposite_change, 1.0, h_change)->abs_error == dmax);
-static_assert(within(derivative<Ridders>(opposite_change, 1.0, h_change)->value, 0.9 * dmax, 4 * deps * dmax));
+// untrusted, and its tableau ended at the resolution of x (h_change is 2 ulp of 1), so no smaller step can do
+// better: not_converged, with that result in best (docs/PHASE10.1_API.md, Behaviour B and Q12). Its value is 0.9 max
+// to within the rounding of fn's few operations, a few eps relative, so 4 eps.
+static_assert(deriv_check::unconverged(derivative<Ridders>(opposite_change, 1.0, h_change)));
+static_assert(derivative<Ridders>(opposite_change, 1.0, h_change).error().best->abs_error == dmax);
+static_assert(
+    within(derivative<Ridders>(opposite_change, 1.0, h_change).error().best->value, 0.9 * dmax, 4 * deps * dmax));
 // The tableau update that would exceed max counts as a non-finite level, so the tableau restarts below it at h/4,
 // where the cubic is exact up to rounding: the estimate covers the actual error and is near the rounding floor, about
 // eps relative to max / 2.
@@ -271,6 +333,28 @@ static_assert(within(derivative<Ridders>(opposite_levels, 1.0, h_levels)->value,
     dmax / 2,
     *derivative<Ridders>(opposite_levels, 1.0, h_levels)->abs_error));
 static_assert(*derivative<Ridders>(opposite_levels, 1.0, h_levels)->abs_error <= 4 * deps * (dmax / 2));
+
+// A result that fails the trust test is not_converged, with that result in best (docs/PHASE10.1_API.md, Behaviour B
+// and Q12), on the Heaviside step, whose tableau has a closed form. With the jump at x and h a power of two, the
+// level at the step h is D = 1 / (2 h) exactly, so each level is twice the one before. The first extrapolated entry
+// of a tableau whose first level is d is 2 d + (2 d - d) / 3 = 7/3 d, and it changed by 4/3 d from its parent. Every
+// later entry changes by more (2.4 d or more), so that entry stays the best one, the tableau stalls at its fourth
+// level, and its result is untrusted: the estimate is above a quarter of the value, and far above the rounding
+// floor, which is eps times a level. So every tableau of four levels is followed by another, below its steps.
+// - At 1 from h = 2^-39: the steps 2^-39 ... 2^-52 are 14 levels of 2 points, 28 calls, and 2^-53 is at the
+//   resolution of 1 (1 + 2^-53 rounds to 1). Three tableaux of four levels, then one of two, from 2^-51: its first
+//   level is 2^50, and it ends at the resolution of x.
+// - At 1 from h = 2^-40: 13 levels, 26 calls. Three tableaux of four levels, then a single level at 2^-52, which
+//   gives no result: best is the third tableau's, from 2^-48, whose first level is 2^47. The levels ran out here
+//   and the tableau ended at the resolution of x there: the same outcome (Q12).
+// - At 1 from h = 2^-51: the one tableau of two levels, 4 calls, first level 2^50.
+// - At 0 from the default step, 1/32: no resolution is met, so the 32 levels of the budget are 8 tableaux of four,
+//   64 calls; the last starts at level 28, h = 2^-33, whose level is 2^32.
+static_assert(heaviside(1.0, 0x1p-39, 0x1p50, 28));
+static_assert(heaviside(1.0, 0x1p-40, 0x1p47, 26));
+static_assert(heaviside(1.0, 0x1p-51, 0x1p50, 4));
+static_assert(heaviside(0.0, 0x1p32, 64));
+static_assert(heaviside_in<float>() && heaviside_in<double>() && heaviside_in<long double>());
 
 // The uniform return type: stencils leave the error estimate empty, Ridders fills it in (the claim of the example in
 // Estimate's comment, deriv.hpp).
@@ -303,9 +387,9 @@ TEST_CASE("ridders: polynomials, the uniform type and the conversion at run time
     CHECK(derivative(huge, 0.0, 1e-300) == 0.0);
     CHECK(derivative<Ridders>(huge, 0.0, 1e-300) == Estimate<double>{ .value = 0.0, .abs_error = dmax });
     auto const change = derivative<Ridders>(opposite_change, 1.0, h_change);
-    REQUIRE(change.has_value());
-    CHECK(change->abs_error == dmax);
-    CHECK(within(change->value, 0.9 * dmax, 4 * deps * dmax));
+    REQUIRE(deriv_check::unconverged(change));
+    CHECK(change.error().best->abs_error == dmax);
+    CHECK(within(change.error().best->value, 0.9 * dmax, 4 * deps * dmax));
     auto const levels = derivative<Ridders>(opposite_levels, 1.0, h_levels);
     REQUIRE(levels.has_value());
     CHECK(within(levels->value, dmax / 2, *levels->abs_error));
@@ -429,22 +513,29 @@ TEST_CASE("ridders: failures, untrusted results and the level cap")
     CHECK(failed(derivative<Ridders>(counted(identity), qnan), dv::error::invalid_argument));
     CHECK(calls == 0);
 
-    // A step at the resolution of x: the Heaviside step at 1 with h = 2^-51 gives D_0 = 2^50, D_1 = 2^51, an untrusted
-    // result (estimate above |value| / 4), but a restart cannot go lower, so it is returned after 2 levels.
-    auto const step_at_1 = [](double x) { return x < 1.0 ? 0.0 : 1.0; };
-    auto const at_resolution = derivative<Ridders>(counted(step_at_1), 1.0, 0x1p-51);
-    REQUIRE(at_resolution.has_value());
-    CHECK(*at_resolution->abs_error >= std::abs(at_resolution->value) / 4);
-    CHECK(calls == 4);
-
+    // Untrusted results, not_converged with best (the static_asserts on the Heaviside step above derive each count
+    // and each best). A step at the resolution of x: at 1 with h = 2^-51 the levels are 2^50 and 2^51, an untrusted
+    // result, and no smaller step exists. The same result from h = 2^-39, after three tableaux above it; from
+    // h = 2^-40 the levels run out on a single level instead, and best is the tableau before it.
+    CHECK(heaviside(1.0, 0x1p-51, 0x1p50, 4));
+    CHECK(heaviside(1.0, 0x1p-39, 0x1p50, 28));
+    CHECK(heaviside(1.0, 0x1p-40, 0x1p47, 26));
     // The level cap with untrusted results: the Heaviside step at 0 is untrusted at every restart (each D_i doubles),
-    // so the cap ends it after 32 levels, and the last result is returned with an estimate above |value| / 4. Each
-    // restart starts below the smallest step tried, so the steps never repeat.
-    auto const step_at_0 = [](double x) { return x < 0.0 ? 0.0 : 1.0; };
-    auto const capped = derivative<Ridders>(counted(step_at_0), 0.0);
-    REQUIRE(capped.has_value());
-    CHECK(4 * *capped->abs_error >= std::abs(capped->value));
-    CHECK(calls == 64);
+    // so the cap ends it after 32 levels, with the last result in best. Each restart starts below the smallest step
+    // tried, so the steps never repeat.
+    CHECK(heaviside(0.0, 0x1p32, 64));
+}
+
+TEST_CASE("ridders: an untrusted result is not_converged with best, in six types")
+{
+    // The Heaviside step's closed form (the static_asserts above) in each type: at 0 from the default step in all six,
+    // at 1 near the resolution of x in the binary ones (heaviside_in() says why).
+    CHECK(heaviside_in<float>());
+    CHECK(heaviside_in<double>());
+    CHECK(heaviside_in<long double>());
+    CHECK(heaviside_in<bin50>());
+    CHECK(heaviside_in<bin50_et>());
+    CHECK(heaviside_in<dec50>());
 }
 
 TEST_CASE("ridders: a bad argument is refused before fn is called, in six types")

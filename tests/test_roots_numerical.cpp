@@ -1,5 +1,6 @@
 // Numerical derivatives in nxx::roots (Phase 3, docs/roots/PHASE3_API.md): derivative callables that return a
-// std::expected, nxx::deriv::derivative_of among them, and a failed derivative counting as one that is not finite.
+// std::expected, nxx::deriv::derivative_of among them, and a failed derivative counting as one that is not finite,
+// an untrusted result of Ridders' extrapolation included.
 //
 // The counts of the numerical derivatives are calls of the user's f (the value and every stencil node), against an
 // independent Python implementation of the specification and of nxx::deriv's Central<2> with its default step
@@ -304,6 +305,67 @@ TEST_CASE("roots:numerical: a failed derivative counts as one that is not finite
     auto const halley_ten = separate<rt::Halley>(sq, 10.0, dsq, d2_partial);
     CHECK(halley_ten == separate<rt::Halley>(sq, 10.0, dsq, d2_inf));
     CHECK(halley_ten != separate<rt::Halley>(sq, 10.0, dsq, d2sq));
+}
+
+// An untrusted numerical derivative is a failed one (docs/PHASE10.1_API.md, Behaviour D, D-06), on
+// f = H(x - 1) + x - 3 with H the Heaviside step: x - 2 from 1 on, so the root is 2, and f is exact near it (x - 3 and
+// its sum with 1 are exact by Sterbenz's lemma), c = 0. At the jump Ridders' levels grow as 1 / (2 h) for f' and as
+// -1 / h^2 for f'', every tableau is untrusted and the levels run out: derivative_of<Ridders> returns not_converged
+// there (tests/test_ridders.cpp has the closed form), and a solve reads that as a derivative that is not finite.
+namespace {
+    constexpr auto jump = [](double x) { return (x < 1.0 ? 0.0 : 1.0) + (x - 3.0); };
+    constexpr auto slope_one = [](double) { return 1.0; }; // f' away from the jump
+} // namespace
+// From the guess 1, Newton has no step: not_converged. On the bracket [1, 3] the failed derivative at the end 1 gives
+// a bisection step, to 2.
+static_assert(reason(rt::solve<rt::Newton>(jump, dv::derivative_of<dv::Ridders>(jump), 1.0))
+              == rt::error::not_converged);
+static_assert(
+    rt::solve<rt::Newton>(jump, dv::derivative_of<dv::Ridders>(jump), rt::Bracket{ .lower = 1.0, .upper = 3.0 })
+        .transform([](rt::Root<double> const &r) { return r.value == 2.0; })
+        .value_or(false));
+// Halley with f'' failing at the guess takes Newton's step there: Newton's result with the same f'.
+static_assert(rt::solve<rt::Halley>(jump, slope_one, dv::derivative_of<dv::Ridders, 2>(jump), 1.0)
+              == rt::solve<rt::Newton>(jump, slope_one, 1.0));
+
+TEST_CASE("roots:numerical: an untrusted numerical derivative is a failed one")
+{
+    // What the derivative returned at the jump, where each solve below asks for it first: recorded by a wrapper.
+    std::optional<dv::Failure<double>> at_jump;
+    auto const recording = [&at_jump](auto d) {
+        at_jump.reset();
+        return [d, &at_jump](double x) {
+            auto r = d(x);
+            if (x == 1.0 && !r) at_jump = r.error();
+            return r;
+        };
+    };
+    auto const untrusted_at_jump = [&at_jump] {
+        return at_jump && at_jump->reason == dv::error::not_converged && at_jump->best.has_value();
+    };
+    int calls = 0;
+    Counted<decltype(jump)> const f{ jump, &calls };
+
+    // Newton from the guess 1: the derivative there is not_converged, so there is no step, and the solve ends at the
+    // guess: not_converged after f(1) and the 64 calls of the derivative's 32 levels.
+    auto const from_guess = rt::solve<rt::Newton>(f, recording(dv::derivative_of<dv::Ridders>(f)), 1.0);
+    CHECK(untrusted_at_jump());
+    CHECK(reason(from_guess) == rt::error::not_converged);
+    CHECK(calls == 65);
+
+    // On the bracket [1, 3] the same failed derivative, at the end 1, makes the step a bisection step, which lands on
+    // the root.
+    auto const on_bracket =
+        rt::solve<rt::Newton>(f, recording(dv::derivative_of<dv::Ridders>(f)), B{ .lower = 1.0, .upper = 3.0 });
+    CHECK(untrusted_at_jump());
+    CHECK(brackets(on_bracket, 2.0, 0.0));
+
+    // Halley from the guess 1 with f' = 1 and Ridders' f'', which fails at the jump: Newton's step, to 2, so Newton's
+    // result with that f', bit for bit.
+    auto const halley = rt::solve<rt::Halley>(f, slope_one, recording(dv::derivative_of<dv::Ridders, 2>(f)), 1.0);
+    CHECK(untrusted_at_jump());
+    CHECK(halley == rt::solve<rt::Newton>(f, slope_one, 1.0));
+    CHECK(brackets(halley, 2.0, 0.0));
 }
 
 TEST_CASE("roots:numerical: float, long double and multiprecision types")
