@@ -1404,7 +1404,97 @@ From the usage review:
 
 ## The independent review
 
-Filled at the close.
+By Codex (gpt-6.1-sol, reasoning effort high, CLI 0.174.0, read-only) on 2026-12-17, in Plan 10.1-09, on the range
+6210a6d..b916a82: the phase as pushed, whose changes of code lie in b7f398a..b916a82. Against this document,
+`docs/design.md`, the three modules' `design.md` and the rules of `CLAUDE.md`, with the ten points the plan names
+(the D-08 boundary, Ridders' `not_converged` and its `best`, roots' `best` and its bound, roots' filter, the fixed
+rules' `Failure`, `TanhSinh`'s refusals, `derivative_of`'s options, the reasons, `root_epsilon`, and the rest of the
+diff). The command, from the project root: `codex exec -s read-only --ephemeral --color never -o <file> "<prompt>"
+< /dev/null`. Its output and the prompt are in `.scratch/phase10.1-codex/` (`codex_review.md`, `prompt.txt`;
+git-ignored). Codex was told not to read `.scratch/`, `build/` or the phase's review reports and summaries. It ran
+no build: both findings are derived from the source.
+
+It reported two findings and found the ten points correct otherwise. Each finding was reproduced before anything
+was decided, with GCC 16.1.0 under the tests' flags; the programs are beside the output (`c1.cpp`, `c1b.cpp`,
+`c2.cpp`). The fixes below are proposals for the user (Plan 10.1-09, Task 2): nothing under `include/` and no test
+is changed by this record.
+
+- **C1** (Codex's rank 1, medium; a defect of the code). **The claim:** the `abs_error` of roots' `Failure::best`
+  can be less than the distance from `best->value` to the sign change. `detail::distance_bound` saturates at max
+  (roots.hpp:740, 747), and both the seed (3415-3416) and each replacement in `detail::run` (3357-3367) take their
+  bound from it, so a point more than max from the sign change gets max.
+  **Reproduced**, in double with the default criteria, M the largest value:
+  - Codex's case: fn(x) = (z - 1/2) / (3 - 2 z) with z = x / M, and NaN at 0. Its one sign change is at M / 2 (a
+    `static_assert` on fn at the two neighbours of M / 2). `solve<Toms748>(fn, Bracket{-M, M})` returns `non_finite`
+    with `best == Root{-M, M}` after 4 calls of fn (the two ends, 0, the method's first point), as Codex derived;
+    the sign change is 3 M / 2 from -M. Brent, Ridders, RegulaFalsi, Illinois and AndersonBjorck give the same, after
+    4 calls each; a method of one's own whose `start` fails gives it from the seed alone, after 3. Bisection gives
+    `Root{0, M}`, which holds: its point is the midpoint.
+  - The loop's replacement, apart from the seed: fn is -1 below -0.9 M and 1 above, NaN at 0; a method of one's own
+    whose second step is the bracket [-M, 0.9 M] with the point at 0.9 M, and whose next `advance` fails. The
+    result is `not_converged` with `best == Root{0.9 M, M}`, in a constant expression too (`static_assert`); the sign
+    change is 1.8 M from the point.
+  **Its extent.** It takes a checked bracket whose ends have opposite signs and lie more than max apart, with the
+  point at an end. From the library's methods that is a bracket around 0 wider than max where fn(0) is not finite
+  (zero first halves any other, roots.hpp:1007-1019, and T holds the width of a bracket of one sign), failing before
+  the bracket has narrowed. No number of T bounds such a distance. The saturation is not this phase's, and is
+  documented for a `Root`: "The bound saturates at max where the distance exceeds what T holds, which takes
+  tolerances near max" (`solve`'s Accuracy, roots.hpp:3517; `distance_bound`'s comment, 695-701). What this phase
+  added is a value that reaches it with any tolerance, and three sentences that say "bounds the distance" without
+  the exception: `Failure`'s comment (177-178), `solve`'s Errors (3503-3506) and C of this document.
+  **Proposed**, in two forms, both with a change under `include/`:
+  - (a) Document the saturation, with no change of behaviour: one sentence in `Failure`'s comment and in `solve`'s
+    Errors (comments), in `docs/roots/design.md` and in C: where the bracket's ends have opposite signs and lie more
+    than max apart, `best`'s `abs_error` is max, the largest value of T, and no bound. Test, in
+    `tests/test_roots_protocol.cpp` (`roots:protocol:best`): Codex's case pins `Root{-M, M}` for Brent, with a
+    `static_assert` twin; a pin of the documented value, which passes before the change too.
+  - (b) Make the bound true: where the ends have opposite signs and the bound saturates, `best` is `Root{0, the
+    larger of |lower| and |upper|}`. 0 lies in the bracket, and its distance to either end is exact and at most max.
+    This changes which point `best` holds there (Q5: the last checked step's point, or an end of the bracket), in
+    `on_bracket` and in `run`. Tests: the two cases above expect `Root{0, M}`, and fail before the fix.
+  Recommended: (a). It keeps the approved behaviour, is the rule a `Root` already documents, and the case needs fn
+  not finite at 0 on a bracket wider than the largest value; (b) adds a branch in two places for it.
+- **C2** (Codex's rank 2, low; a defect of the documentation). **The claim:** the second axiom beside `nxx::real`
+  (math.hpp:70-71; this document's approved text, Public API, math.hpp; `docs/design.md`, Real types) says "the
+  result of an operation on negated operands is the negated result". For a product or a quotient that is false:
+  negating both operands leaves the sign. What is meant, and what `BackwardRidders` uses, is that rounding is
+  symmetric: the rounded value of -z is the negative of the rounded value of z.
+  **Reproduced** by `static_assert`s: `(-1.0) * (-2.0) == 2.0` and `(-1.0) / (-2.0) == 0.5`, neither the negated
+  result; and the property the mirrored call relies on (its points -x + k h against x - k h, deriv.hpp:1900-1909)
+  holds for a sum and a difference whose result rounds: `(-0.1) + (-0.2) == -(0.1 + 0.2)`, `(-1.0) + 3 * 0.1 ==
+  -(1.0 - 3 * 0.1)`. The code is right; the sentence is wrong.
+  **Proposed:** the sentence becomes "Negation is exact, and rounding is symmetric: the rounded value of -z is the
+  negative of the rounded value of z, so a sum or a difference of negated operands is the negated result.
+  `BackwardRidders` differentiates fn(-t) on it.", in the comment of `nxx::real` (a comment under `include/`), in
+  `docs/design.md` (Real types) and in this document's text of the axioms. No test: the axioms are documented and
+  not tested (Q10); the docs build checks the comment. Recommended: adopt.
+
+**What Codex found correct** (read at b916a82; its own account, not checked again here beyond the steps' tests):
+- The D-08 boundary in the three modules: the refusals of A come before fn with `best` empty, what the computation
+  produces stays `non_finite`, and the documented clamps remain.
+- Ridders: the walk and the loop share `check_step`, halve the step before in T, spend the same 32 levels, skip a
+  step that overflows and stop at the resolution of x. A success has passed the trust test; `not_converged` holds
+  the last untrusted result with its `abs_error`; the other reasons have `best` empty; `BackwardRidders` negates the
+  value for odd N on both tracks.
+- roots, apart from C1: `best` is kept before `advance`, survives a failed `advance` and a sign change left behind,
+  and is replaced at each later checked step with a sign change; every reason from a method's `start` and `advance`
+  passes through `reported`, the observers' wrappers included, and a filtered `invalid_step` keeps `best`; `search`
+  never fills it.
+- quadrature's fixed rules: `fixed_rule` requires exactly `std::expected<T, Failure<T>>`; `GaussLegendre`'s own
+  failures have `best` empty; both `integrate` forms turn a rule's `best` or a value that is not finite into
+  `non_finite` with `best` empty, for a < b and b < a.
+- `TanhSinh`: the three refusals return `invalid_argument` before any sample, the observers report only a start
+  that succeeded, and no later branch of the library returns `invalid_argument`.
+- `derivative_of`: it copies the options and the decayed fn, keeps the stored fn's constness, is constrained on
+  `std::convertible_to<S const &, T>`, keeps an empty step empty, and calls the one body, never the deprecated twin.
+- The reasons: the 3 declarations of deriv, 31 of roots and 16 of quadrature that D-17 covers carry the table's
+  strings.
+- `root_epsilon`: the clause is on the template head, and the body is unchanged.
+- The rest of the diff: no `throw`, `catch` or `noexcept` of the library's, no `auto` on an arithmetic expression,
+  no unqualified internal call; the new tests' references are closed forms or the named prototypes.
+
+**Not checked by Codex:** no build, test or compiler was run; the prototypes' references were not regenerated, the
+cited works not read, and the algorithms the phase did not change not proved again.
 
 ## Deferred
 
