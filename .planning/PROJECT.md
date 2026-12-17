@@ -22,6 +22,9 @@ mathematics.
   (pre-GSD Milestone 2, Phases 1 to 7)
 - `nxx::quadrature`: Gauss-Kronrod, tanh-sinh, infinite intervals, the open method protocol (pre-GSD Milestone 4)
 - The manual's infrastructure and the deriv chapter (pre-GSD Milestone 3, Phases 1 to 9); the deriv book
+- The API of deriv, roots and quadrature conforms to the C++ design guide: `deriv`'s step in an options aggregate,
+  `not_converged` for Ridders' untrusted estimate, `[[nodiscard]]` with reasons, `invalid_argument` in all three
+  modules, the axioms of `nxx::real` documented with checked citations (Phase 10.1, `docs/PHASE10.1_API.md`)
 
 ### Active
 
@@ -64,7 +67,8 @@ modules' `design.md` files and the pre-GSD plan, each with its date.
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
 | Run the project on GSD (D1) | A code project; context and state kept between sessions | Pending: pilot on the next code phase |
-| Mathematics researched Zotero-first (D6, D7) | Implementation traced to published works | Capability `numerixx-research` installed; first use pending |
+| Mathematics researched Zotero-first (D6, D7) | Implementation traced to published works | First use in Phase 10.1: the source check found four gaps in the axioms' citations, fixed by Plan 10.1-10 |
+| No versioned inline namespace for Numerixx 2 (D11) | 1.x and 2 are never used in one program; the full compatibility policy is Phase 13's | Stated in `docs/design.md` and README (Phase 10.1) |
 
 ---
-*Last updated: 2026-12-12 after the move to GSD*
+*Last updated: 2026-12-17 after Phase 10.1*

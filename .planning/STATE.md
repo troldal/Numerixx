@@ -2,40 +2,40 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: First release of Numerixx 2 (In Progress)
-current_phase: "10.1"
-current_phase_name: API conformance with the C++ design guide
-status: verifying
-stopped_at: Completed 10.1-10-PLAN.md
-last_updated: "2026-12-17T22:08:51.147Z"
+current_phase: 10
+current_phase_name: The roots chapter of the manual
+status: planning
+stopped_at: Phase 10.1 complete, ready to plan Phase 10
+last_updated: "2026-12-17T22:40:29.055Z"
 last_activity: 2026-12-17
-last_activity_desc: Phase 10.1 execution started
-state_head: 675ce78205cf433bbb553f16963ba291fda445e7
+last_activity_desc: Phase 10.1 complete, transitioned to Phase 10
+state_head: 96da3d463d2b7d664a770481922a7159932b4a27
 progress:
   total_phases: 6
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 10
   completed_plans: 10
-  percent: 0
+  percent: 17
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-12)
+See: .planning/PROJECT.md (updated 2026-12-17)
 
 **Core value:** Correct numerical results with honest error estimates, on any real type, from algorithms traced to
 published mathematics.
-**Current focus:** Phase 10.1 — API conformance with the C++ design guide
+**Current focus:** Phase 10 — The roots chapter of the manual (stage 4 of 7 next)
 
 ## Current Position
 
-Phase: 10.1 (API conformance with the C++ design guide) — EXECUTING
-Plan: 10 of 10
-Status: Phase complete — ready for verification
-Last activity: 2026-12-17 — Phase 10.1 execution started
+Phase: 10 — The roots chapter of the manual
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-17 — Phase 10.1 complete, transitioned to Phase 10
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 17%
 
 ## Accumulated Context
 
@@ -75,6 +75,8 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 
 ### Pending Todos
 
+- Push of Phase 10.1's last commits (Plan 10.1-09's close onward, Plan 10.1-10, the UAT and the transition): not
+  yet pushed, awaiting the user's approval; under `include/` only comments changed
 - Step 3 of the move to GSD: the pilot, on the next code phase (the user chooses it)
 - `docs/references.bib`: of its four entries only `ieee2019standard` is UNVERIFIED, its clauses unread (the source
   check of Phase 10.1, Plan 10.1-10); Sterbenz, Higham 1996 and Muller et al. 2010 are checked. The citations in the
@@ -92,8 +94,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-17T22:08:50.888Z
-**Stopped at:** Completed 10.1-10-PLAN.md
+**Last session:** 2026-12-17
+**Stopped at:** Phase 10.1 complete, ready to plan Phase 10
 **Resume file:** None
 
 ## Performance Metrics
