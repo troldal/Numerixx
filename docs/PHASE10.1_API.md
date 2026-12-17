@@ -10,8 +10,8 @@ the reviews led to. Line numbers are those of the headers at commit 6210a6d.
 
 Implemented in Steps 1 to 5 and closed on 2026-12-17 (Plan 10.1-09): the five toolchains, the push and CI (b916a82),
 the independent review with its two adopted findings, and the backlog; the last change of code is abfc1e7, and the
-toolchains passed again after it (The work, in steps, The close). Open at this record: the push of the close's
-commits and its CI run, the last box of the close.
+toolchains passed again after it (The work, in steps, The close). The close's commits were pushed as 61e5c5b, and
+CI run 50097842032 passed on it.
 
 It builds on:
 - **`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`**, findings 1 (the positional step), 2 (Ridders' untrusted result
@@ -1063,9 +1063,10 @@ Accepted by the user on 2026-12-17, with the approval of the step:
       of `Options` (D-10); under Design-guide conformance the check of the nodiscard reasons in `cmake/lint.py` (Q9)
       and the tests of the axioms for the multiprecision types (Q10, N6). Kept as they were: quadrature's filter on
       the reason, already under Errors, and every entry the Deferred section does not name)
-- [ ] The push of the close, with the user's approval, and its CI run (the user chose "adopt-and-push" at the
-      checkpoint of Plan 10.1-09, 2026-12-17, so the push is approved; the commits after b916a82 go to origin/dev by
-      refspec, and that push's CI run is checked. Run and recorded after this record was written)
+- [x] The push of the close, with the user's approval, and its CI run (the user chose "adopt-and-push" at the
+      checkpoint of Plan 10.1-09, 2026-12-17, and approved the push of 61e5c5b with the two pronouns of `Failure`'s
+      comment kept: `git push origin 61e5c5b:refs/heads/dev`, b916a82..61e5c5b, 13 commits, a fast-forward; CI run
+      50097842032 on 61e5c5b: success, its five jobs gcc, clang, emscripten, windows (cl) and docs each success)
 
 ## Tests
 
