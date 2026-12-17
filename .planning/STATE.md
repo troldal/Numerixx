@@ -5,16 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.1"
 current_phase_name: API conformance with the C++ design guide
 status: verifying
-stopped_at: Completed 10.1-09-PLAN.md
-last_updated: "2026-12-17T16:10:08.920Z"
+stopped_at: Completed 10.1-10-PLAN.md
+last_updated: "2026-12-17T22:08:51.147Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 10.1 execution started
-state_head: f460b19fb60f91683a9ad73812a7b346dfe9e20e
+state_head: 675ce78205cf433bbb553f16963ba291fda445e7
 progress:
   total_phases: 6
   completed_phases: 0
-  total_plans: 9
-  completed_plans: 9
+  total_plans: 10
+  completed_plans: 10
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ published mathematics.
 ## Current Position
 
 Phase: 10.1 (API conformance with the C++ design guide) — EXECUTING
-Plan: 9 of 9
+Plan: 10 of 10
 Status: Phase complete — ready for verification
 Last activity: 2026-12-17 — Phase 10.1 execution started
 
@@ -71,13 +71,15 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.1]: At the push's approval (2026-12-17) the user accepted four defaults: 2cdfdfd, a configuration commit of another session (.planning/config.json), was pushed with the rest; no local build on Linux or with libc++ before the push, CI's jobs decide; GCC, cl and clang-cl were tested from programs that were up to date (built from d5fbe28's sources, nothing under include/, tests/, demo/ or the examples changed after it); Plan 08's commits after the push (the close's second box in docs/PHASE10.1_API.md, the SUMMARY, STATE and ROADMAP) stay local until the next push, Plan 09's
 - [Phase 10.1]: The user decided the Codex review of Phase 10.1 ("adopt-and-push: C1(a), C2", 2026-12-17, at Plan 09's checkpoint). Codex (gpt-6.1-sol, read-only, on 6210a6d..b916a82) reported two findings, both reproduced, and found the plan's ten points correct otherwise. C1 is adopted in form (a), with no change of behaviour: where a checked bracket's ends lie more than max apart, the abs_error of roots' Failure::best is max and no bound, stated in Failure's comment, solve's Errors, docs/roots/design.md and Behaviour C, and pinned in tests/test_roots_protocol.cpp (Root{-M, M} for Brent on Codex's case). C2 is adopted: the second axiom beside nxx::real says that the rounded value of -z is the negative of the rounded value of z, so a sum or a difference of negated operands is the negated result. C1's form (b), the point 0 with a true bound, is not adopted: it would change which point best holds (Q5) for a corner case
 - [Phase 10.1]: The close of Phase 10.1 after the review (Plan 09): under include/ only comments changed (roots.hpp, math.hpp); the GCC gate, the five toolchains (gcc, clang, emscripten, cl, clang-cl, each 100% tests passed out of 74) with lint_cppcheck and lint_full, and numerixx_docs passed again on a clean tree at 0420df1; the backlog lost derivative_of's step (D-14), the bad-argument entry, the public API item, the axioms and the versioning decision, and gained derivative_of<M, N, T> (Q2), further members of Options (D-10), the lint check of the nodiscard reasons (Q9) and the tests of the axioms for the multiprecision types (Q10); the push of the close and its CI run are the orchestrator's, approved by the user with "adopt-and-push"
+- [Phase 10.1]: The user approved the comment of nxx::real after the source check ("approve", 2026-12-17, at Plan 10.1-10's checkpoint), with the seven defaults: underflow means a nonzero result below the smallest normal number; symmetric rounding holds to nearest and toward zero, not under FE_UPWARD or FE_DOWNWARD; Sterbenz's Theorem 4.3.1 and its corollary, p. 138; exact radix scaling cited to Muller et al. 2010, sec. 4.2.2; Higham's first edition (higham1996accuracy, VZ7YZTSU) and Muller et al. (muller2010handbook, WCGMUXP5) replace Higham's second edition; ieee2019standard alone stays UNVERIFIED (de28fb3, 09764db, 675ce78)
 
 ### Pending Todos
 
 - Step 3 of the move to GSD: the pilot, on the next code phase (the user chooses it)
-- `docs/references.bib` holds three entries (Phase 10.1, Step 5), each UNVERIFIED until the source check at the
-  phase's verification (the phase's `deferred-items.md`, item 10); the citations in the modules' `design.md` move
-  there when a phase touches the module
+- `docs/references.bib`: of its four entries only `ieee2019standard` is UNVERIFIED, its clauses unread (the source
+  check of Phase 10.1, Plan 10.1-10); Sterbenz, Higham 1996 and Muller et al. 2010 are checked. The citations in the
+  modules' `design.md` move there when a phase touches the module (docs/quadrature/design.md still cites Higham's
+  second edition in prose, unchecked)
 
 ### Blockers/Concerns
 
@@ -90,8 +92,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-17T16:10:08.817Z
-**Stopped at:** Completed 10.1-09-PLAN.md
+**Last session:** 2026-12-17T22:08:50.888Z
+**Stopped at:** Completed 10.1-10-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -107,3 +109,4 @@ The backlog in ROADMAP.md.
 | Phase 10.1 P07 | 31 min | 3 tasks | 8 files |
 | Phase 10.1 P08 | 28 min | 3 tasks | 1 files |
 | Phase 10.1 P09 | 44 min | 3 tasks | 7 files |
+| Phase 10.1 P10 | 12min | 3 tasks | 5 files |
