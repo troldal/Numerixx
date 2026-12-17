@@ -200,10 +200,10 @@ namespace {
     template<typename T, typename F, typename... M>
     constexpr bool refuse(F const &fn, Stencils<M...> /*stencils*/, int side)
     {
-        bool const pair = side != 0 && std::numeric_limits<T>::radix == 2;
         return (... && (deriv_check::refuses_point_and_step<M, 1, T>(fn)
                         && deriv_check::stencil_refuses_step<M, 1, T>(fn)
-                        && (!pair || deriv_check::stencil_refuses_coinciding_points<M, 1, T>(fn, side))));
+                        && (side == 0 || std::numeric_limits<T>::radix != 2
+                            || deriv_check::stencil_refuses_coinciding_points<M, 1, T>(fn, side))));
     }
 
     template<typename T, typename F>

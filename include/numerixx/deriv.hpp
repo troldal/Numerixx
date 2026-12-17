@@ -46,7 +46,10 @@
  */
 namespace nxx::deriv {
     /**
-     * @brief Why derivative() returned no estimate.
+     * @brief Why derivative() returned no estimate: the reason a Failure holds.
+     *
+     * The values call for different responses. After invalid_argument, correct the call. After non_finite, keep the
+     * points the method samples inside fn's domain. derivative() lists the causes of each under Errors.
      *
      * More values may be added, and a cause listed here may move to a new value: a switch on it should have a default,
      * and you should test for success rather than for a particular error. It is formattable: std::format("{}", e)
@@ -56,10 +59,25 @@ namespace nxx::deriv {
      */
     enum class error {
         /**
-         * No finite estimate: an input, a value of fn or an intermediate result is not finite, or the step is too
-         * small for x. derivative() lists the causes under Errors.
+         * The computation produced a number that is not finite: fn returned an infinite or NaN value at a point the
+         * method needs, or a difference or a sum of fn's values overflowed. derivative() lists the causes under Errors.
          */
-        non_finite
+        non_finite,
+
+        /**
+         * An extrapolation method ran out of levels, or reached the resolution of x, before its estimate could be
+         * trusted. Failure::best holds the last estimate it reached, whose abs_error is at least |value| / 4: use it
+         * only if that error is acceptable. The stencils never return it.
+         */
+        not_converged,
+
+        /**
+         * An argument was refused before fn was called: x that is not finite, a step that is not positive and finite,
+         * a stencil's step too small for its points to differ from x and from each other, an initial step of an
+         * extrapolation method that leaves fewer than two consecutive levels, or a point x + k h beyond the largest
+         * value. Failure::best is empty. Correct the call.
+         */
+        invalid_argument
     };
 
     /**
@@ -114,6 +132,43 @@ namespace nxx::deriv {
     };
 
     /**
+     * @brief Why derivative() returned no Estimate, with the estimate an extrapolation method reached but could not
+     * trust.
+     *
+     * derivative() returns one in place of an Estimate. best is filled exactly when reason is error::not_converged:
+     * it holds the untrusted estimate, and its abs_error is present. So `if (f.best)` is the one test a caller needs.
+     * It is formattable: std::format("{}", f) writes the reason's name, such as `invalid_argument`.
+     *
+     * @tparam T The real type.
+     * @since 2.0
+     */
+    template<real T>
+    struct Failure
+    {
+        /**
+         * @brief Why there is no estimate.
+         * @since 2.0
+         */
+        error reason{};
+
+        /**
+         * @brief The untrusted estimate, with its error estimate; filled exactly when reason is
+         * error::not_converged, and never by a stencil.
+         *
+         * Its abs_error is at least |value| / 4: compare it with the accuracy you need before you use value.
+         *
+         * @since 2.0
+         */
+        std::optional<Estimate<T>> best{};
+
+        /**
+         * @brief Compares both members.
+         * @since 2.0
+         */
+        friend constexpr bool operator==(Failure const &, Failure const &) = default;
+    };
+
+    /**
      * @brief The order of a derivative, by name: `derivative<Ridders, order::second>` is `derivative<Ridders, 2>`.
      *
      * It is scoped, so its names stay out of nxx::deriv and it doesn't convert to int elsewhere; derivative() takes it
@@ -130,6 +185,25 @@ namespace nxx::deriv {
 
 
     namespace detail {
+        /**
+         * @brief The name of an error's enumerator: the text both formatters write, kept in one place.
+         * @param e The error.
+         * @return The name, such as `non_finite`.
+         */
+        constexpr std::string_view name(error e)
+        {
+            // No default: a new enumerator makes the compilers warn here (-Wswitch) until its name is added.
+            switch (e) {
+            case error::non_finite:
+                return "non_finite";
+            case error::not_converged:
+                return "not_converged";
+            case error::invalid_argument:
+                return "invalid_argument";
+            }
+            return "unknown";
+        }
+
         /**
          * @brief Whether `Central<p>` exists: p even, 2 <= p <= 10.
          *
@@ -976,14 +1050,16 @@ namespace nxx::deriv {
          * @param fn The function.
          * @param x_lo The lower point, finite.
          * @param x_hi The upper point, finite.
-         * @return The difference with fn's values and the spacing, or error::non_finite if the points coincide, fn is
-         *         not finite at one of them, or the difference or the quotient overflows.
+         * @return The difference with fn's values and the spacing; error::invalid_argument if the points coincide,
+         *         which is before fn is called; error::non_finite if fn is not finite at one of them, or the
+         *         difference or the quotient overflows.
          */
         template<real T, typename F>
         constexpr std::expected<Difference<T>, error> difference(F &fn, T const &x_lo, T const &x_hi)
         {
             T const dx = x_hi - x_lo;
-            if (dx == T(0)) return std::unexpected(error::non_finite); // h is below the resolution of x
+            // h is below the resolution of x: the caller's step is refused, before fn is called.
+            if (dx == T(0)) return std::unexpected(error::invalid_argument);
             // fn may return an expression template, and every intermediate is a T const, never auto: an unevaluated
             // expression would hold references to its operands, which can dangle.
             T const f_lo = static_cast<T>(std::invoke(fn, x_lo));
@@ -1217,7 +1293,9 @@ namespace nxx::deriv {
          * @param fn The function.
          * @param x The point; a NaN x fails the overflow check.
          * @param h The step, > 0 and finite.
-         * @return The estimate, or error::non_finite.
+         * @return The estimate; error::invalid_argument if the step is refused, which is before fn is called: its
+         *         points do not fit below the largest value, it is below the resolution of x, or two neighbouring
+         *         points coincide; error::non_finite if a value of fn is not finite or the computation overflows.
          */
         template<typename S, int N, real T, typename F>
         // NOLINTNEXTLINE(readability-function-cognitive-complexity): one branch per kind of rule, at compile time
@@ -1227,7 +1305,9 @@ namespace nxx::deriv {
             constexpr std::size_t size = table.nodes.size();
             constexpr int lo = table.nodes[0];
             constexpr int hi = table.nodes[size - 1];
-            if (!detail::fits(x, h, detail::reach(table))) return std::unexpected(error::non_finite);
+            // The three refusals of a step below come before fn is called, so they are the caller's argument
+            // (invalid_argument); what fn's values produce afterwards is non_finite.
+            if (!detail::fits(x, h, detail::reach(table))) return std::unexpected(error::invalid_argument);
 
             if constexpr (size == 2) {
                 // With two nodes (f' only), the weights are -1 and +1 over hi - lo, so the difference is the whole
@@ -1244,7 +1324,7 @@ namespace nxx::deriv {
                 // on the two sides of x, so h can move x one way and not the other (at x = -1, h = 0x1.8p-54 moves x
                 // up but not down), which would leave Backward and Central rules with coinciding points and a wrong
                 // result.
-                if (T(x + h) == x || T(x - h) == x) return std::unexpected(error::non_finite);
+                if (T(x + h) == x || T(x - h) == x) return std::unexpected(error::invalid_argument);
                 if constexpr (N == 2 && std::same_as<S, Central<2>>) {
                     // The three-point f'' from the actual offsets, as the two-node f' rules use the actual distance.
                     T const f0 = static_cast<T>(std::invoke(fn, x));
@@ -1266,7 +1346,7 @@ namespace nxx::deriv {
                         int const b = table.nodes[k];
                         T const x_a = a == 0 ? x : T(x + T(a) * h);
                         T const x_b = b == 0 ? x : T(x + T(b) * h);
-                        if (!(x_a < x_b)) return std::unexpected(error::non_finite);
+                        if (!(x_a < x_b)) return std::unexpected(error::invalid_argument);
                     }
                     std::optional<T> const none;
                     auto const s = detail::weighted_sum<false>(fn, table, x, h, none);
@@ -1670,30 +1750,36 @@ namespace nxx::deriv {
          * @param fn The function.
          * @param x The point.
          * @param h The step.
-         * @return The estimate, or error::non_finite.
+         * @return The estimate, or the Failure that says why there is none.
          */
         template<typename M, int N, real T, typename F>
-        constexpr std::expected<Estimate<T>, error> derivative_with_step(F &fn, T const &x, T const &h)
+        constexpr std::expected<Estimate<T>, Failure<T>> derivative_with_step(F &fn, T const &x, T const &h)
         {
+            // The methods report a reason alone: the Failure is built here, with no best.
+            auto const failure = [](error reason) { return Failure<T>{ .reason = reason, .best = std::nullopt }; };
             // The step and the point are the caller's input, often computed: validated here, before fn is called, the
             // same way in debug and release builds and in constant expressions (comparisons only, so a NaN is no
             // arithmetic). Ridders evaluates fn(x) before its first overflow check; a stencil's check rejects a
             // non-finite x as well.
-            if (!(h > T(0)) || !math::isfinite(h) || !math::isfinite(x)) return std::unexpected(error::non_finite);
+            if (!(h > T(0)) || !math::isfinite(h) || !math::isfinite(x))
+                return std::unexpected(failure(error::invalid_argument));
             if constexpr (std::same_as<M, BackwardRidders>) {
                 // ForwardRidders on fn(-t) at -x. Negation is exact and rounding symmetric, so fn receives exactly the
                 // points x - k h, and the result is that of a backward base by construction; a Backward<1> table would
                 // sum its terms from x - N h and round differently. The N-th derivative changes sign for odd N.
                 Mirrored<F, T> mirrored{ std::addressof(fn) };
-                return detail::ridders<Forward<1>, N>(mirrored, T(-x), h).transform([](Estimate<T> e) {
-                    if constexpr (N % 2 == 1) e.value = T(-e.value);
-                    return e;
-                });
+                return detail::ridders<Forward<1>, N>(mirrored, T(-x), h)
+                    .transform([](Estimate<T> e) {
+                        if constexpr (N % 2 == 1) e.value = T(-e.value);
+                        return e;
+                    })
+                    .transform_error(failure);
             } else if constexpr (detail::extrapolation<M>) {
-                return detail::ridders<detail::base<M>, N>(fn, x, h);
+                return detail::ridders<detail::base<M>, N>(fn, x, h).transform_error(failure);
             } else {
-                return detail::stencil_derivative<M, N>(fn, x, h).transform(
-                    [](T const &d) { return Estimate<T>{ d, std::nullopt }; });
+                return detail::stencil_derivative<M, N>(fn, x, h)
+                    .transform([](T const &d) { return Estimate<T>{ d, std::nullopt }; })
+                    .transform_error(failure);
             }
         }
     } // namespace detail
@@ -1719,7 +1805,7 @@ namespace nxx::deriv {
      * @tparam T The real type, deduced from @p x.
      * @param x The point at which the derivative is wanted.
      * @return The step: positive and finite for a finite x, and not finite otherwise, in which case derivative()
-     *         returns error::non_finite with either step.
+     *         returns error::invalid_argument with either step.
      * @since 2.0
      */
     template<typename M = Central<2>, auto N = 1, real T>
@@ -1749,14 +1835,15 @@ namespace nxx::deriv {
          * @tparam F The callable type.
          * @param fn The function.
          * @param x The point.
-         * @return The estimate, or error::non_finite.
+         * @return The estimate, or the Failure that says why there is none.
          */
         template<typename M, int N, real T, typename F>
-        constexpr std::expected<Estimate<T>, error> derivative_default(F &fn, T const &x)
+        constexpr std::expected<Estimate<T>, Failure<T>> derivative_default(F &fn, T const &x)
         {
             // Checked first, so that a non-finite x is an error value in constant expressions too: its step would be
             // NaN or infinite, and Clang rejects arithmetic that produces a NaN at compile time.
-            if (!math::isfinite(x)) return std::unexpected(error::non_finite);
+            if (!math::isfinite(x))
+                return std::unexpected(Failure<T>{ .reason = error::invalid_argument, .best = std::nullopt });
             // The public default_step, so that derivative(fn, x) and derivative(fn, x, default_step(x)) agree.
             return detail::derivative_with_step<M, N>(fn, x, nxx::deriv::default_step<M, N>(x));
         }
@@ -1784,8 +1871,8 @@ namespace nxx::deriv {
      * @param x The point at which you want the derivative.
      * @param h The step of a stencil, or the initial step of an extrapolation method. It converts to T, so a double
      *          step works for a multiprecision T. A stencil needs h well above ulp(x); see Errors.
-     * @return The estimate of the derivative, with an error estimate for the extrapolation methods, or why there is
-     *         none.
+     * @return The estimate of the derivative, with an error estimate for the extrapolation methods, or a Failure
+     *         that says why there is none.
      *
      * @par Preconditions
      * - You must pass an fn that is smooth on the points the method samples; otherwise a kink or a jump among them
@@ -1794,14 +1881,18 @@ namespace nxx::deriv {
      *   while `ForwardRidders` and `BackwardRidders` return the one-sided derivatives.
      *
      * @par Errors
-     * - error::non_finite if x is not finite, or h is not positive and finite (fn is not called then).
+     * The Failure's reason is one of these, and its best is empty.
+     * - error::invalid_argument if x is not finite, or h is not positive and finite. fn is not called.
+     * - error::invalid_argument if a point x + k h of a stencil would lie beyond the largest value, or if h is below
+     *   the resolution of x: for the two-node rules of f' (`Central<2>`, `Forward<1>`, `Backward<1>`) when their two
+     *   points coincide, for every other stencil when x + h or x - h rounds to x or two neighbouring points round to
+     *   the same value. fn is not called: pass a larger step.
      * - error::non_finite if fn returns an infinite or NaN value at a point the method needs, and, for an
      *   extrapolation method, no smaller step avoids it: if fn is undefined on one side of x, use a one-sided method
      *   (`Forward<P>`, `Backward<P>`, `ForwardRidders` or `BackwardRidders`).
-     * - error::non_finite if a point x + k h, or a difference, term, sum or quotient of the rule, would overflow.
-     * - error::non_finite if h is below the resolution of x: for the two-node rules of f' (`Central<2>`, `Forward<1>`,
-     *   `Backward<1>`) when their two points coincide, for every other rule when x + h or x - h rounds to x: pass a
-     *   larger step.
+     * - error::non_finite if a difference, term, sum or quotient of the rule would overflow.
+     * - error::non_finite if the initial step of an extrapolation method leaves it no two levels: the step is below
+     *   the resolution of x, or no step it tries keeps its points below the largest value.
      *
      * @par Complexity
      * A stencil calls fn once per node (see the method). `Ridders` calls it at most 64 to 129 times, and the one-sided
@@ -1822,7 +1913,7 @@ namespace nxx::deriv {
     template<typename M = Central<2>, auto N = 1, real T, typename F>
     requires detail::method<M> && detail::valid_order<N> && nxx::detail::callable<F, T>
              && detail::exact_weights<M, N, T>
-    [[nodiscard]] constexpr std::expected<Estimate<T>, error>
+    [[nodiscard]] constexpr std::expected<Estimate<T>, Failure<T>>
         derivative(F &&fn, T const &x, std::type_identity_t<T> const &h)
     {
         // Qualified, so that argument-dependent lookup cannot pick a function from the namespace of T or F.
@@ -1860,7 +1951,7 @@ namespace nxx::deriv {
     template<typename M = Central<2>, auto N = 1, real T, typename F>
     requires detail::method<M> && detail::valid_order<N> && nxx::detail::callable<F, T>
              && detail::exact_weights<M, N, T>
-    [[nodiscard]] constexpr std::expected<Estimate<T>, error> derivative(F &&fn, T const &x)
+    [[nodiscard]] constexpr std::expected<Estimate<T>, Failure<T>> derivative(F &&fn, T const &x)
     { return detail::derivative_default<M, static_cast<int>(N)>(fn, x); }
 
     /**
@@ -1893,7 +1984,8 @@ namespace nxx::deriv {
     [[deprecated(
         "derivatives above the first in a type with 7 or fewer significant digits keep few correct digits: "
         "use double, or silence this warning at the call or with NUMERIXX_NO_PRECISION_WARNING")]] [[nodiscard]]
-    constexpr std::expected<Estimate<T>, error> derivative(F &&fn, T const &x, std::type_identity_t<T> const &h)
+    constexpr std::expected<Estimate<T>, Failure<T>>
+        derivative(F &&fn, T const &x, std::type_identity_t<T> const &h)
     { return detail::derivative_with_step<M, static_cast<int>(N)>(fn, x, h); }
 
     /**
@@ -1918,7 +2010,7 @@ namespace nxx::deriv {
     [[deprecated(
         "derivatives above the first in a type with 7 or fewer significant digits keep few correct digits: "
         "use double, or silence this warning at the call or with NUMERIXX_NO_PRECISION_WARNING")]] [[nodiscard]]
-    constexpr std::expected<Estimate<T>, error> derivative(F &&fn, T const &x)
+    constexpr std::expected<Estimate<T>, Failure<T>> derivative(F &&fn, T const &x)
     { return detail::derivative_default<M, static_cast<int>(N)>(fn, x); }
 
 
@@ -1958,12 +2050,12 @@ namespace nxx::deriv {
              * @tparam T The real type, deduced from @p x.
              * @param self The callable.
              * @param x The point.
-             * @return The estimate of the derivative, or error::non_finite.
+             * @return The estimate of the derivative, or the Failure that says why there is none.
              */
             template<typename Self, real T>
             requires nxx::detail::callable<decltype((std::declval<std::remove_reference_t<Self> &>().fn)), T>
                      && detail::exact_weights<M, N, T>
-            constexpr std::expected<Estimate<T>, error> operator()(this Self &&self, T const &x)
+            constexpr std::expected<Estimate<T>, Failure<T>> operator()(this Self &&self, T const &x)
             { return detail::derivative_default<M, N>(self.fn, x); }
         };
     } // namespace detail
@@ -2015,15 +2107,15 @@ namespace nxx::deriv {
 } // namespace nxx::deriv
 
 /**
-     * @brief The formatter of nxx::deriv::error, which writes the name of its enumerator, such as `non_finite`, with
-     * the format specification of a string.
-     *
-     * @code
-     * if (!d) std::println("no estimate: {}", d.error());   // no estimate: non_finite
-     * @endcode
-
-     * @since 2.0
-     */
+ * @brief The formatter of nxx::deriv::error, which writes the name of its enumerator, such as `non_finite`, with
+ * the format specification of a string.
+ *
+ * @code
+ * if (!d) std::println("no estimate: {}", d.error().reason);   // no estimate: non_finite
+ * @endcode
+ *
+ * @since 2.0
+ */
 template<>
 struct std::formatter<nxx::deriv::error> : formatter<string_view>
 {
@@ -2038,14 +2130,37 @@ struct std::formatter<nxx::deriv::error> : formatter<string_view>
      */
     template<typename FormatContext>
     auto format(nxx::deriv::error e, FormatContext &ctx) const
-    {
-        // No default: a new enumerator makes the compilers warn here (-Wswitch) until its name is added.
-        string_view name = "unknown";
-        switch (e) { // one case per enumerator, so that -Wswitch reports a new one
-        case nxx::deriv::error::non_finite:
-            name = "non_finite";
-            break;
-        }
-        return formatter<string_view>::format(name, ctx);
-    }
-}; // namespace std
+    { return formatter<string_view>::format(nxx::deriv::detail::name(e), ctx); }
+};
+
+/**
+ * @brief The formatter of nxx::deriv::Failure, which writes the name of its reason, such as `non_finite`, with the
+ * format specification of a string.
+ *
+ * The best estimate is not written: that would need a formatter for T, which Boost.Multiprecision's types do not
+ * have. Format `f.best->value` yourself where T has one.
+ *
+ * @code
+ * if (!d) std::println("no estimate: {}", d.error());   // no estimate: non_finite
+ * @endcode
+ *
+ * @tparam T The real type.
+ * @since 2.0
+ */
+template<nxx::real T>
+// NOLINTNEXTLINE(bugprone-std-namespace-modification): specialising std::formatter is allowed
+struct std::formatter<nxx::deriv::Failure<T>> : formatter<string_view>
+{
+    /**
+     * @brief Writes the name of the reason of @p f.
+     *
+     * @tparam FormatContext The format context.
+     * @param f The failure to format.
+     * @param ctx The format context, which receives the name.
+     * @return The end of the output.
+     * @since 2.0
+     */
+    template<typename FormatContext>
+    auto format(nxx::deriv::Failure<T> const &f, FormatContext &ctx) const
+    { return formatter<string_view>::format(nxx::deriv::detail::name(f.reason), ctx); }
+};

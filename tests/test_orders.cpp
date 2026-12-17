@@ -527,10 +527,9 @@ namespace {
     template<int N, typename T, typename F, typename... M>
     constexpr bool refuse(F const &fn, Stencils<M...> /*stencils*/, int side)
     {
-        bool const binary = std::numeric_limits<T>::radix == 2;
         return (... && (deriv_check::refuses_point_and_step<M, N, T>(fn)
                         && deriv_check::stencil_refuses_step<M, N, T>(fn)
-                        && (!binary || (N == 2 && std::same_as<M, Central<2>>)
+                        && (std::numeric_limits<T>::radix != 2 || (N == 2 && std::same_as<M, Central<2>>)
                             || deriv_check::stencil_refuses_coinciding_points<M, N, T>(fn, side))));
     }
 
