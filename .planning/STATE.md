@@ -4,17 +4,17 @@ milestone: v2.0
 milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.1"
 current_phase_name: API conformance with the C++ design guide
-status: executing
-stopped_at: Completed 10.1-08-PLAN.md
-last_updated: "2026-12-17T15:25:45.581Z"
+status: verifying
+stopped_at: Completed 10.1-09-PLAN.md
+last_updated: "2026-12-17T16:10:08.920Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 10.1 execution started
-state_head: bde38f751ecfc3065c3203686fd8f0b83da9d67a
+state_head: f460b19fb60f91683a9ad73812a7b346dfe9e20e
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 9
-  completed_plans: 8
+  completed_plans: 9
   percent: 0
 ---
 
@@ -32,7 +32,7 @@ published mathematics.
 
 Phase: 10.1 (API conformance with the C++ design guide) — EXECUTING
 Plan: 9 of 9
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-17 — Phase 10.1 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -69,6 +69,8 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.1]: At Step 5's approval (2026-12-17) the user accepted seven defaults: the constraint is spelled requires (N >= 2), with the space; the three entries of docs/references.bib (sterbenz1974floating, higham2002accuracy, ieee2019standard) stay UNVERIFIED, the theorem numbers (Sterbenz, Theorem 4.3.1, p. 138; Higham, Theorem 2.5) being those of docs/deriv-book/reviews/R1-evidence.md and the place where Higham or IEEE 754-2019 states exact scaling by the radix and exact negation unread, for the source check at the phase's verification (deferred item 10); no zotero_key now, zotero-researcher adds them for works in the Zotero library; ieee2019standard stays, under that key; the run-time case math: root_epsilon refuses an index below 2 stays; deferred item 9 and docs/deriv/WALKTHROUGH.md line 525 stay deferred
 - [Phase 10.1]: The user approved the push of Phase 10.1 ("push", 2026-12-17, at Plan 08's checkpoint), after the five toolchains and the static analysis passed at 004c9aa (gcc, clang, emscripten, cl and clang-cl each 100% tests passed out of 74; lint_cppcheck on the first four, lint_full on clang-cl): b916a82 went to origin/dev by refspec, a fast-forward of 61 commits (b7f398a..b916a82); its CI run 50085309516 concluded success in gcc, clang, emscripten, docs and windows (cl), the first build on Linux of Steps 1 to 5 (GCC 16, Clang 22 with libc++); the Codex review is Plan 09
 - [Phase 10.1]: At the push's approval (2026-12-17) the user accepted four defaults: 2cdfdfd, a configuration commit of another session (.planning/config.json), was pushed with the rest; no local build on Linux or with libc++ before the push, CI's jobs decide; GCC, cl and clang-cl were tested from programs that were up to date (built from d5fbe28's sources, nothing under include/, tests/, demo/ or the examples changed after it); Plan 08's commits after the push (the close's second box in docs/PHASE10.1_API.md, the SUMMARY, STATE and ROADMAP) stay local until the next push, Plan 09's
+- [Phase 10.1]: The user decided the Codex review of Phase 10.1 ("adopt-and-push: C1(a), C2", 2026-12-17, at Plan 09's checkpoint). Codex (gpt-6.1-sol, read-only, on 6210a6d..b916a82) reported two findings, both reproduced, and found the plan's ten points correct otherwise. C1 is adopted in form (a), with no change of behaviour: where a checked bracket's ends lie more than max apart, the abs_error of roots' Failure::best is max and no bound, stated in Failure's comment, solve's Errors, docs/roots/design.md and Behaviour C, and pinned in tests/test_roots_protocol.cpp (Root{-M, M} for Brent on Codex's case). C2 is adopted: the second axiom beside nxx::real says that the rounded value of -z is the negative of the rounded value of z, so a sum or a difference of negated operands is the negated result. C1's form (b), the point 0 with a true bound, is not adopted: it would change which point best holds (Q5) for a corner case
+- [Phase 10.1]: The close of Phase 10.1 after the review (Plan 09): under include/ only comments changed (roots.hpp, math.hpp); the GCC gate, the five toolchains (gcc, clang, emscripten, cl, clang-cl, each 100% tests passed out of 74) with lint_cppcheck and lint_full, and numerixx_docs passed again on a clean tree at 0420df1; the backlog lost derivative_of's step (D-14), the bad-argument entry, the public API item, the axioms and the versioning decision, and gained derivative_of<M, N, T> (Q2), further members of Options (D-10), the lint check of the nodiscard reasons (Q9) and the tests of the axioms for the multiprecision types (Q10); the push of the close and its CI run are the orchestrator's, approved by the user with "adopt-and-push"
 
 ### Pending Todos
 
@@ -88,8 +90,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-17T15:25:45.480Z
-**Stopped at:** Completed 10.1-08-PLAN.md
+**Last session:** 2026-12-17T16:10:08.817Z
+**Stopped at:** Completed 10.1-09-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -104,3 +106,4 @@ The backlog in ROADMAP.md.
 | Phase 10.1 P06 | 1h 15m | 6 tasks | 42 files |
 | Phase 10.1 P07 | 31 min | 3 tasks | 8 files |
 | Phase 10.1 P08 | 28 min | 3 tasks | 1 files |
+| Phase 10.1 P09 | 44 min | 3 tasks | 7 files |
