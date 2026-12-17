@@ -5,16 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.1"
 current_phase_name: API conformance with the C++ design guide
 status: executing
-stopped_at: Completed 10.1-07-PLAN.md
-last_updated: "2026-12-17T14:54:24.960Z"
+stopped_at: Completed 10.1-08-PLAN.md
+last_updated: "2026-12-17T15:25:45.581Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 10.1 execution started
-state_head: 9c90b597f6a58b5b5cafb8e08805607bb5c4fda0
+state_head: bde38f751ecfc3065c3203686fd8f0b83da9d67a
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 9
-  completed_plans: 7
+  completed_plans: 8
   percent: 0
 ---
 
@@ -31,7 +31,7 @@ published mathematics.
 ## Current Position
 
 Phase: 10.1 (API conformance with the C++ design guide) — EXECUTING
-Plan: 8 of 9
+Plan: 9 of 9
 Status: Ready to execute
 Last activity: 2026-12-17 — Phase 10.1 execution started
 
@@ -67,6 +67,8 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.1]: At Step 4's approval (2026-12-17) the user accepted seven defaults: the header does not avoid the float sum that cl's constant evaluation rejects at x = +-FLT_MAX; derivative's Constant evaluation paragraph gets its sentence on cl with the next change of the header's text (deferred item 9); C4459 reaching a user's names under cl /W4 goes to the backlog, not this phase (deferred item 8); the static_asserts of test_orders.cpp stay split, with no /constexpr:steps flag; the guard deriv_check::evaluates_at_largest<T>() is accepted; the tests' new names are accepted (dinf, refusal, br0, br1, straight, reached, every_central and so on); Clang and Emscripten build the respelled parameter at the close's five-toolchain check
 - [Phase 10.1]: Step 5 (Plan 07) is approved by the user (2026-12-17): math::root_epsilon<N, T>() is constrained by requires (N >= 2) in place of the assertion in its body; the comment of nxx::real states the three properties of T's arithmetic the algorithms assume (exact scaling by the radix, exact negation with symmetric rounding, Sterbenz's lemma), cited and not tested (Q10); docs/design.md and README.md state that Numerixx 1.x and 2 must not be used in one program, with no versioned inline namespace (D11, .planning/decisions/2026-12-17.md), the full compatibility policy being Phase 13's; README's example takes the options form; built and tested on GCC 16, MSVC cl 19.52 and clang-cl 22, Clang and Emscripten at Plan 08
 - [Phase 10.1]: At Step 5's approval (2026-12-17) the user accepted seven defaults: the constraint is spelled requires (N >= 2), with the space; the three entries of docs/references.bib (sterbenz1974floating, higham2002accuracy, ieee2019standard) stay UNVERIFIED, the theorem numbers (Sterbenz, Theorem 4.3.1, p. 138; Higham, Theorem 2.5) being those of docs/deriv-book/reviews/R1-evidence.md and the place where Higham or IEEE 754-2019 states exact scaling by the radix and exact negation unread, for the source check at the phase's verification (deferred item 10); no zotero_key now, zotero-researcher adds them for works in the Zotero library; ieee2019standard stays, under that key; the run-time case math: root_epsilon refuses an index below 2 stays; deferred item 9 and docs/deriv/WALKTHROUGH.md line 525 stay deferred
+- [Phase 10.1]: The user approved the push of Phase 10.1 ("push", 2026-12-17, at Plan 08's checkpoint), after the five toolchains and the static analysis passed at 004c9aa (gcc, clang, emscripten, cl and clang-cl each 100% tests passed out of 74; lint_cppcheck on the first four, lint_full on clang-cl): b916a82 went to origin/dev by refspec, a fast-forward of 61 commits (b7f398a..b916a82); its CI run 50085309516 concluded success in gcc, clang, emscripten, docs and windows (cl), the first build on Linux of Steps 1 to 5 (GCC 16, Clang 22 with libc++); the Codex review is Plan 09
+- [Phase 10.1]: At the push's approval (2026-12-17) the user accepted four defaults: 2cdfdfd, a configuration commit of another session (.planning/config.json), was pushed with the rest; no local build on Linux or with libc++ before the push, CI's jobs decide; GCC, cl and clang-cl were tested from programs that were up to date (built from d5fbe28's sources, nothing under include/, tests/, demo/ or the examples changed after it); Plan 08's commits after the push (the close's second box in docs/PHASE10.1_API.md, the SUMMARY, STATE and ROADMAP) stay local until the next push, Plan 09's
 
 ### Pending Todos
 
@@ -86,8 +88,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-17T14:54:24.861Z
-**Stopped at:** Completed 10.1-07-PLAN.md
+**Last session:** 2026-12-17T15:25:45.480Z
+**Stopped at:** Completed 10.1-08-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -101,3 +103,4 @@ The backlog in ROADMAP.md.
 | Phase 10.1 P05 | 1h 23m | 6 tasks | 29 files |
 | Phase 10.1 P06 | 1h 15m | 6 tasks | 42 files |
 | Phase 10.1 P07 | 31 min | 3 tasks | 8 files |
+| Phase 10.1 P08 | 28 min | 3 tasks | 1 files |
