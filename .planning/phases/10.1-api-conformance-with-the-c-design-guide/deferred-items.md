@@ -102,3 +102,16 @@ Found while executing a plan, outside its scope, and not fixed there.
    (`02-taylor-steps.cpp`, the snippet `forward-vs-central`, now 8 lines for 4; `03-rounding-noise.cpp`, the snippet
    `noisy-function`), so the listings change shape when the book is rebuilt. `docs/deriv-book/tools/generate_data.cpp`
    passes its 42 steps in the options (0f29472); it builds and was not run.
+8. **Under MSVC cl with `/W4`, a user's name at namespace scope draws C4459 from a local of the headers**
+   ("declaration hides global declaration"), where the headers are not included as external ones. Found with the
+   first cl build of the phase (2026-12-17): the tests' own constants `refused`, `b1`, `central` and `untrusted`
+   drew it from locals of `quadrature.hpp`, `roots.hpp` and `deriv.hpp`, and were renamed (8e47254); a scratch
+   file with a constant named `largest` drew it at five places of `deriv.hpp`. The headers' locals were not
+   renamed (the user's decision at Step 4's checkpoint). Open: whether the manual says to include the headers as
+   system headers under cl, or nothing is done.
+9. **`derivative`'s "Constant evaluation" paragraph names only GCC's exception.** Under MSVC cl a float x at the
+   largest value is a compile error in a constant expression, where it is `invalid_argument` at run time and on
+   the other compilers: cl forms a float sum in double and calls a result beyond the largest float an overflow
+   (C4056). `docs/deriv/design.md` and `docs/PHASE10.1_API.md` (Step 4) record the cause and the reduced case; the
+   header's text and the manual do not state it. Whether the header avoids the sum is the user's question at Step
+   4's approval.

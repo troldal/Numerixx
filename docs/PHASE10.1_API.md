@@ -313,10 +313,11 @@ struct Options
 };
 
 // The two overloads that replace today's four (1826, 1863, 1896, 1921). Template heads and constraints as today.
+// The parameter was approved as Options<std::type_identity_t<T>> const &: the same type, respelled for cl in Step 4.
 [[nodiscard("...")]] constexpr std::expected<Estimate<T>, Failure<T>>
-    derivative(F &&fn, T const &x, Options<std::type_identity_t<T>> const &options = {});
+    derivative(F &&fn, T const &x, std::type_identity_t<Options<T>> const &options = {});
 [[deprecated("...as today...")]] [[nodiscard("...")]] constexpr std::expected<Estimate<T>, Failure<T>>
-    derivative(F &&fn, T const &x, Options<std::type_identity_t<T>> const &options = {}); // detail::noisy<N, T>
+    derivative(F &&fn, T const &x, std::type_identity_t<Options<T>> const &options = {}); // detail::noisy<N, T>
 
 // The factory (E; Q2). S is deduced from an Options<S> argument and is long double for a braced list or none.
 template<typename M = Central<2>, auto N = 1, typename F, real S = long double>
@@ -348,6 +349,14 @@ Comments:
   warns on all five. A form that refuses a double step for a float x needs a member type other than
   `std::optional<T>`, which D-10 locks. `derivative_of(f, {.step = 1e-3})` warns nowhere: the step is stored in S and
   converted explicitly. `docs/deriv/design.md` records this.
+- **The trait is around the whole of `Options<T>`: a fallback for MSVC cl** (Step 4, the user's decision of
+  2026-12-17). The parameter was approved as `Options<std::type_identity_t<T>> const &options = {}`, the form of
+  quadrature's `Criteria` parameter. Both overloads now spell it `std::type_identity_t<Options<T>> const &options
+  = {}`: the same type, as much a non-deduced context, with the constraints and the subsumption unchanged. Feature:
+  the ordering of the general overload and its more constrained twin when an argument is given for that parameter.
+  Compiler: MSVC cl 19.52 (14.52.37025), `/std:c++latest /permissive-`. Error: C2668, "ambiguous call to overloaded
+  function", for every call above f' in float with a third argument; 64 in `test_deriv_of.cpp`, `test_orders.cpp`,
+  `test_ridders.cpp`, `test_onesided.cpp` and `test_callables.cpp`. The evidence is with Step 4, below.
 - `derivative_of` stores a copy of the options (D-14; E). Its doc text that recommends a lambda for another step
   (1986-1990) is replaced by the options form. The lambdas that pass a step today are D-14's current uses and take
   the new form: `docs/sphinx/examples/deriv_derivative_of.cpp:42`, `tests/test_roots_examples.cpp:74`,
@@ -797,14 +806,115 @@ Accepted by the user on 2026-12-17, with the approval of the step:
 - **The toolchains beyond GCC** are left to the close's five-toolchain check.
 
 **Step 4. deriv: `Options` and `derivative_of(fn, options)`, the reasons** (D-10, D-11, D-12, D-13, D-14, D-17)
-- [ ] `Options<T>`; the two `derivative` overloads over the one body, `detail::derivative_default` removed;
-      `derivative_of` and its callable with the constraint; the reasons
-- [ ] Every positional step rewritten to `{.step = h}`; a float step given as a float; the three lambdas that pass a
-      step to a derivative callable rewritten to `derivative_of(fn, {.step = h})`
-- [ ] Tests (below); the Doxygen comments, with the sweep for reasons; `docs/deriv/design.md`, with the note on a
-      float step and the compilers; the docs build
-- [ ] The GCC test gate
+
+Done on 2026-12-17 in Plan 10.1-06, commits 7ffbc84 and df0b5ce (`Options`, the options pair over the one body,
+`derivative_of` with options: tests, then the header), 67e96f9 (every step in `tests/`), e911115 (the demo and the
+manual), 89ade5d (the book's example sources), f15b50b and 0f29472 (the positional step refused and removed: tests,
+then the header, with the design records), f072234 (three findings of the static analysis in the new tests), and,
+after the first build under MSVC cl, cd0e384 (the options parameter respelled for cl) and 8e47254 (the tests build
+under cl). The line numbers in the boxes are those of the header at cd0e384.
+- [x] `Options<T>`; the two `derivative` overloads over the one body, `detail::derivative_default` removed;
+      `derivative_of` and its callable with the constraint; the reasons (df0b5ce: `Options<T>` with the one member
+      and the defaulted `operator==`; the one body, `detail::derivative_with_options`, which checks x once, takes
+      the given step or `default_step<M, N>(x)` and calls `detail::derivative_with_step`; `derivative_of<M, N>(fn,
+      options)` with `real S = long double`, its callable storing a copy of `Options<S>`, constrained on
+      `std::convertible_to<S const &, T>` and converting the step explicitly. 0f29472: the two positional overloads
+      removed, none deprecated. cd0e384: the options parameter spelled `std::type_identity_t<Options<T>> const &`
+      on both overloads, a fallback for cl, below. The sweep for reasons: 13 declarations of the header return
+      `std::expected`; ten are functions of `detail`; the two `derivative` overloads (2077, 2115) and the
+      callable's call operator (2176) carry the approved string; no bare `[[nodiscard]]` stands on a
+      `std::expected`. No `derivative_default` and no `std::type_identity_t<T> const &h` are left)
+- [x] Every positional step rewritten to `{.step = h}`; a float step given as a float; the three lambdas that pass a
+      step to a derivative callable rewritten to `derivative_of(fn, {.step = h})` (67e96f9, e911115, 89ade5d,
+      0f29472: `.step = ` occurs 452 times in `tests/` (19 before), 12 times in `demo/` (7), 21 times in
+      `docs/sphinx/examples/` (6), 24 times in `docs/deriv-book/code/` (0) and 42 times in
+      `docs/deriv-book/tools/generate_data.cpp` (0), which builds and was not run. The removal of the positional
+      pair is the check that no call is left: every target builds under GCC, cl and clang-cl. The lambdas:
+      `tests/test_roots_examples.cpp` 74, `tests/test_roots_numerical.cpp` 225, the block `own-step` of
+      `docs/sphinx/examples/deriv_derivative_of.cpp`. The build under cl reported no float step given as a double
+      (no C4244). No file under `docs/deriv-book/chapters`, no PDF and not `README.md` changed)
+- [x] Tests (below); the Doxygen comments, with the sweep for reasons; `docs/deriv/design.md`, with the note on a
+      float step and the compilers; the docs build (7ffbc84, f15b50b: the cases `deriv: the step as an option`,
+      `deriv: an explicit empty list is the default step`, `deriv:of: with options, the same result as derivative
+      with the stored step` and `deriv:of: the options are copied`, with the `static_assert`s of the constraint and
+      the concept `third_argument` over a plain call, which refuses a real number as the third argument and accepts
+      the options: failing before the removal, by intent. The deriv and roots cases: 121 test cases, 2,398
+      assertions under GCC, all passing; 2,394 under cl and clang-cl, where one case of roots asserts less because
+      long double is double (`roots:protocol:bisection`). The comments: no `@code` example and no sentence of
+      `deriv.hpp` or `roots.hpp` shows a step by position. `docs/deriv/design.md`: the options and the one body,
+      the two spellings of `derivative_of`'s options, the note on a float step (C4244), the parameter's spelling
+      for cl, and cl's constant evaluation at the largest float; `docs/roots/design.md` names `derivative_of` with
+      options. The manual: `deriv/derivative-of.md`, `deriv/index.md` and `deriv/step.md`. `numerixx_docs` on the
+      gcc preset with the header of cd0e384: exit 0, "build succeeded" for the site and the PDF's LaTeX, no
+      warning. `lint` on clang-cl over the files cd0e384 and 8e47254 change: no finding)
+- [x] The GCC test gate (`sh .planning/scripts/test.sh`): "100% tests passed out of 74" at 8e47254. Once under
+      MSVC cl 19.52, as the plan asks (`.planning/scripts/msvc.bat cl`): "100% tests passed out of 74" at 8e47254,
+      the demo and the manual's and the book's examples among its targets; and under clang-cl 22
+      (`msvc.bat clang-cl`): "100% tests passed out of 74". Clang and Emscripten are left to the close
 - [ ] The user's approval
+
+Decided by the user on 2026-12-17, at the checkpoint after the removal (f072234), where the first build under cl
+since 2026-12-15 had failed:
+- **The options parameter is respelled for cl** (the first finding below): `std::type_identity_t<Options<T>> const
+  &options = {}` on both overloads.
+- **`derivative_of(fn)` with no options keeps the approved behaviour.** It stores `Options<long double>`, so its
+  callable is not invocable at a type a long double does not convert to implicitly; this is documented and tested,
+  with the advice to write `derivative_of(fn, Options<T>{})`. A named default (`Options<T>::Default`, or a static
+  `defaults()`) was asked about and declined: a static constexpr data member of the class's own type does not
+  compile inside the class (the type is incomplete there); a static function would, but it is a second spelling of
+  `Options<T>{}` and does not change the type `derivative_of(fn)` stores.
+- **The names the headers' locals hid are renamed in the tests, not in the headers**, and the constant-evaluation
+  failures are investigated within Step 4 (the findings below).
+- **The manual's changed sentences are accepted as written** (`deriv/derivative-of.md` at 293 of 300 words, the
+  overview at 647 of 700, `deriv/step.md` at 377 of 450), and are reviewed with the sentences of Steps 1 to 3.
+- **`docs/deriv/WALKTHROUGH.md` and `docs/deriv/DERIV_TUTORIAL.md`**, which describe the header as it was before
+  the phase, are left for a pass after the phase.
+
+What the build under MSVC cl found (cl 19.52, toolset 14.52.37025, `/W4 /WX /permissive-`; the first since
+2026-12-15, before Step 1, so it covers Steps 1 to 4). Each cause was reproduced before its fix:
+- **An ambiguous call (Step 4; fixed in the header, cd0e384).** Feature: the ordering of the general `derivative`
+  and its more constrained twin when an argument is given for the parameter `Options<std::type_identity_t<T>> const
+  &`. Error: C2668, 64 times, for every call above f' in float with a third argument. The reduced case
+  (`.scratch/phase10.1-step4/cl/twin.cpp`, not committed) has two function templates with the same parameters, the
+  second also constrained on a concept, and five spellings of the third parameter: (0) `Opt<std::type_identity_t<T>>
+  const &`, as in the header; (1) `std::type_identity_t<T> const &`, the positional step of before; (2) as (0), with
+  the general overload excluding the twin's types; (3) `Opt<typename std::type_identity<T>::type> const &`; (4)
+  `std::type_identity_t<Opt<T>> const &`. cl rejects (0) and (3) with C2668 and accepts (1), (2) and (4); GCC 16.1,
+  Clang 23.1.7 and clang-cl 22.1.3 accept all five. (4) is adopted, the minimal fallback: the parameter's type, the
+  constraints and the call forms are unchanged. (2) would have changed a constraint.
+- **Names hidden (Steps 1 to 3; fixed in the tests, 8e47254).** C4459, "declaration hides global declaration": a
+  local of a header, of a shared helper of the tests or of a doctest macro, with the name of a constant a test file
+  declares at namespace scope. The tests' names are renamed: `inf` (`dinf`, as the roots and quadrature tests have
+  it), `refused` (`refusal`), `b0` and `b1` (`br0`, `br1`), `line` (`straight`), `untrusted` (`reached`), `central`,
+  `forward` and `backward` (`every_central` and so on). The same warning meets a user's own names: the second
+  question below.
+- **The steps of one constant expression (Step 3; fixed in the tests, 8e47254).** C2131, "evaluation exceeding step
+  limit of 1048576", in `test_orders.cpp`: the refusals of every stencil for f'' to f'''' in one constant expression.
+  With `/constexpr:steps` raised the file compiles; f'''' alone takes between the limit and 1.5 million steps. The
+  `static_assert`s are split, one for each order and each half of the rules (the central ones, the one-sided ones).
+- **A float sum beyond the largest float (Step 3; the tests changed, 8e47254; the header unchanged).** C4056,
+  "overflow in floating-point constant arithmetic", then C2131, at the point `x + k h` of `detail::check_step`, in
+  the `static_assert`s that call an extrapolation method at the largest float. The reduced case
+  (`.scratch/phase10.1-step4/cl/b/overflow.cpp`): in a constant expression cl rejects `FLT_MAX + 2^90` and accepts
+  `FLT_MAX + 1` and `DBL_MAX + 1`; it rejects `FLT_MAX + 2^75`, which a double holds exactly, and accepts `FLT_MAX +
+  2^74`, which rounds to `FLT_MAX` in double. So cl forms a float sum in double and calls a result beyond the
+  largest float an overflow, where the float sum rounds to the largest float; at run time its sum is `FLT_MAX`, and
+  GCC accepts each case. The same holds for a stencil (`Central<2>` at `FLT_MAX` with h = 2^90, at the stencil's
+  own point); double is not affected. Under cl the constant-expression twins leave a float x at the largest value
+  to their run-time cases, which pass (`deriv_check::evaluates_at_largest`); the other compilers still check them
+  at compile time. The header is not changed: see the question below, and `docs/deriv/design.md`.
+
+Open at the approval of the step:
+- **Whether the header should avoid that sum**, so that a float x at the largest value is an error value in a
+  constant expression under cl too. It would need a branch at each place a point is formed (the stencils' points,
+  the two-node rules, the levels of Ridders and the check of a step), or a rule that refuses x at the largest value,
+  which is a change of behaviour for every type. Recommended: leave the header, and state the exception in
+  `derivative`'s "Constant evaluation" paragraph, which names only GCC's, with the next change of the header's text.
+- **A user's name at namespace scope draws C4459 from a local of the headers**, under cl with `/W4` when the headers
+  are not included as external ones: a scratch file with a constant named `largest` drew it at five places of
+  `deriv.hpp` (`fits` among them). Recommended: no change in this phase; the backlog, with the choice between
+  renaming nothing and stating in the manual that the headers are included as system headers
+  (`deferred-items.md`, item 8).
 
 **Step 5. math.hpp and the versioning statement** (D-15, D-16, D-18, D-19)
 - [ ] `requires (N >= 2)`; the axioms beside `nxx::real`; their citations in `docs/references.bib`
