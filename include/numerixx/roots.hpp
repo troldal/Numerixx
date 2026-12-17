@@ -88,7 +88,7 @@ namespace nxx::roots {
 
         /**
          * A method of your own broke the contract of bracketing_method or open_method, which say what a step must
-         * hold. The library's methods never return it.
+         * hold, or returned a reason the protocol does not allow. The library's methods never return it.
          */
         invalid_step,
 
@@ -3280,8 +3280,30 @@ namespace nxx::roots {
         };
 
         /**
+         * @brief The reason solve() reports for a reason a method returned from start or advance.
+         *
+         * The protocol lets a method return non_finite and not_converged. Any other reason is the method breaking
+         * the contract, so it becomes invalid_step: invalid_argument would say that fn was not called, and
+         * no_sign_change that no bracket was checked, of a solve that may have checked steps and hold a best.
+         *
+         * @param from_method The reason the method returned.
+         * @return non_finite and not_converged unchanged; invalid_step for any other.
+         */
+        constexpr error reported(error from_method)
+        {
+            if (from_method == error::non_finite || from_method == error::not_converged) return from_method;
+            return error::invalid_step;
+        }
+
+        /**
          * @brief The loop for a stepped method: check each step, return a root once it meets the request, else
          * advance (bracketing_method and open_method state the checks).
+         *
+         * The loop also keeps the best point of a failure (Failure::best). It is replaced at each step that passes
+         * the checks with a sign change, by the step's point and the bound a success would report, so it is the
+         * last checked point and its bound stays a bound, on a bracket still wider than the request. A step without
+         * a sign change, which only a method from a guess may report, leaves it: the bracket found earlier still
+         * holds a sign change of fn. Every failure the loop returns holds it.
          *
          * The stop test is Criteria's rule, the bracket at most 2 tol(point) wide, or point within tol(point) of both
          * ends. For a method whose point is an end the two are one test; Bisection's midpoint can meet the second
@@ -3295,12 +3317,18 @@ namespace nxx::roots {
          * @param state The method's state, started.
          * @param tolerance The tolerances.
          * @param within The caller's bracket, for a bracketing method; nothing from a guess.
-         * @return The root, or a Failure with the reason.
+         * @param best The best point before the first step: on a bracket the seed, from a guess nothing.
+         * @return The root, or a Failure with the reason and the best point.
          */
         template<typename M, real T, typename F, typename S>
         constexpr std::expected<Root<T>, Failure<T>>
             // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
-            run(M const &m, F &fn, S &state, Tolerance<T> const &tolerance, std::optional<Within<T>> const &within)
+            run(M const &m,
+                F &fn,
+                S &state,
+                Tolerance<T> const &tolerance,
+                std::optional<Within<T>> const &within,
+                std::optional<Root<T>> best)
         {
             std::optional<Within<T>> previous; // the last step's bracket, where it was one
             int unbracketed = 0; // from a guess: the steps without a sign change so far
@@ -3308,21 +3336,21 @@ namespace nxx::roots {
                 Step<T> const &s = std::as_const(state).step;
                 if (!math::isfinite(s.lower) || !math::isfinite(s.upper) || !math::isfinite(s.point)
                     || !math::isfinite(s.f_lower) || !math::isfinite(s.f_upper))
-                    return std::unexpected(Failure<T>{ error::non_finite, std::nullopt });
+                    return std::unexpected(Failure<T>{ error::non_finite, best });
                 if (!(s.lower <= s.point && s.point <= s.upper))
-                    return std::unexpected(Failure<T>{ error::invalid_step, std::nullopt });
+                    return std::unexpected(Failure<T>{ error::invalid_step, best });
                 if (within && (s.lower < within->lower || within->upper < s.upper))
-                    return std::unexpected(Failure<T>{ error::invalid_step, std::nullopt });
+                    return std::unexpected(Failure<T>{ error::invalid_step, best });
                 if ((s.point == s.lower && s.f_lower == T(0)) || (s.point == s.upper && s.f_upper == T(0)))
                     return Root<T>{ s.point, tolerance.at(s.point) };
                 bool const bracketed =
                     s.f_lower != T(0) && s.f_upper != T(0) && !detail::same_sign(s.f_lower, s.f_upper);
                 if (bracketed) {
-                    if (!(s.lower < s.upper)) return std::unexpected(Failure<T>{ error::invalid_step, std::nullopt });
+                    if (!(s.lower < s.upper)) return std::unexpected(Failure<T>{ error::invalid_step, best });
                     if (previous
                         && (s.lower < previous->lower || previous->upper < s.upper
                             || (s.lower == previous->lower && s.upper == previous->upper)))
-                        return std::unexpected(Failure<T>{ error::invalid_step, std::nullopt });
+                        return std::unexpected(Failure<T>{ error::invalid_step, best });
                     previous = Within<T>{ s.lower, s.upper };
                     T const tol = tolerance.at(s.point);
                     T const below = detail::distance_bound(s.point, s.lower);
@@ -3331,27 +3359,37 @@ namespace nxx::roots {
                     T const width = detail::distance_bound(s.lower, s.upper);
                     // Both bound the distance from the point to the sign change; the smaller keeps Root's bound,
                     // 2 tol, where the width test passed but a point next to an end rounds its far distance up.
-                    if (width <= detail::twice(tol) || larger <= tol)
-                        return Root<T>{ s.point, width < larger ? width : larger };
+                    T const bound = width < larger ? width : larger;
+                    if (width <= detail::twice(tol) || larger <= tol) return Root<T>{ s.point, bound };
+                    // The step passed every check and holds a sign change: the best point so far. It is kept here,
+                    // before advance is called, since an advance that fails may leave the state changed.
+                    best = Root<T>{ s.point, bound };
                 } else {
                     // On a bracket the sign change must be kept; from a guess a step without one counts against the
-                    // cap, so that a method that finds and loses sign changes still ends.
-                    if (within) return std::unexpected(Failure<T>{ error::invalid_step, std::nullopt });
+                    // cap, so that a method that finds and loses sign changes still ends. best is not reset with
+                    // previous: the bracket it came from still holds a sign change of fn.
+                    if (within) return std::unexpected(Failure<T>{ error::invalid_step, best });
                     previous.reset();
                     if (unbracketed == detail::iteration_cap<T>())
-                        return std::unexpected(Failure<T>{ error::not_converged, std::nullopt });
+                        return std::unexpected(Failure<T>{ error::not_converged, best });
                     ++unbracketed;
                 }
                 // The method protocol keeps the enumeration: the loop, which holds the checked steps, builds the
-                // Failure.
+                // Failure, and reports a reason the protocol does not allow a method as invalid_step.
                 if (std::expected<void, error> const r = m.advance(fn, state, tolerance); !r)
-                    return std::unexpected(Failure<T>{ r.error(), std::nullopt });
+                    return std::unexpected(Failure<T>{ detail::reported(r.error()), best });
             }
         }
 
         /**
          * @brief solve() on a bracket: the tolerances and the bracket validated, zero first, then the method's start
          * and the loop.
+         *
+         * The validated bracket, after zero first, is the first checked bracket, so it seeds the best point of a
+         * failure: fn changes sign in it, so either end lies within its width of the sign change. The end taken is
+         * the one where |fn| is smaller, the lower where they are equal. The loop replaces the seed at the first
+         * step that passes its checks; it is what a failure holds where the method's start fails, or its first step.
+         *
          * @param m The method.
          * @param fn The function.
          * @param bracket The caller's bracket.
@@ -3372,14 +3410,21 @@ namespace nxx::roots {
             if (!prepared) return std::unexpected(Failure<T>{ prepared.error(), std::nullopt });
             if (prepared->root) return *prepared->root;
             Start<T, K> const &start = prepared->start;
+            bool const upper_is_nearer = math::abs(start.at_upper[0]) < math::abs(start.at_lower[0]);
+            std::optional<Root<T>> const seed = Root<T>{ upper_is_nearer ? start.upper : start.lower,
+                detail::distance_bound(start.lower, start.upper) };
             auto state = m.start(fn, start, *tolerance);
-            if (!state) return std::unexpected(Failure<T>{ state.error(), std::nullopt });
+            if (!state) return std::unexpected(Failure<T>{ detail::reported(state.error()), seed });
             std::optional<Within<T>> const within = Within<T>{ start.lower, start.upper };
-            return detail::run(m, fn, *state, *tolerance, within);
+            return detail::run(m, fn, *state, *tolerance, within, seed);
         }
 
         /**
          * @brief solve() from a guess: the tolerances and the guess validated, then the method's start and the loop.
+         *
+         * No bracket has been checked at the start, so the best point of a failure starts empty: the loop fills it
+         * at the first step that shows a sign change.
+         *
          * @param m The method.
          * @param fn The function.
          * @param guess The caller's guess.
@@ -3395,8 +3440,8 @@ namespace nxx::roots {
             // The caller's argument, refused before fn is called: invalid_argument, as for a tolerance.
             if (!math::isfinite(guess)) return std::unexpected(Failure<T>{ error::invalid_argument, std::nullopt });
             auto state = m.start(fn, guess, *tolerance);
-            if (!state) return std::unexpected(Failure<T>{ state.error(), std::nullopt });
-            return detail::run(m, fn, *state, *tolerance, std::optional<Within<T>>());
+            if (!state) return std::unexpected(Failure<T>{ detail::reported(state.error()), std::nullopt });
+            return detail::run(m, fn, *state, *tolerance, std::optional<Within<T>>(), std::optional<Root<T>>());
         }
     } // namespace detail
 
@@ -3450,10 +3495,14 @@ namespace nxx::roots {
      *   or start an open method from a guess.
      * - error::not_converged if the method can place no point strictly inside the bracket, which the library's
      *   methods do not reach.
-     * - error::invalid_step if a method of your own broke the contract of bracketing_method. Any other error that a
-     *   method of your own returns passes through unchanged.
+     * - error::invalid_step if a method of your own broke the contract of bracketing_method, or returned a reason
+     *   other than error::non_finite and error::not_converged from its start or advance.
      * - No error for a derivative: where f' or f'' is 0 or not finite, the method takes a bisection step instead, and
      *   Halley takes Newton's step where only f'' fails.
+     * - Failure::best is empty after error::invalid_argument, error::no_sign_change and error::non_finite at an end
+     *   of the bracket, which arise before a bracket is checked. After every other failure it holds the best point
+     *   reached: the point of the last step that solve() checked, or an end of the bracket where no step was, with
+     *   a bound on its distance to the sign change.
      *
      * @par Complexity
      * 2 evaluations of fn at the ends, 1 at 0 for a bracket around 0, then the method's own: see the method's
@@ -3634,8 +3683,10 @@ namespace nxx::roots {
      * - error::not_converged if the method cannot take a step: f' is 0 or not finite, a separate derivative returns
      *   a std::expected without a value, Secant's two values are equal, or the step would overflow. Start from
      *   another guess, or use a bracket.
-     * - error::invalid_step if a method of your own broke the contract of open_method. Any other error that a
-     *   method of your own returns passes through unchanged.
+     * - error::invalid_step if a method of your own broke the contract of open_method, or returned a reason other
+     *   than error::non_finite and error::not_converged from its start or advance.
+     * - Failure::best is empty unless two iterates had shown a sign change. From then on a failure holds the best
+     *   point of the bracket they found, as for solve<M>(fn, bracket).
      *
      * @par Complexity
      * At most 4 times the bits of T steps without a sign change, then the steps on the bracket, which have no cap

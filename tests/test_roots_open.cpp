@@ -365,10 +365,10 @@ TEST_CASE("roots: open methods, the best point of a failure")
     // A sign change found, then fn not finite inside it: non_finite with a best. x - 0.5 with a hole of NaN around
     // its root, and a slope of one half in place of 1, which makes Newton's step from 0 twice too long:
     // 0 - (-0.5) / 0.5 = 1, where fn is 0.5. The iterates 0 and 1 show a sign change, so solve() holds the bracket
-    // [0, 1], and every point strictly inside it that could split it evenly, by bisection or by the line through
-    // the two ends, is 0.5, in the hole. The best is then a point of [0, 1] with the bound of the rule: the smaller
-    // of the width, 1, and the distance to the farther end, so at least that distance and at most 1. The sign
-    // change, anywhere in the hole, lies within it: 0.5, the root without the hole, is checked.
+    // [0, 1], whose middle the hole spans, and the solve fails there. The best is then a point of [0, 1] with the
+    // bound of the rule: the smaller of the width, 1, and the distance to the farther end, so at least that
+    // distance and at most 1. The sign change, anywhere in the hole, lies within it: 0.5, the root without the
+    // hole, is checked.
     auto const hole = [](double x) { return std::pair{ nxx::math::abs(x - 0.5) < 0.1 ? dnan : x - 0.5, 0.5 }; };
     auto const r = rt::solve<rt::Newton>(hole, 0.0);
     CHECK(reason(r) == rt::error::non_finite);
