@@ -516,4 +516,12 @@ TEST_CASE("quadrature: error and Failure format as their names")
     CHECK(std::format("no integral: {}", r.error()) == "no integral: not_converged");
     CHECK(std::format("{}", qd::Failure<bin50>{ qd::error::non_finite, std::nullopt }) == "non_finite");
     CHECK(std::format("{:<12}|", qd::Failure<double>{ qd::error::non_finite, std::nullopt }) == "non_finite  |");
+    // The entry for a refused argument formats as its name, alone and in a Failure, with a string's format
+    // specification (16 characters, so a width of 18 pads two).
+    CHECK(std::format("{}", qd::error::invalid_argument) == "invalid_argument");
+    CHECK(std::format("[{:>18}]", qd::error::invalid_argument) == "[  invalid_argument]");
+    CHECK(std::format("{}", qd::Failure<bin50>{ qd::error::invalid_argument, std::nullopt }) == "invalid_argument");
+    CHECK(std::format("{:<18}|", qd::Failure<double>{ qd::error::invalid_argument, std::nullopt })
+          == "invalid_argument  |");
+    CHECK(std::format("{:.7}", qd::Failure<double>{ qd::error::invalid_argument, std::nullopt }) == "invalid");
 }

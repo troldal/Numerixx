@@ -257,6 +257,17 @@ namespace {
         }
     };
 
+    // An estimating method that calls fn at once and takes no infinite end, in any real type: a counted fn shows
+    // whether integrate() let a call reach the method.
+    struct Eager
+    {
+        template<nxx::real T, typename F>
+        constexpr std::expected<qd::Integral<T>, qd::Failure<T>> estimate(F &fn, T const &a, T const & /*b*/,
+            qd::Criteria<T> const & /*c*/) const
+        { return qd::Integral<T>{ T(std::invoke(fn, a)), T(0) }; }
+    };
+    static_assert(qd::estimating_method<Eager, double> && !qd::detail::takes_infinite_ends<Eager>);
+
     // Methods that break the contract's checkable part: integrate() returns non_finite for each.
     template<typename R>
     struct Returning
@@ -558,10 +569,11 @@ TEST_CASE("quadrature: protocol: an estimating method receives the ends in order
     CHECK(seen.rel_tol == 1.0);   // clamped to 1
     CHECK(r->value == -1.0);      // the spy's 1, negated for the reversed ends
 
-    // The validation comes first: the spy is never called.
+    // The validation comes first: the spy is never called, so each of these is invalid_argument (seen.calls stays 0:
+    // integrate() returns before it calls the method).
     seen = Seen{};
-    CHECK(qd::integrate(Spy{ &seen }, square, 0.0, dnan) == std::unexpected(non_finite));
-    CHECK(qd::integrate(Spy{ &seen }, square, -dinf, 1.0) == std::unexpected(non_finite));
+    CHECK(qd::integrate(Spy{ &seen }, square, 0.0, dnan) == std::unexpected(refused));
+    CHECK(qd::integrate(Spy{ &seen }, square, -dinf, 1.0) == std::unexpected(refused));
     CHECK(qd::integrate(Spy{ &seen }, square, 0.0, 1.0, { .abs_tol = -1.0 }) == std::unexpected(refused));
     CHECK(qd::integrate(Spy{ &seen }, square, 0.0, 1.0, { .rel_tol = dnan }) == std::unexpected(refused));
     CHECK(qd::integrate(Spy{ &seen }, square, 2.0, 2.0) == qd::Integral<double>{ 0.0, 0.0 });
@@ -581,10 +593,16 @@ TEST_CASE("quadrature: protocol: an estimating method receives the ends in order
     CHECK(seen.calls == 3);
     CHECK(seen.a == -dinf);
     CHECK(seen.b == 1.0);
-    CHECK(qd::integrate(UnboundedSpy{ .seen = &seen }, square, dnan, dinf) == std::unexpected(non_finite));
+    CHECK(qd::integrate(UnboundedSpy{ .seen = &seen }, square, dnan, dinf) == std::unexpected(refused));
     CHECK(qd::integrate(UnboundedSpy{ .seen = &seen }, square, -dinf, -dinf) == qd::Integral<double>{ 0.0, 0.0 });
     CHECK(seen.calls == 3);
 }
+
+// The same refusals for a method of one's own in six types and in both of its forms, with a counted fn that the
+// method would call at once (quadrature_check.hpp).
+TEST_CASE_TEMPLATE("quadrature: protocol: a method of one's own: refusals in six types", T, float, double,
+    long double, bin50, bin50_et, dec50)
+{ check_refusals<Eager, T>(); }
 
 // --- The checked results ----------------------------------------------------------------------------------------------
 
@@ -615,6 +633,15 @@ static_assert(qd::integrate(Returning<broken>{ std::unexpected(
                   1.0)
               == std::unexpected(qd::Failure<double>{ .reason = qd::error::not_converged, .best = two }));
 static_assert(qd::integrate(NaNRule{}, one, 0.0, 1.0) == std::unexpected(qd::error::non_finite));
+// A method of one's own may refuse what it does not take with invalid_argument: its reason passes through unchanged
+// (docs/PHASE10.1_API.md, Q8). With a best it breaks the contract like any reason but not_converged: non_finite.
+static_assert(qd::integrate(Returning<broken>{ std::unexpected(refused) }, one, 0.0, 1.0) == std::unexpected(refused));
+static_assert(qd::integrate(Returning<broken>{ std::unexpected(
+                                qd::Failure<double>{ .reason = qd::error::invalid_argument, .best = two }) },
+                  one,
+                  0.0,
+                  1.0)
+              == std::unexpected(non_finite));
 
 TEST_CASE("quadrature: protocol: a result that breaks the contract is non_finite")
 {

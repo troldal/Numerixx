@@ -79,8 +79,10 @@ TEST_CASE("quadrature: infinite: a type whose max() is small against 1 / eps")
     CHECK(qd::integrate<qd::TanhSinh>(capped_square, Capped(0), capped_inf) == capped_square_result);
     CHECK(qd::integrate<qd::TanhSinh>(capped_square, std::numeric_limits<Capped>::max(), capped_inf)
           == capped_top_result);
-    // The Boost type: [max(), inf) and (-inf, -max()] sample nothing (fn was called at inf before), and an
-    // ordinary integral, 1/(1 + x)^2 on [0, inf) = 1, is honest.
+    // The Boost type: [max(), inf) and (-inf, -max()] sample nothing (fn was called at inf before), so TanhSinh
+    // refuses them before fn is called: invalid_argument with no best (docs/PHASE10.1_API.md, Q13), and calls stays
+    // 0 because the start returns before its first sample. An ordinary integral, 1/(1 + x)^2 on [0, inf) = 1, is
+    // honest.
     capped_boost const top = (std::numeric_limits<capped_boost>::max)();
     capped_boost const inf = std::numeric_limits<capped_boost>::infinity();
     int calls = 0;
@@ -88,7 +90,7 @@ TEST_CASE("quadrature: infinite: a type whose max() is small against 1 / eps")
         ++calls;
         return capped_boost(capped_boost(1 / (1 + x)) / (1 + x));
     };
-    qd::Failure<capped_boost> const none{ .reason = qd::error::not_converged, .best = std::nullopt };
+    qd::Failure<capped_boost> const none{ .reason = qd::error::invalid_argument, .best = std::nullopt };
     CHECK(qd::integrate<qd::TanhSinh>(counted, top, inf) == std::unexpected(none));
     CHECK(qd::integrate<qd::TanhSinh>(counted, -inf, capped_boost(-top)) == std::unexpected(none));
     CHECK(calls == 0);

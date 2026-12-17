@@ -1,6 +1,6 @@
 // TanhSinh on infinite intervals (Phase 4 step 2, docs/quadrature/PHASE4_API.md): the opt-in of integrate(), exp-sinh
 // on [a, inf) and (-inf, b], sinh-sinh on (-inf, inf). The edge cases every method shares are in
-// test_quadrature_kronrod.cpp's template (an infinite end non_finite for the methods that do not take one), a method of
+// test_quadrature_kronrod.cpp's template (an infinite end refused by the methods that do not take one), a method of
 // one's own that takes infinite ends in test_quadrature_protocol.cpp, the node table in test_quadrature_exp_sinh.cpp,
 // and a type whose max() is small in test_quadrature_infinite_capped.cpp.
 //
@@ -40,13 +40,14 @@ namespace {
     constexpr char const *pi = "3.14159265358979323846264338327950288419716939937510582097494";
     constexpr char const *half_pi = "1.57079632679489661923132169163975144209858469968755291048747";
 
-    enum class status { ok, not_converged, non_finite };
+    enum class status { ok, not_converged, non_finite, invalid_argument };
 
     template<typename T>
     status status_of(std::expected<qd::Integral<T>, qd::Failure<T>> const &r)
     {
         if (r) return status::ok;
-        return r.error().reason == qd::error::not_converged ? status::not_converged : status::non_finite;
+        if (r.error().reason == qd::error::not_converged) return status::not_converged;
+        return r.error().reason == qd::error::invalid_argument ? status::invalid_argument : status::non_finite;
     }
 
     // An observed run in double: its result, and the evaluations counted after each report.
@@ -118,25 +119,27 @@ static_assert(qd::detail::takes_infinite_ends<qd::detail::Observed<tanh_sinh, de
 
 TEST_CASE("quadrature: infinite: the opt-in")
 {
-    qd::Failure<double> const invalid{ .reason = qd::error::non_finite, .best = std::nullopt };
+    // The rule of docs/PHASE10.1_API.md (Behaviour A): an end refused before fn is called is invalid_argument with
+    // no best; n stays 0 below because integrate() returns before it calls the method.
+    qd::Failure<double> const refused{ .reason = qd::error::invalid_argument, .best = std::nullopt };
     int n = 0;
     auto const counted = Counted{ .fn = +runge, .count = &n };
     auto const infinite = std::to_array<std::pair<double, double>>(
         { { 0.0, dinf }, { -dinf, 0.0 }, { -dinf, dinf }, { dinf, 0.0 }, { dinf, -dinf }, { dinf, dinf } });
-    // Every method but TanhSinh: non_finite, fn never called; the fixed rule takes no infinite end in any form.
+    // Every method but TanhSinh refuses an infinite end, fn never called; the fixed rule takes none in any form.
     for (auto const &[a, b] : infinite) {
         INFO(a << ", " << b);
-        CHECK(qd::integrate(counted, a, b) == std::unexpected(invalid));
-        CHECK(qd::integrate<qd::Romberg>(counted, a, b) == std::unexpected(invalid));
+        CHECK(qd::integrate(counted, a, b) == std::unexpected(refused));
+        CHECK(qd::integrate<qd::Romberg>(counted, a, b) == std::unexpected(refused));
         CHECK(qd::integrate<qd::Romberg>(qd::observer([](qd::Step<double> const &) {}), counted, a, b)
-              == std::unexpected(invalid));
-        CHECK(qd::integrate(gk15{}, counted, a, b) == std::unexpected(invalid));
+              == std::unexpected(refused));
+        CHECK(qd::integrate(gk15{}, counted, a, b) == std::unexpected(refused));
         CHECK(qd::integrate<qd::GaussLegendre<7>>(counted, a, b) == std::unexpected(qd::error::non_finite));
     }
     CHECK(n == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
-    // TanhSinh: a NaN end is non_finite, an equal infinity {0, 0}, both without calling fn.
-    CHECK(qd::integrate<tanh_sinh>(counted, dnan, dinf) == std::unexpected(invalid));
-    CHECK(qd::integrate<tanh_sinh>(counted, -dinf, dnan) == std::unexpected(invalid));
+    // TanhSinh: a NaN end is refused, an equal infinity {0, 0}, both without calling fn.
+    CHECK(qd::integrate<tanh_sinh>(counted, dnan, dinf) == std::unexpected(refused));
+    CHECK(qd::integrate<tanh_sinh>(counted, -dinf, dnan) == std::unexpected(refused));
     CHECK(qd::integrate<tanh_sinh>(counted, dinf, dinf) == qd::Integral<double>{ 0.0, 0.0 });
     CHECK(qd::integrate<tanh_sinh>(counted, -dinf, -dinf) == qd::Integral<double>{ 0.0, 0.0 });
     CHECK(n == 0); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
@@ -466,11 +469,22 @@ TEST_CASE("quadrature: infinite: evaluation counts in double")
             .expected = status::non_finite,
             .counts = {},
             .best = false },
-        // No point strictly inside: a + 1 rounds onto a.
+        // The centre a + 1 rounds onto a, so no point can be sampled: TanhSinh refuses the half line before fn is
+        // called (docs/PHASE10.1_API.md, Q13), and a start that fails reports no step, so there is no count.
         { .name = "on [-1e17, inf)",
             .run = run_observed(+runge, -1e17, dinf),
-            .expected = status::not_converged,
-            .counts = { 0 },
+            .expected = status::invalid_argument,
+            .counts = {},
+            .best = false },
+        { .name = "on [1e17, inf)",
+            .run = run_observed(+runge, 1e17, dinf),
+            .expected = status::invalid_argument,
+            .counts = {},
+            .best = false },
+        { .name = "on (-inf, -1e17]",
+            .run = run_observed(+runge, -dinf, -1e17),
+            .expected = status::invalid_argument,
+            .counts = {},
             .best = false },
     });
     for (Case const &c : cases) {
@@ -488,6 +502,11 @@ TEST_CASE("quadrature: infinite: evaluation counts in double")
         dinf);
     CHECK(status_of(shifted) == status::non_finite);
     CHECK(n == 9); // cppcheck-suppress knownConditionTrueFalse ; false positive: fn or the observer changes the counter
+    // The refused half line: fn is not called at all (0: the start returns before its first sample, the centre).
+    int refused_calls = 0;
+    auto const far = qd::integrate<tanh_sinh>(Counted{ .fn = +runge, .count = &refused_calls }, 1e17, dinf);
+    CHECK(far == std::unexpected(qd::Failure<double>{ .reason = qd::error::invalid_argument, .best = std::nullopt }));
+    CHECK(refused_calls == 0);
     // The steps as reported: level 0 without a current, ready from level 4, exhausted only at the cap.
     Run const &cap = cases[14].run;
     REQUIRE(cap.steps.size() == 10);

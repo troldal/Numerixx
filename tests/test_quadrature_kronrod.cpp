@@ -844,10 +844,15 @@ static_assert(constant_edges<tanh_sinh>());
 
 TEST_CASE_TEMPLATE("quadrature: estimating methods: edges", M, qd::Romberg, gk15, tanh_sinh)
 {
+    // What the computation produced: a value of fn or a sum that is not finite.
     qd::Failure<double> const invalid{ .reason = qd::error::non_finite, .best = std::nullopt };
+    // What integrate() or the method refuses before fn is called: invalid_argument with no best. The reference is
+    // the rule of docs/PHASE10.1_API.md (Behaviour A), not a number; n == 0 below proves that fn was not called.
+    qd::Failure<double> const refused{ .reason = qd::error::invalid_argument, .best = std::nullopt };
 
-    // a == b: {0, 0}, fn not called; NaN ends: non_finite, fn not called; an infinite end likewise for a method that
-    // does not take one (PHASE4_API.md A: TanhSinh's are in test_quadrature_infinite.cpp).
+    // a == b: {0, 0}, fn not called; a NaN end is refused, and so is an infinite end by a method that does not take
+    // one (PHASE4_API.md A: TanhSinh's are in test_quadrature_infinite.cpp); a tolerance that is negative or not
+    // finite is refused too. test_quadrature_refusals.cpp repeats these in every form and in six types.
     int n = 0;
     auto const c = Counted{ square, &n }; // NOLINT(modernize-use-designated-initializers): clang deduces no function pointer from a designator
     auto const same = qd::integrate<M>(c, 2.0, 2.0);
@@ -855,22 +860,20 @@ TEST_CASE_TEMPLATE("quadrature: estimating methods: edges", M, qd::Romberg, gk15
     CHECK(same->value == 0.0); // defined as 0 (A3), not computed
     CHECK(same->abs_error == 0.0);
     for (auto const &[a, b] : { std::pair{ dnan, 1.0 }, std::pair{ 0.0, dnan }, std::pair{ dnan, dinf } })
-        CHECK(qd::integrate<M>(c, a, b) == std::unexpected(invalid));
+        CHECK(qd::integrate<M>(c, a, b) == std::unexpected(refused));
     if constexpr (!qd::detail::takes_infinite_ends<M>) {
         for (auto const &[a, b] : { std::pair{ -dinf, 1.0 }, std::pair{ 0.0, dinf }, std::pair{ dinf, 0.0 },
                                     std::pair{ -dinf, dinf }, std::pair{ dinf, dinf } })
-            CHECK(qd::integrate<M>(c, a, b) == std::unexpected(invalid));
+            CHECK(qd::integrate<M>(c, a, b) == std::unexpected(refused));
     }
-    // A tolerance that is negative or not finite is refused before fn is called: invalid_argument with no best. The
-    // reference is the rule of docs/PHASE10.1_API.md (Behaviour A), not a number; n == 0 below proves that fn was
-    // not called.
-    qd::Failure<double> const refused{ .reason = qd::error::invalid_argument, .best = std::nullopt };
     for (qd::Criteria<double> const criteria :
          { qd::Criteria<double>{ .abs_tol = -1e-12 }, qd::Criteria<double>{ .rel_tol = -1e-12 },
            qd::Criteria<double>{ .abs_tol = dnan }, qd::Criteria<double>{ .rel_tol = dnan },
            qd::Criteria<double>{ .abs_tol = dinf }, qd::Criteria<double>{ .rel_tol = dinf } })
         CHECK(qd::integrate<M>(c, 0.0, 1.0, criteria) == std::unexpected(refused));
     CHECK(n == 0);
+    // The same refusals in the forms that take an observer: no report.
+    check_observed_refusals<M, double>();
 
     // The run-time twins of constant_edges, where run time gives the conservative case's value: 0.8 max, a constant.
     CHECK(qd::integrate<M>(zero_fn, -dmax, dmax) == qd::Integral<double>{ 0.0, floors<M> * 50.0 * dmin });
@@ -978,7 +981,8 @@ TEST_CASE_TEMPLATE("quadrature: estimating methods: edges", M, qd::Romberg, gk15
     // TanhSinh's remaining cases of PHASE3_API.md F: 0.25 on [-max, max] ok (max / 2, the width overflowing); 1 on
     // [-max, max] non_finite (the value overflows); e^x on [0, 1000 D] and 1e300 x / D on [D, 64 D] ok within their
     // estimates; 1e308 sin x on [0, 2 pi] non_finite (L1 overflows); no point strictly inside [1, nextafter(1)]:
-    // not_converged, no best, fn not called.
+    // an interval TanhSinh cannot sample, so it refuses it before fn is called (invalid_argument, no best; calls
+    // stays 0 because the method returns from its start before its first sample).
     if constexpr (std::same_as<M, tanh_sinh>) {
         auto const quarter = qd::integrate<M>([](double) { return 0.25; }, -dmax, dmax);
         REQUIRE(quarter.has_value());
@@ -995,7 +999,7 @@ TEST_CASE_TEMPLATE("quadrature: estimating methods: edges", M, qd::Romberg, gk15
               == std::unexpected(invalid));
         int calls = 0;
         auto const none = qd::integrate<M>(Counted{ square, &calls }, 1.0, std::nextafter(1.0, 2.0)); // NOLINT(modernize-use-designated-initializers): clang deduces no function pointer from a designator
-        CHECK(none == std::unexpected(qd::Failure<double>{ qd::error::not_converged, std::nullopt }));
+        CHECK(none == std::unexpected(refused));
         CHECK(calls == 0);
     }
 }

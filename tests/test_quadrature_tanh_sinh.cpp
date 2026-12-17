@@ -287,13 +287,14 @@ namespace {
         return static_cast<double>(h >> 11) / 4503599627370496.0 - 1.0;
     }
 
-    enum class status { ok, not_converged, non_finite };
+    enum class status { ok, not_converged, non_finite, invalid_argument };
 
     template<typename T>
     status status_of(std::expected<qd::Integral<T>, qd::Failure<T>> const &r)
     {
         if (r) return status::ok;
-        return r.error().reason == qd::error::not_converged ? status::not_converged : status::non_finite;
+        if (r.error().reason == qd::error::not_converged) return status::not_converged;
+        return r.error().reason == qd::error::invalid_argument ? status::invalid_argument : status::non_finite;
     }
 
     // The fallback of the manual's "Handle failures", "Recover" (PHASE3B_API.md Q4): the default only where TanhSinh
@@ -417,14 +418,18 @@ TEST_CASE("quadrature: tanh_sinh: steps")
     CHECK(run_observed([](double x) { return x >= 0.3 ? 1.0 : 0.0; }, 0.0, 1.0).second.counts
           == std::vector<int>{ 10, 15, 23, 39, 72, 137, 267, 525, 1039, 2066 });
 
-    // No point strictly inside: one report, exhausted, with no current, and fn never called. A failure at level 0
-    // gives no report.
-    auto const [none, single] = run_observed(ts_square, 1.0, std::nextafter(1.0, 2.0));
-    CHECK(none == std::unexpected(qd::Failure<double>{ qd::error::not_converged, std::nullopt }));
-    REQUIRE(single.steps.size() == 1);
-    CHECK(single.steps[0].exhausted);
-    CHECK(!single.steps[0].current.has_value());
-    CHECK(single.counts == std::vector<int>{ 0 });
+    // No point strictly inside: an interval TanhSinh cannot sample, refused by its start before fn is called
+    // (docs/PHASE10.1_API.md, Q13): invalid_argument with no best, and no report, since a start that fails reports
+    // no step. A failure at level 0 gives no report either. The evaluations after the run are 0: the start returns
+    // before its first sample, at the centre.
+    int unsampled = 0;
+    int unreported = 0;
+    auto const none =
+        qd::integrate<tanh_sinh>(qd::observer([&unreported](qd::Step<double> const &) { ++unreported; }),
+            Counted{ .fn = +ts_square, .count = &unsampled }, 1.0, std::nextafter(1.0, 2.0));
+    CHECK(none == std::unexpected(qd::Failure<double>{ qd::error::invalid_argument, std::nullopt }));
+    CHECK(unreported == 0);
+    CHECK(unsampled == 0);
     auto const [shifted, silent] = run_observed([](double x) { return x >= 0.5 ? root_of(x - 0.5) : dnan; }, 0.0, 1.0);
     CHECK(status_of(shifted) == status::non_finite);
     CHECK(silent.steps.empty());
@@ -568,10 +573,10 @@ TEST_CASE("quadrature: tanh_sinh: evaluation counts in double")
             .expected = status::not_converged,
             .evaluations = 3718,
             .best = true },
-        // No point of double strictly inside.
+        // No point of double strictly inside: refused before fn is called, so 0 evaluations.
         { .name = "1 on [1, nextafter(1)]",
             .run = run_counted([](double) { return 1.0; }, 1.0, std::nextafter(1.0, 2.0)),
-            .expected = status::not_converged,
+            .expected = status::invalid_argument,
             .evaluations = 0,
             .best = false },
         // A term that overflows ends the run at once: the centre's, (10 / 2) 1e308.

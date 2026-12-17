@@ -32,7 +32,7 @@ add_executable(numerixx_tests test_math.cpp test_deriv.cpp test_stencils.cpp tes
         test_roots_examples.cpp test_roots_protocol.cpp test_quadrature_gauss.cpp
         test_quadrature_romberg.cpp test_quadrature_kronrod.cpp test_quadrature_protocol.cpp
         test_quadrature_tanh_sinh.cpp test_quadrature_exp_sinh.cpp test_quadrature_infinite.cpp
-        test_quadrature_infinite_capped.cpp
+        test_quadrature_infinite_capped.cpp test_quadrature_refusals.cpp
         test_quadrature_examples.cpp)
 target_link_libraries(numerixx_tests PRIVATE numerixx::numerixx doctest::doctest_with_main boost_multiprecision)
 if (MSVC)
@@ -42,6 +42,11 @@ else ()
     set(numerixx_test_warnings -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Werror)
 endif ()
 target_compile_options(numerixx_tests PRIVATE ${numerixx_test_warnings})
+# -mbig-obj: test_quadrature_refusals.cpp instantiates the three methods with an estimate in six types, past the
+# section limit of the object format MinGW's assembler writes by default ("file too big"); MSVC has /bigobj above.
+if (MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(test_quadrature_refusals.cpp PROPERTIES COMPILE_OPTIONS -Wa,-mbig-obj)
+endif ()
 
 add_test(NAME numerixx_tests COMMAND numerixx_tests)
 

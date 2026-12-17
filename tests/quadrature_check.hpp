@@ -1,5 +1,6 @@
 // What the nxx::quadrature tests share: the types, the references, the error measurement, an evaluation counter and a
-// domain check, a real type without a default constructor, a built-in type boxed in a class (no compile-time tables),
+// domain check, the refusals before fn that every method with an estimate shares (check_refusals), a real type
+// without a default constructor, a built-in type boxed in a class (no compile-time tables),
 // and the running error analysis of the Legendre recurrence with the error model of a computed Gauss node and weight
 // (Phase 1's, which the Kronrod rule's builds on).
 //
@@ -15,11 +16,15 @@
 #include <boost/multiprecision/cpp_bin_float.hpp>
 #include <boost/multiprecision/cpp_dec_float.hpp>
 
+#include <doctest/doctest.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <ios>
 #include <limits>
+#include <optional>
 #include <type_traits>
 #include <vector>
 
@@ -279,6 +284,91 @@ namespace quadrature_check {
 
     constexpr auto square = [](double x) { return x * x; };
     constexpr auto cube = [](double x) { return x * x * x; };
+
+    // x^2 in T, counting its calls: the fn of the refusal checks, as one type, so that the checks of a method in a
+    // type share one instantiation of the method.
+    template<typename T>
+    struct CountedSquare
+    {
+        int *calls = nullptr;
+        T operator()(T const &x) const
+        {
+            ++*calls;
+            return T(x * x);
+        }
+    };
+
+    // What integrate() refuses before fn is called, for a method M with an estimate in the real type T
+    // (docs/PHASE10.1_API.md, Behaviour A): a NaN end, an infinite end where M takes none, and a tolerance that is
+    // negative or not finite. Each is invalid_argument with no best. The reference is the rule, not a number. fn
+    // counts its calls and the observer its reports: both stay 0, because a refusal comes before the first call of
+    // fn, which is what invalid_argument means, and a run that never starts reports no step. `call` runs one form of
+    // integrate() on (fn, a, b, criteria), with an observer that calls `report` where the form takes one.
+    template<typename M, typename T, typename Call>
+    void check_refused(Call const &call)
+    {
+        T const nan = std::numeric_limits<T>::quiet_NaN();
+        T const inf = std::numeric_limits<T>::infinity();
+        int calls = 0;
+        CountedSquare<T> const fn{ &calls };
+        std::expected<qd::Integral<T>, qd::Failure<T>> const refused =
+            std::unexpected(qd::Failure<T>{ .reason = qd::error::invalid_argument, .best = std::nullopt });
+        {
+            INFO("a NaN end");
+            CHECK(call(fn, nan, T(1), qd::Criteria<T>{}) == refused);
+            CHECK(call(fn, T(0), nan, qd::Criteria<T>{}) == refused);
+            CHECK(call(fn, nan, nan, qd::Criteria<T>{}) == refused);
+            CHECK(call(fn, nan, inf, qd::Criteria<T>{}) == refused);
+            CHECK(call(fn, T(-inf), nan, qd::Criteria<T>{}) == refused);
+        }
+        if constexpr (!qd::detail::takes_infinite_ends<M>) {
+            INFO("an infinite end for a method that takes none");
+            CHECK(call(fn, T(-inf), T(1), qd::Criteria<T>{}) == refused);
+            CHECK(call(fn, T(0), inf, qd::Criteria<T>{}) == refused);
+            CHECK(call(fn, inf, T(0), qd::Criteria<T>{}) == refused);
+            CHECK(call(fn, T(-inf), inf, qd::Criteria<T>{}) == refused);
+            CHECK(call(fn, inf, inf, qd::Criteria<T>{}) == refused);
+        }
+        {
+            INFO("a tolerance that is negative or not finite");
+            CHECK(call(fn, T(0), T(1), qd::Criteria<T>{ .abs_tol = T(-1) }) == refused);
+            CHECK(call(fn, T(0), T(1), qd::Criteria<T>{ .rel_tol = T(-1) }) == refused);
+            CHECK(call(fn, T(0), T(1), qd::Criteria<T>{ .abs_tol = nan }) == refused);
+            CHECK(call(fn, T(0), T(1), qd::Criteria<T>{ .rel_tol = nan }) == refused);
+            CHECK(call(fn, T(0), T(1), qd::Criteria<T>{ .abs_tol = inf }) == refused);
+            CHECK(call(fn, T(0), T(1), qd::Criteria<T>{ .rel_tol = inf }) == refused);
+        }
+        CHECK(calls == 0);
+    }
+
+    // The refusals in the form with the method's type and the form with its value.
+    template<typename M, typename T>
+    void check_refusals()
+    {
+        using F = CountedSquare<T>;
+        check_refused<M, T>([](F const &fn, T const &a, T const &b, qd::Criteria<T> const &criteria) {
+            return qd::integrate<M>(fn, a, b, criteria);
+        });
+        check_refused<M, T>([](F const &fn, T const &a, T const &b, qd::Criteria<T> const &criteria) {
+            return qd::integrate(M{}, fn, a, b, criteria);
+        });
+    }
+
+    // The refusals in the two forms with an observer, which gets no report.
+    template<typename M, typename T>
+    void check_observed_refusals()
+    {
+        using F = CountedSquare<T>;
+        int reports = 0;
+        auto const report = [&reports](qd::Step<T> const &) { ++reports; };
+        check_refused<M, T>([&report](F const &fn, T const &a, T const &b, qd::Criteria<T> const &criteria) {
+            return qd::integrate<M>(qd::observer(report), fn, a, b, criteria);
+        });
+        check_refused<M, T>([&report](F const &fn, T const &a, T const &b, qd::Criteria<T> const &criteria) {
+            return qd::integrate(M{}, qd::observer(report), fn, a, b, criteria);
+        });
+        CHECK(reports == 0);
+    }
 
     // A literal real type without a default constructor (the independent review's case): nxx::real does not require
     // one, so neither may the methods.
