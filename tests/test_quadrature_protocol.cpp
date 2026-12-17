@@ -420,6 +420,8 @@ namespace {
     constexpr qd::Step<double> miss{ .current = wide_two };
     constexpr qd::Criteria<double> loose{ .rel_tol = 1e-2 };
     constexpr qd::Failure<double> non_finite{ .reason = qd::error::non_finite, .best = std::nullopt };
+    // What integrate() refuses before fn or the method is called (docs/PHASE10.1_API.md, Behaviour A): no best.
+    constexpr qd::Failure<double> refused{ .reason = qd::error::invalid_argument, .best = std::nullopt };
 
     template<typename R>
     constexpr R negated(R r)
@@ -560,8 +562,8 @@ TEST_CASE("quadrature: protocol: an estimating method receives the ends in order
     seen = Seen{};
     CHECK(qd::integrate(Spy{ &seen }, square, 0.0, dnan) == std::unexpected(non_finite));
     CHECK(qd::integrate(Spy{ &seen }, square, -dinf, 1.0) == std::unexpected(non_finite));
-    CHECK(qd::integrate(Spy{ &seen }, square, 0.0, 1.0, { .abs_tol = -1.0 }) == std::unexpected(non_finite));
-    CHECK(qd::integrate(Spy{ &seen }, square, 0.0, 1.0, { .rel_tol = dnan }) == std::unexpected(non_finite));
+    CHECK(qd::integrate(Spy{ &seen }, square, 0.0, 1.0, { .abs_tol = -1.0 }) == std::unexpected(refused));
+    CHECK(qd::integrate(Spy{ &seen }, square, 0.0, 1.0, { .rel_tol = dnan }) == std::unexpected(refused));
     CHECK(qd::integrate(Spy{ &seen }, square, 2.0, 2.0) == qd::Integral<double>{ 0.0, 0.0 });
     CHECK(seen.calls == 0);
 

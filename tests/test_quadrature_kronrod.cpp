@@ -846,8 +846,8 @@ TEST_CASE_TEMPLATE("quadrature: estimating methods: edges", M, qd::Romberg, gk15
 {
     qd::Failure<double> const invalid{ .reason = qd::error::non_finite, .best = std::nullopt };
 
-    // a == b: {0, 0}, fn not called; NaN ends and invalid tolerances: non_finite, fn not called; an infinite end
-    // likewise for a method that does not take one (PHASE4_API.md A: TanhSinh's are in test_quadrature_infinite.cpp).
+    // a == b: {0, 0}, fn not called; NaN ends: non_finite, fn not called; an infinite end likewise for a method that
+    // does not take one (PHASE4_API.md A: TanhSinh's are in test_quadrature_infinite.cpp).
     int n = 0;
     auto const c = Counted{ square, &n }; // NOLINT(modernize-use-designated-initializers): clang deduces no function pointer from a designator
     auto const same = qd::integrate<M>(c, 2.0, 2.0);
@@ -861,11 +861,15 @@ TEST_CASE_TEMPLATE("quadrature: estimating methods: edges", M, qd::Romberg, gk15
                                     std::pair{ -dinf, dinf }, std::pair{ dinf, dinf } })
             CHECK(qd::integrate<M>(c, a, b) == std::unexpected(invalid));
     }
+    // A tolerance that is negative or not finite is refused before fn is called: invalid_argument with no best. The
+    // reference is the rule of docs/PHASE10.1_API.md (Behaviour A), not a number; n == 0 below proves that fn was
+    // not called.
+    qd::Failure<double> const refused{ .reason = qd::error::invalid_argument, .best = std::nullopt };
     for (qd::Criteria<double> const criteria :
          { qd::Criteria<double>{ .abs_tol = -1e-12 }, qd::Criteria<double>{ .rel_tol = -1e-12 },
            qd::Criteria<double>{ .abs_tol = dnan }, qd::Criteria<double>{ .rel_tol = dnan },
            qd::Criteria<double>{ .abs_tol = dinf }, qd::Criteria<double>{ .rel_tol = dinf } })
-        CHECK(qd::integrate<M>(c, 0.0, 1.0, criteria) == std::unexpected(invalid));
+        CHECK(qd::integrate<M>(c, 0.0, 1.0, criteria) == std::unexpected(refused));
     CHECK(n == 0);
 
     // The run-time twins of constant_edges, where run time gives the conservative case's value: 0.8 max, a constant.

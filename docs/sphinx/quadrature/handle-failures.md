@@ -8,7 +8,7 @@ steps. The examples write `qd` for `nxx::quadrature`.
 ## What each error means
 
 A method with an error estimate returns a `std::expected` whose error side is a {cpp:struct}`nxx::quadrature::Failure`.
-Its `reason` is one of two values, and it formats as the value's name:
+Its `reason` is one of three values, and it formats as the value's name:
 
 ```{literalinclude} ../examples/quadrature_handle_failures.cpp
 :start-after: // <reasons>
@@ -22,11 +22,14 @@ Its `reason` is one of two values, and it formats as the value's name:
 :end-before: )";
 ```
 
+{cpp:enumerator}`nxx::quadrature::error::invalid_argument` means that the call was refused before `fn` was called: a
+tolerance that is negative or not finite. Correct the call.
+
 {cpp:enumerator}`nxx::quadrature::error::non_finite` means that a number was not finite where the method cannot accept
-one. The input can cause it: an end that is NaN, an infinite end for any method but `TanhSinh`, or a tolerance that is
-negative or not finite. So can the function: $\sqrt{x - 0.5}$ is NaN on half of $[0, 1]$, and Romberg's method evaluates
-$f$ at the ends, where $1/x$ is infinite. So does a sum that overflows. A different tolerance will not help; change the
-interval, the method, or the way $f$ is written.
+one. The input can cause it: an end that is NaN, or an infinite end for any method but `TanhSinh`. So can the function:
+$\sqrt{x - 0.5}$ is NaN on half of $[0, 1]$, and Romberg's method evaluates $f$ at the ends, where $1/x$ is infinite. So
+does a sum that overflows. A different tolerance will not help; change the interval, the method, or the way $f$ is
+written.
 
 Not every value that is not finite fails. The default method works on *panels*, equal pieces of the interval, and cuts a
 panel in half, a *bisection*, where its estimate is largest. A value that is not finite at one of its points makes it

@@ -57,10 +57,10 @@ namespace nxx::quadrature {
     /**
      * @brief Why integrate() returned no result.
      *
-     * The two values call for different responses. After non_finite a different tolerance does not help: the
-     * interval, the method or the way fn is written must change. After not_converged the integral may need another
-     * method, a substitution or a looser request, or it may not exist; Failure::best then holds the estimate the
-     * method reached, where it has one.
+     * The values call for different responses. After invalid_argument, correct the call. After non_finite a
+     * different tolerance does not help: the interval, the method or the way fn is written must change. After
+     * not_converged the integral may need another method, a substitution or a looser request, or it may not exist;
+     * Failure::best then holds the estimate the method reached, where it has one.
      *
      * More values may be added, and a cause listed here may move to a new value: a switch on it should have a
      * default. It is formattable: std::format("{}", e) writes the enumerator's name, such as `not_converged`.
@@ -70,8 +70,8 @@ namespace nxx::quadrature {
     enum class error {
         /**
          * A number was not finite where the method cannot accept one, so no estimate could be formed: an end, a
-         * tolerance, a value of fn or a sum. integrate() lists the causes under Errors, and each method says where it
-         * steps around a value of fn that is not finite.
+         * value of fn or a sum. integrate() lists the causes under Errors, and each method says where it steps around
+         * a value of fn that is not finite.
          */
         non_finite,
 
@@ -79,7 +79,15 @@ namespace nxx::quadrature {
          * The method ran out of work before its error estimate met the request. Each method lists the ways it runs
          * out under Errors, and says when the Failure holds a best estimate.
          */
-        not_converged
+        not_converged,
+
+        /**
+         * An argument was refused before fn was called: an end that is NaN, an infinite end given to a method that
+         * takes none, an interval a method cannot sample, or a tolerance that is negative or not finite.
+         * Failure::best is empty. Correct the call. A method or rule of your own may return it for what it refuses
+         * itself; integrate() passes its reason through and does not check that fn was not called.
+         */
+        invalid_argument
     };
 
     /**
@@ -296,6 +304,8 @@ namespace nxx::quadrature {
                 return "non_finite";
             case error::not_converged:
                 return "not_converged";
+            case error::invalid_argument:
+                return "invalid_argument";
             }
             return "unknown";
         }
@@ -5326,17 +5336,21 @@ namespace nxx::quadrature {
     [[nodiscard]] constexpr std::expected<Integral<T>, Failure<T>>
         integrate(M const &m, F &&fn, T const &a, T const &b, Criteria<std::type_identity_t<T>> const &criteria = {})
     {
-        Failure<T> const invalid{ error::non_finite, std::nullopt };
+        // Two failures with two meanings, each named, so that changing one reason cannot change the other: what the
+        // caller passed, refused before fn is called, and what a method returned against its concept's contract.
+        Failure<T> const refused{ error::invalid_argument, std::nullopt };
+        Failure<T> const broken_result{ error::non_finite, std::nullopt };
         // An assert would vanish under NDEBUG, and a NaN tolerance would then never stop: validated here.
         if (!nxx::math::isfinite(criteria.abs_tol) || !nxx::math::isfinite(criteria.rel_tol) || criteria.abs_tol < T(0)
             || criteria.rel_tol < T(0))
-            return std::unexpected(invalid);
+            return std::unexpected(refused);
         // rel_tol |value| stays finite (constant evaluation rejects an overflow); abs_tol enters only a max of finite
         // values, so it needs no clamp, and the floor is the effective minimum of both.
         Criteria<T> const validated{ criteria.abs_tol, criteria.rel_tol > T(1) ? T(1) : criteria.rel_tol };
-        if (detail::is_nan(a) || detail::is_nan(b)) return std::unexpected(invalid);
+        // The ends: non_finite for now, as before.
+        if (detail::is_nan(a) || detail::is_nan(b)) return std::unexpected(broken_result);
         if constexpr (!detail::takes_infinite_ends<M>) {
-            if (!nxx::math::isfinite(a) || !nxx::math::isfinite(b)) return std::unexpected(invalid);
+            if (!nxx::math::isfinite(a) || !nxx::math::isfinite(b)) return std::unexpected(broken_result);
         }
         // Equal infinities too: the same infinity is an empty interval, and fn is never called at an end.
         if (a == b) return Integral<T>{ T(0), T(0) };
@@ -5353,7 +5367,7 @@ namespace nxx::quadrature {
         bool const broken =
             r ? !detail::sound(*r)
               : r.error().best && (r.error().reason != error::not_converged || !detail::sound(*r.error().best));
-        if (broken) return std::unexpected(invalid);
+        if (broken) return std::unexpected(broken_result);
         return r;
     }
 
@@ -5442,7 +5456,8 @@ namespace nxx::quadrature {
      *   error::not_converged without a best; the default returns it with a best, and at rel_tol = 0.2 a success.
      *
      * @par Errors
-     * - error::non_finite if an end is NaN, or a tolerance is negative or not finite; fn is not called then.
+     * - error::invalid_argument if a tolerance is negative or not finite; fn is not called then.
+     * - error::non_finite if an end is NaN; fn is not called then.
      * - error::non_finite if an end is infinite and the method does not take infinite ends; fn is not called then.
      * - error::non_finite if fn returns a value that is not finite where the method cannot step around it, or a sum
      *   overflows: keep the interval inside fn's domain, or write fn so that it stays finite. Each method's Errors

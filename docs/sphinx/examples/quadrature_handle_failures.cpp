@@ -20,6 +20,7 @@
 #include <bit>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <string>
 
 namespace {
@@ -128,7 +129,7 @@ int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-com
 
     constexpr std::string_view reasons_output = R"(
 the default on [1, inf)                non_finite
-a negative rel_tol                     non_finite
+a negative rel_tol                     invalid_argument
 sqrt(x - 0.5) on [0, 1]                non_finite
 Romberg on 1/x over [0, 1]             non_finite
 the default on 1/x over [0, 1]         not_converged
@@ -176,6 +177,14 @@ not_converged after 10 steps and 5159 evaluations
 
     // Each check states what must hold, so that a NaN, which fails every comparison, fails it.
     double const ln2 = std::numbers::ln2;
+    // "invalid_argument means that the call was refused before fn was called: a tolerance that is negative or not
+    // finite": no best, and fn not called, for a negative and for an infinite rel_tol.
+    for (double const bad : {-1.0, inf}) {
+        int calls = 0;
+        auto const refused = qd::integrate([&calls](double x) { ++calls; return 1.0 / x; }, 1.0, 2.0, {.rel_tol = bad});
+        qd::Failure<double> const rule{qd::error::invalid_argument, std::nullopt};
+        if (!(!refused && refused.error() == rule && calls == 0)) return 17;
+    }
     // The noisy run's best: "here within its abs_error alone" (2.0e-12 against 3.4e-12); "what you can count on is
     // abs_error plus the noise's bound, 1e-10 times the integral of |f|, about 7e-11 in all".
     if (!(!n && n.error().best && std::abs(n.error().best->value - ln2) <= n.error().best->abs_error)) return 2;

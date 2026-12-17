@@ -37,6 +37,35 @@ decisions are in `docs/<module>/design.md` (`docs/deriv/design.md`).
   no trait tells it from an expression. The tuple form of `nxx::roots` was already stricter: every element exactly T,
   no reference (`docs/roots/BRIEF.md` 3.4).
 
+## Errors
+
+The rule for the `error` entries of every module: the user's decisions of Phase 10.1 (D-05, D-07, D-08, D-09), which
+`docs/PHASE10.1_API.md` specifies, with every refusal listed (Behaviour A). It is written here before the code:
+`nxx::quadrature` follows it from that phase's Step 1, `nxx::roots` and `nxx::deriv` from its later steps.
+
+- A function that can fail returns `std::expected<R, Failure<T>>`. Each module has a `Failure<T>` of its own, alike
+  in form (`error reason`, then `std::optional` of the module's result as `best`), and an enumeration `error` of its
+  own. No type is shared in `math.hpp`: `best` holds a different result in each module and means something different
+  there, which each module documents (D-05).
+- Three entries mean the same in every module (D-07, D-08):
+  - `invalid_argument`: what you passed. Anything refused before fn is first called: an argument that is NaN or
+    infinite where the function takes none, a tolerance that is negative or not finite, a step, an interval or a
+    bracket the method cannot use. `best` is empty. Correct the call.
+  - `non_finite`: what the computation produced. A value of fn that is not finite where the method cannot step
+    around it, or an overflow during the computation. A different tolerance does not help.
+  - `not_converged`: the method ran out before its estimate could be trusted. `best` holds what it reached, where
+    the module's `Failure` says so.
+  A module may have further entries of its own, as `nxx::roots` has.
+- Why "before fn is first called" decides: a bad argument is corrected at the call, and a failure of the computation
+  in the problem or the method, so one entry for both left the caller to guess. Whether fn was called is a fact a
+  test can count, where "the argument's fault" is a judgement.
+- A tolerance that is finite and not negative is never refused. Beyond its useful range it is clamped, as each
+  `Criteria` documents (D-09): such a request has a nearest meaning, and refusing it would fail calls that work.
+- New entries are appended, so the first entry, which `error reason{}` holds, stays `non_finite`. No numeric value
+  is promised.
+- The rule binds the library's own methods. What a module does with the reason a method of one's own returns is in
+  the module's `design.md`.
+
 ## Real types (`math.hpp`)
 
 - `nxx::real<T>` accepts a type that specialises `std::numeric_limits` as non-integer, is constructible from `int`, is
