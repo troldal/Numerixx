@@ -3818,12 +3818,14 @@ namespace nxx::roots {
      *
      * dfn may return a value, as fn does, or a std::expected whose value converts to T (its error is never read),
      * such as the callable nxx::deriv::derivative_of(fn), or nxx::deriv::derivative_of(fn, {.step = h}) with a step
-     * of your own. A std::expected without a value counts as a derivative that is not finite: on a bracket the
-     * step is then a bisection step, from a guess the method ends with error::not_converged, and Halley takes
-     * Newton's step where only f'' failed. A numerical derivative fails where fn is not finite at a node or the
-     * stencil cannot be formed (a point near max, a step below the resolution of x). An fn that stays finite outside
-     * its domain gives a finite, wrong derivative instead, so make it return NaN there. Only the value is read: the
-     * error estimate of nxx::deriv::Ridders doesn't steer the search.
+     * of your own. For a T that cannot be built from a long double without ambiguity, such as one with converting
+     * constructors from both int and double, name T in the options:
+     * `nxx::deriv::derivative_of(fn, nxx::deriv::Options<T>{})`. A std::expected without a value counts as a
+     * derivative that is not finite: on a bracket the step is then a bisection step, from a guess the method ends
+     * with error::not_converged, and Halley takes Newton's step where only f'' failed. A numerical derivative fails
+     * where fn is not finite at a node or the stencil cannot be formed (a point near max, a step below the resolution
+     * of x). An fn that stays finite outside its domain gives a finite, wrong derivative instead, so make it return
+     * NaN there. Only the value is read: the error estimate of nxx::deriv::Ridders doesn't steer the search.
      *
      * @code
      * namespace rt = nxx::roots;
