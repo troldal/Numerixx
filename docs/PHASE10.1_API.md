@@ -676,7 +676,9 @@ text). The line numbers in the boxes are those of 6210a6d.
       `numerixx_docs` on the gcc preset: exit 0, "build succeeded" for the site and the PDF's LaTeX, no warning.
       `lint_full` on clang-cl: no finding)
 - [x] The GCC test gate (`sh .planning/scripts/test.sh`): "100% tests passed out of 74" at d351eba
-- [ ] The user's approval
+- [x] The user's approval ("approved", 2026-12-17, at the checkpoint of Plan 10.1-03; with it what the step added
+      beyond its lists, and `non_finite` kept where a rule of one's own computes a width b - a that overflows before
+      it calls fn)
 
 **Step 2. roots: `Failure`, `best`, `invalid_argument`, the reasons** (D-03, D-04, D-05, D-07, D-08, D-09, D-17)
 - [ ] `Failure<T>`, its formatter, `detail::name`; `solve` and `search` return it; `best` as in C, one value; a
