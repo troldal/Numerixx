@@ -46,7 +46,7 @@ namespace {
 
     // fn with numerical derivatives (Central<2>: f', and f'' for Halley), every call of f counted.
     template<typename M, typename F, typename S>
-    std::pair<std::expected<rt::Root<double>, rt::error>, int> numerical(F fn, S start)
+    std::pair<std::expected<rt::Root<double>, rt::Failure<double>>, int> numerical(F fn, S start)
     {
         int n = 0;
         Counted<F> const f{ fn, &n };
@@ -61,7 +61,7 @@ namespace {
 
     // fn with the given separate derivatives, the calls of fn counted.
     template<typename M, typename F, typename S, typename... Ds>
-    std::pair<std::expected<rt::Root<double>, rt::error>, int> separate(F fn, S start, Ds const &...ds)
+    std::pair<std::expected<rt::Root<double>, rt::Failure<double>>, int> separate(F fn, S start, Ds const &...ds)
     {
         int n = 0;
         auto const r = rt::solve<M>(Counted<F>{ fn, &n }, ds..., start);
@@ -112,8 +112,9 @@ static_assert([] {
 // leaves Newton from a guess without a step.
 static_assert(rt::solve<rt::Newton>(sq, [](double x) -> std::expected<double, int> { return 2.0 * x; }, 1.0)
               == rt::solve<rt::Newton>(sq, dsq, 1.0));
-static_assert(rt::solve<rt::Newton>(sq, [](double) -> std::expected<double, int> { return std::unexpected(1); }, 1.0)
-              == std::unexpected(rt::error::not_converged));
+static_assert(
+    reason(rt::solve<rt::Newton>(sq, [](double) -> std::expected<double, int> { return std::unexpected(1); }, 1.0))
+    == rt::error::not_converged);
 static_assert([] { // on a bracket every step is a bisection step, and the bracket still finishes the root
     auto const r = rt::solve<rt::Newton>(sq, [](double) -> std::expected<double, int> { return std::unexpected(1); },
         rt::Bracket{ .lower = 1.0, .upper = 2.0 });
@@ -235,8 +236,8 @@ TEST_CASE("roots:numerical: documented failures of a numerical derivative from a
     auto const fails = [](auto const &fn, double x0, int newton, int halley) {
         auto const n = numerical<rt::Newton>(fn, x0);
         auto const h = numerical<rt::Halley>(fn, x0);
-        CHECK(n.first == std::unexpected(rt::error::not_converged));
-        CHECK(h.first == std::unexpected(rt::error::not_converged));
+        CHECK(reason(n.first) == rt::error::not_converged);
+        CHECK(reason(h.first) == rt::error::not_converged);
         CHECK(n.second == newton);
         CHECK(h.second == halley);
     };
@@ -286,7 +287,7 @@ TEST_CASE("roots:numerical: a failed derivative counts as one that is not finite
     }
     auto const from_ten = separate<rt::Newton>(sq, 10.0, dsq_partial);
     CHECK(from_ten == separate<rt::Newton>(sq, 10.0, dsq_inf));
-    CHECK(from_ten.first == std::unexpected(rt::error::not_converged));
+    CHECK(reason(from_ten.first) == rt::error::not_converged);
 
     // The same for f'': below 1.42 Halley takes Newton's step (on [1, 2] from 1.4, where Halley's would be accepted).
     auto const d2_partial = [](double x) -> std::expected<double, int> {

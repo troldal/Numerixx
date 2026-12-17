@@ -156,7 +156,7 @@ TEST_CASE("roots: Toms748 and AndersonBjorck, evaluation counts in double")
     check(sqrt_fn, { .lower = 0.0, .upper = 1.0 }, 6, 9);
     // The pole: AndersonBjorck returns it as a root; Toms748 lands on fl(1/3), where fn is infinite.
     auto const [toms_pole, n_toms_pole] = counted<rt::Toms748>(pole, B{ .lower = 0.0, .upper = 1.0 });
-    CHECK(toms_pole == std::unexpected(rt::error::non_finite));
+    CHECK(reason(toms_pole) == rt::error::non_finite);
     CHECK(n_toms_pole == 84);
     CHECK(counted<rt::AndersonBjorck>(pole, B{ 0.0, 1.0 }).second == 95);
 

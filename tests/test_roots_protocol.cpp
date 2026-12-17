@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <format>
 #include <limits>
@@ -66,7 +67,7 @@ namespace {
 
     // abs_tol 1e-3, rel_tol 2 eps: tol(x) = 1e-3 + 2 eps |x|, so a bracket 1e-3 wide meets the stop test.
     template<std::size_t N>
-    constexpr std::expected<rt::Root<double>, rt::error> on_unit(Script<N> const &m)
+    constexpr std::expected<rt::Root<double>, rt::Failure<double>> on_unit(Script<N> const &m)
     { return rt::solve(m, half_off, unit, { .abs_tol = 1e-3 }); }
 
     constexpr rt::Step<double> s0{ .lower = 0.0, .f_lower = -0.5, .upper = 1.0, .f_upper = 0.5, .point = 0.5 };
@@ -114,12 +115,14 @@ namespace {
                                Step<double>{
                                    .lower = 0.25, .f_lower = -0.25, .upper = dinf, .f_upper = 0.25, .point = 0.5 } } })
                     .error()
+                    .reason
                 == error::non_finite,
             on_unit(
                 Script<2>{ .steps = { s0,
                                Step<double>{
                                    .lower = 0.25, .f_lower = dnan, .upper = 0.75, .f_upper = 0.25, .point = 0.5 } } })
                     .error()
+                    .reason
                 == error::non_finite,
             // The point outside its points; a step outside the caller's bracket; a lost sign change: invalid_step.
             on_unit(
@@ -127,23 +130,27 @@ namespace {
                                Step<double>{
                                    .lower = 0.25, .f_lower = -0.25, .upper = 0.75, .f_upper = 0.25, .point = 0.8 } } })
                     .error()
+                    .reason
                 == error::invalid_step,
             on_unit(
                 Script<2>{ .steps = { s0,
                                Step<double>{
                                    .lower = 0.25, .f_lower = -0.25, .upper = 1.5, .f_upper = 0.25, .point = 0.75 } } })
                     .error()
+                    .reason
                 == error::invalid_step,
             on_unit(
                 Script<2>{ .steps = { s0,
                                Step<double>{
                                    .lower = 0.25, .f_lower = 0.25, .upper = 0.75, .f_upper = 0.25, .point = 0.75 } } })
                     .error()
+                    .reason
                 == error::invalid_step,
             // The start is checked as every step is.
             on_unit(Script<1>{ .steps = { Step<double>{
                                    .lower = -0.5, .f_lower = -1.0, .upper = 1.0, .f_upper = 0.5, .point = 0.5 } } })
                     .error()
+                    .reason
                 == error::invalid_step,
             // Opposite signs at a single point (lower == upper).
             on_unit(
@@ -151,6 +158,7 @@ namespace {
                     .steps = { s0,
                         Step<double>{ .lower = 0.5, .f_lower = -0.25, .upper = 0.5, .f_upper = 0.25, .point = 0.5 } } })
                     .error()
+                    .reason
                 == error::invalid_step,
             // The ends in the wrong order: no point lies between them.
             on_unit(
@@ -158,6 +166,7 @@ namespace {
                                Step<double>{
                                    .lower = 0.75, .f_lower = 0.25, .upper = 0.25, .f_upper = -0.25, .point = 0.5 } } })
                     .error()
+                    .reason
                 == error::invalid_step,
             // fn exactly 0 at an end that is not the point: no sign change shown, so invalid_step.
             on_unit(
@@ -165,15 +174,17 @@ namespace {
                                Step<double>{
                                    .lower = 0.25, .f_lower = -0.25, .upper = 0.5, .f_upper = 0.0, .point = 0.25 } } })
                     .error()
+                    .reason
                 == error::invalid_step,
             // Progress: the same bracket twice, or one not nested in the last, is invalid_step (numerics review of
             // draft 1, finding 3); one end kept and the other moved inside is nested.
-            on_unit(Script<3>{ .steps = { s0, s1, s1 } }).error() == error::invalid_step,
+            on_unit(Script<3>{ .steps = { s0, s1, s1 } }).error().reason == error::invalid_step,
             on_unit(Script<3>{ .steps = { s0,
                                    s1,
                                    Step<double>{
                                        .lower = 0.2, .f_lower = -0.3, .upper = 0.6, .f_upper = 0.1, .point = 0.6 } } })
                     .error()
+                    .reason
                 == error::invalid_step,
             on_unit(Script<3>{ .steps = { s0,
                                    Step<double>{
@@ -186,10 +197,11 @@ namespace {
                                    Step<double>{
                                        .lower = 0.0, .f_lower = -0.5, .upper = 1.0, .f_upper = 0.5, .point = 0.0 } } })
                     .error()
+                    .reason
                 == error::invalid_step,
             // An error from advance is returned as it is.
-            on_unit(Script<3>{ .steps = { s0, s1, s2 }, .fail_at = 1 }).error() == error::not_converged,
-            on_unit(Script<1>{ .steps = { s0 } }).error() == error::no_sign_change,
+            on_unit(Script<3>{ .steps = { s0, s1, s2 }, .fail_at = 1 }).error().reason == error::not_converged,
+            on_unit(Script<1>{ .steps = { s0 } }).error().reason == error::no_sign_change,
             // The caller's bracket is the validated one: on [-1, 1] zero first halves it to [0, 1] (fn(0) = -0.5),
             // so a step reaching below 0 is outside it.
             rt::solve(
@@ -200,6 +212,7 @@ namespace {
                 rt::Bracket{ .lower = -1.0, .upper = 1.0 },
                 { .abs_tol = 1e-3 })
                     .error()
+                    .reason
                 == error::invalid_step,
         };
     }
@@ -209,7 +222,7 @@ namespace {
     // From a guess, with the same fn and tolerances: no caller's bracket; steps without a sign change count against
     // the cap.
     template<std::size_t N>
-    constexpr std::expected<rt::Root<double>, rt::error> from(Script<N> const &m)
+    constexpr std::expected<rt::Root<double>, rt::Failure<double>> from(Script<N> const &m)
     { return rt::solve(m, half_off, 0.25, { .abs_tol = 1e-3 }); }
 
     constexpr rt::Step<double> g0{ .lower = 0.25,
@@ -248,18 +261,20 @@ namespace {
             from(Script<5>{ .steps = { g0, g1, s1, g1, s2 } })->value == 0.5005,
             from(Script<6>{ .steps = { g0, g1, s1, g1, s1, s2 } })->value == 0.5005,
             // A bracketed step after a bracketed one must nest, as on a bracket (Q18).
-            from(Script<4>{ .steps = { g0, s1, s1, s2 } }).error() == error::invalid_step,
+            from(Script<4>{ .steps = { g0, s1, s1, s2 } }).error().reason == error::invalid_step,
             from(Script<3>{
                      .steps = { g0,
                          s1,
                          Step<double>{ .lower = 0.2, .f_lower = -0.3, .upper = 0.6, .f_upper = 0.1, .point = 0.6 } } })
                     .error()
+                    .reason
                 == error::invalid_step,
             // Opposite signs at a single point (lower == upper): invalid_step.
             from(Script<2>{ .steps = { g0,
                                 Step<double>{
                                     .lower = 0.5, .f_lower = -0.25, .upper = 0.5, .f_upper = 0.25, .point = 0.5 } } })
                     .error()
+                    .reason
                 == error::invalid_step,
             // fn exactly 0 at the point: that point, abs_error tol(point); no caller's bracket to stay inside.
             from(Script<2>{
@@ -271,19 +286,21 @@ namespace {
                                 Step<double>{
                                     .lower = 0.25, .f_lower = -0.25, .upper = 0.3, .f_upper = -0.2, .point = 0.4 } } })
                     .error()
+                    .reason
                 == error::invalid_step,
             from(Script<2>{ .steps = { g0,
                                 Step<double>{
                                     .lower = 0.25, .f_lower = -0.25, .upper = dinf, .f_upper = -0.2, .point = 0.3 } } })
                     .error()
+                    .reason
                 == error::non_finite,
             // The cap: cap - 1 and cap steps without a sign change, then a bracketed one, succeed; cap + 1 do not.
             from(unbracketed_then_s2<double_cap - 1>())->value == 0.5005,
             from(unbracketed_then_s2<double_cap>())->value == 0.5005,
-            from(unbracketed_then_s2<double_cap + 1>()).error() == error::not_converged,
+            from(unbracketed_then_s2<double_cap + 1>()).error().reason == error::not_converged,
             // The guess is checked by solve(), before the method starts (Q7).
-            rt::solve(Script<1>{ .steps = { g0 } }, half_off, dinf).error() == error::non_finite,
-            rt::solve(Script<1>{ .steps = { g0 } }, half_off, dnan).error() == error::non_finite,
+            rt::solve(Script<1>{ .steps = { g0 } }, half_off, dinf) == failed(error::invalid_argument),
+            rt::solve(Script<1>{ .steps = { g0 } }, half_off, dnan) == failed(error::invalid_argument),
         };
     }
 
@@ -357,7 +374,7 @@ namespace {
             return fn(x);
         };
         auto const r = rt::solve<M>(counted, guess);
-        return !r && r.error() == rt::error::not_converged ? evaluations : -1;
+        return reason(r) == rt::error::not_converged ? evaluations : -1;
     }
 
     constexpr auto flat2 = [](double) { return std::array<double, 2>{ 1.0, 1.0 }; };
@@ -799,7 +816,7 @@ namespace {
     constexpr auto no_root = [](double x) { return std::array<double, 2>{ x * x + 1.0, 2.0 * x }; };
     constexpr bool guess_methods_cases()
     {
-        auto const near = [](std::expected<rt::Root<double>, rt::error> const &r, double ref, double c) {
+        auto const near = [](std::expected<rt::Root<double>, rt::Failure<double>> const &r, double ref, double c) {
             return r.has_value() && nxx::math::abs(r->value - ref) <= r->abs_error + c
                    && r->abs_error <= 2.0 * default_tol(r->value);
         };
@@ -814,7 +831,7 @@ namespace {
         return near(rt::solve<NewtonThenBrent>(wal_fn, wal_df, 2.0), wallis, 30.0 * deps / 11.2)
                && near(rt::solve<NewtonThenBrent>(g1d, 1.0), sqrt2, deps)
                && near(rt::solve(NewtonThenBrent{}, g1d, 10.0), sqrt2, deps)
-               && rt::solve<NewtonThenBrent>(no_root, 1.0).error() == rt::error::not_converged
+               && reason(rt::solve<NewtonThenBrent>(no_root, 1.0)) == rt::error::not_converged
                && near(observed, sqrt2, deps) && first_is_guess && reports >= 2;
     }
     static_assert(guess_methods_cases());
@@ -900,7 +917,7 @@ namespace {
         T const least = (std::numeric_limits<T>::min)();
         T const r = T(c * least);
         rt::Bracket<T> const b{ least, T(T(2.5) * least) };
-        std::expected<rt::Root<T>, rt::error> result;
+        std::expected<rt::Root<T>, rt::Failure<T>> result;
         if constexpr (rt::values_of<M> == 1) {
             result = rt::solve<M>([&](T const &x) { return T(T(x / least) - c); }, b);
         } else if constexpr (rt::values_of<M> == 2) {
@@ -941,6 +958,57 @@ TEST_CASE("roots:protocol:loop")
     CHECK(std::format("{}", rt::error::invalid_step) == "invalid_step");
 }
 
+// A Failure is a value (D-03): two are equal when their reasons are and their bests are. A best that differs, or
+// that only one of them holds, makes them differ, which is why a Failure is not compared with a reason alone.
+namespace {
+
+    constexpr rt::Root<double> half_root{ .value = 0.5, .abs_error = 0.25 };
+    constexpr rt::Failure<double> at_half{ .reason = rt::error::non_finite, .best = half_root };
+
+} // namespace
+
+static_assert(std::regular<rt::Failure<double>>);
+static_assert(at_half == rt::Failure<double>{ .reason = rt::error::non_finite, .best = half_root });
+static_assert(at_half != rt::Failure<double>{ .reason = rt::error::invalid_step, .best = half_root });
+static_assert(at_half != rt::Failure<double>{ .reason = rt::error::non_finite, .best = std::nullopt });
+static_assert(at_half
+              != rt::Failure<double>{ .reason = rt::error::non_finite,
+                                      .best = rt::Root<double>{ .value = 0.5, .abs_error = 0.5 } });
+
+TEST_CASE("roots:protocol:failure")
+{
+    CHECK(at_half == rt::Failure<double>{ .reason = rt::error::non_finite, .best = half_root });
+    CHECK(at_half != rt::Failure<double>{ .reason = rt::error::invalid_step, .best = half_root });
+    CHECK(at_half != rt::Failure<double>{ .reason = rt::error::non_finite, .best = std::nullopt });
+
+    // A Failure formats as its reason's name, whatever its best holds, with a string's format specification: the
+    // names are the enumerators', as written in roots.hpp.
+    CHECK(std::format("{}", at_half) == "non_finite");
+    CHECK(std::format("{}", rt::Failure<double>{ .reason = rt::error::non_finite, .best = std::nullopt })
+          == "non_finite");
+    for (rt::error const e : { rt::error::non_finite,
+             rt::error::no_sign_change,
+             rt::error::not_converged,
+             rt::error::invalid_step,
+             rt::error::invalid_argument })
+        CHECK(std::format("{}", rt::Failure<double>{ .reason = e, .best = half_root }) == std::format("{}", e));
+    CHECK(std::format("{}", rt::Failure<double>{ .reason = rt::error::invalid_argument, .best = std::nullopt })
+          == "invalid_argument");
+    CHECK(std::format("[{:>16}]", at_half) == "[      non_finite]"); // 10 characters, right-aligned in 16
+    CHECK(std::format("[{:<12}]", at_half) == "[non_finite  ]");
+    CHECK(std::format("{:.3}", at_half) == "non"); // a string's precision
+
+    // In a type that is not formattable itself: the reason's name needs nothing of T.
+    rt::Failure<bin50> const wide{ .reason = rt::error::not_converged,
+                                   .best = rt::Root<bin50>{ .value = bin50(1), .abs_error = bin50(2) } };
+    CHECK(std::format("{}", wide) == "not_converged");
+
+    // What a call that fails prints: the example of roots.hpp's file comment writes r.error().
+    auto const r = rt::solve<rt::Brent>([](double x) { return x * x - 2.0; }, rt::Bracket{ 2.0, 3.0 });
+    REQUIRE(!r.has_value());
+    CHECK(std::format("no root: {}", r.error()) == "no root: no_sign_change");
+}
+
 TEST_CASE("roots:protocol:guess")
 {
     // The constant-evaluation cases again at run time.
@@ -976,7 +1044,7 @@ TEST_CASE("roots:protocol:guess")
     CHECK(brackets(rt::solve<NewtonThenBrent>(g1d, 1.0), sqrt2, deps));
     CHECK(brackets(rt::solve(NewtonThenBrent{}, g1d, 10.0), sqrt2, deps));
     // Without a root: x^2 + 1 from 1 steps to 0, where f' = 0 ends it.
-    CHECK(rt::solve<NewtonThenBrent>(no_root, 1.0).error() == rt::error::not_converged);
+    CHECK(reason(rt::solve<NewtonThenBrent>(no_root, 1.0)) == rt::error::not_converged);
 }
 
 TEST_CASE("roots:protocol:observing")

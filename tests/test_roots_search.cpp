@@ -32,7 +32,7 @@ namespace {
 
     // search(fn, x0) with its evaluations counted.
     template<typename F>
-    std::pair<std::expected<rt::Bracket<double>, rt::error>, int> searched(F fn, double x0)
+    std::pair<std::expected<rt::Bracket<double>, rt::Failure<double>>, int> searched(F fn, double x0)
     {
         int n = 0;
         auto const b = rt::search(Counted<F>{ fn, &n }, x0);
@@ -87,10 +87,10 @@ static_assert(nxx::real<Flushed>);
 #ifdef __STDCPP_FLOAT16_T__
 static_assert(rt::search([](std::float16_t x) { return x < std::float16_t(-60000) ? std::float16_t(-1) : std::float16_t(1); },
                   std::float16_t(11.3828125))
-              == std::unexpected(rt::error::no_sign_change));
+              == failed<std::float16_t>(rt::error::no_sign_change));
 static_assert(rt::search([](std::float16_t x) { return x < std::float16_t(-60000) ? std::float16_t(-1) : std::float16_t(1); },
                   std::float16_t(2214))
-              == std::unexpected(rt::error::no_sign_change));
+              == failed<std::float16_t>(rt::error::no_sign_change));
 #endif
 // 2. With denorm_min() = 0, a first step |x0| / 50 that flushes to 0 stayed 0: now |x0|, which finds the root at 2 x0.
 static_assert(rt::search([](Flushed x) { return x - Flushed(0x1p-1021); }, Flushed(0x1p-1022))
@@ -114,8 +114,28 @@ static_assert([] {
     auto const b = rt::search([](double x) { return x > 0.0 ? x * x - 1e-6 : dnan; }, 1.0);
     return b && b->lower < 1e-3 && 1e-3 < b->upper;
 }());
-static_assert(rt::search(sq, dnan) == std::unexpected(rt::error::non_finite));
-static_assert(rt::search([](double) { return 1.0; }, 1.0) == std::unexpected(rt::error::no_sign_change));
+// Every failure of search() holds no best (docs/PHASE10.1_API.md, Behaviour C), so each is compared as a whole.
+// A start that is not finite is refused before fn is called (Behaviour A): invalid_argument, with the fn that a
+// constant expression cannot call, so that these compile only because fn is not called. fn not finite at the start
+// has called fn: non_finite.
+static_assert(rt::search(uncallable, dnan) == failed(rt::error::invalid_argument));
+static_assert(rt::search(uncallable, dinf) == failed(rt::error::invalid_argument));
+static_assert(rt::search(uncallable, -dinf) == failed(rt::error::invalid_argument));
+static_assert(rt::search([](double) { return dnan; }, 1.0) == failed(rt::error::non_finite));
+static_assert(rt::search([](double) { return 1.0; }, 1.0) == failed(rt::error::no_sign_change));
+
+// search() and solve() share their error type, so they compose (D-03): the bracket goes on to solve(), a failure of
+// search() passes through. solve() is an overload set, so the composition takes a lambda. The root of x^2 - 2 is
+// the closed form sqrt(2); fn's rounding moves its sign change by at most 8e-17 (Phase 1's accuracy term,
+// test_roots_bracketing.cpp), and abs_error keeps the bound 2 tol(value) (roots_check.hpp).
+static_assert([] {
+    auto const r =
+        rt::search(sq, 1.0).and_then([](rt::Bracket<double> const &b) { return rt::solve<rt::Brent>(sq, b); });
+    return r && nxx::math::abs(r->value - sqrt2) <= r->abs_error + 8e-17 && r->abs_error <= 2.0 * default_tol(r->value);
+}());
+static_assert(rt::search([](double x) { return x * x + 1.0; }, 1.0)
+                  .and_then([](rt::Bracket<double> const &b) { return rt::solve<rt::Brent>(sq, b); })
+              == failed(rt::error::no_sign_change));
 
 TEST_CASE("roots:search: evaluation counts and brackets in double")
 {
@@ -151,7 +171,7 @@ TEST_CASE("roots:search: evaluation counts and brackets in double")
              std::pair{ 0.0, +[](double x) { return (x - 1.0) * (x - 1.0); } },
              std::pair{ 1e-300, +[](double x) { return x - 1.0; } } }) {
         auto const [b, n] = searched(fn, x0);
-        CHECK(b == std::unexpected(rt::error::no_sign_change));
+        CHECK(b == failed(rt::error::no_sign_change));
         CHECK(n == 425);
     }
 }
@@ -171,16 +191,19 @@ TEST_CASE("roots:search: libm, the composition and the edges")
         return rt::search(fn, x0).and_then([&](rt::Bracket<double> br) { return rt::solve<rt::Brent>(fn, br); });
     };
     CHECK(brackets(solved(sq, 1.0), sqrt2, 8e-17));
-    CHECK(solved([](double x) { return x * x + 1.0; }, 1.0) == std::unexpected(rt::error::no_sign_change));
+    CHECK(solved([](double x) { return x * x + 1.0; }, 1.0) == failed(rt::error::no_sign_change));
 
     // fn exactly 0 at x0: {x0, x0}, which solve returns at once.
     auto const at_root = rt::search([](double x) { return x - 2.0; }, 2.0);
     CHECK(at_root == rt::Bracket<double>{ 2.0, 2.0 });
     CHECK(rt::solve<rt::Brent>([](double x) { return x - 2.0; }, *at_root) == rt::Root<double>{ 2.0, default_tol(2.0) });
 
-    // x0 or fn(x0) not finite.
-    CHECK(rt::search(sq, dinf) == std::unexpected(rt::error::non_finite));
-    CHECK(rt::search([](double x) { return std::log(x); }, -1.0) == std::unexpected(rt::error::non_finite));
+    // x0 not finite is refused before fn is called: invalid_argument (the six types and the count of fn's calls are
+    // in "roots:search: refusals"). fn(x0) not finite has called fn once: non_finite. Neither holds a best.
+    CHECK(rt::search(sq, dinf) == failed(rt::error::invalid_argument));
+    auto const [outside, n_outside] = searched([](double x) { return std::log(x); }, -1.0);
+    CHECK(outside == failed(rt::error::non_finite));
+    CHECK(n_outside == 1);
 
     // x0 at +-max: no overflow. No step passes max; from max the largest step is 0.77 max (max / 50 1.5^9), so the
     // search reaches down to 0.23 max: roots at max / 2 and max / 4 are found, one at 1 is not.
@@ -196,7 +219,7 @@ TEST_CASE("roots:search: libm, the composition and the edges")
     auto const from_max_quarter = rt::search(quarter, dmax);
     REQUIRE(from_max_quarter.has_value());
     CHECK(sign_change(quarter, *from_max_quarter));
-    CHECK(rt::search([](double x) { return x - 1.0; }, dmax) == std::unexpected(rt::error::no_sign_change));
+    CHECK(rt::search([](double x) { return x - 1.0; }, dmax) == failed(rt::error::no_sign_change));
 
     // A tuple fn gives the value fn's bracket.
     auto const pair_fn = [](double x) { return std::pair{ (x * x - 2.0) * x - 5.0, 3.0 * x * x - 2.0 }; };
@@ -223,6 +246,22 @@ TEST_CASE("roots:search: multiprecision types")
             return bin50(x * x + 1);
         },
         bin50(1));
-    CHECK(none == std::unexpected(rt::error::no_sign_change));
+    CHECK(none == failed<bin50>(rt::error::no_sign_change));
     CHECK(n == 1345);
+}
+
+// What search() refuses before fn is called, in the six types (docs/PHASE10.1_API.md, Behaviour A): a start that is
+// not finite. It is invalid_argument with no best. The reference is the rule, not a number. fn counts its calls,
+// which stay 0: a refusal comes before the first call of fn, which is what invalid_argument means.
+TEST_CASE_TEMPLATE("roots:search: refusals", T, float, double, long double, bin50, bin50_et, dec50)
+{
+    T const nan = std::numeric_limits<T>::quiet_NaN();
+    T const inf = std::numeric_limits<T>::infinity();
+    int calls = 0;
+    CountedSquareMinus2<T> const fn{ &calls };
+    auto const refused = failed<T>(rt::error::invalid_argument);
+    CHECK(rt::search(fn, nan) == refused);
+    CHECK(rt::search(fn, inf) == refused);
+    CHECK(rt::search(fn, T(-inf)) == refused);
+    CHECK(calls == 0);
 }

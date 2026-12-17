@@ -76,15 +76,40 @@ static_assert(rt::solve<rt::Brent>([](double x) {
                   ->abs_error
               == dmax);
 
-// Failures are values in constant expressions too.
+// Failures are values in constant expressions too. Each of these arises before solve() holds a checked bracket, so
+// its Failure holds no best (docs/PHASE10.1_API.md, Behaviour C): the same sign at both ends, and fn not finite at an
+// end of the caller's bracket (fn has been called, so it stays non_finite).
 static_assert(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ .lower = 2.0, .upper = 3.0 })
-              == std::unexpected(rt::error::no_sign_change));
-static_assert(rt::solve<rt::Bisection>(square_minus_2, rt::Bracket{ .lower = dnan, .upper = 2.0 })
-              == std::unexpected(rt::error::non_finite));
+              == failed(rt::error::no_sign_change));
 static_assert(rt::solve<rt::Brent>(nan_below_0, rt::Bracket{ .lower = -1.0, .upper = 4.0 })
-              == std::unexpected(rt::error::non_finite));
-static_assert(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .abs_tol = -1.0 })
-              == std::unexpected(rt::error::non_finite));
+              == failed(rt::error::non_finite));
+
+// What solve() refuses on a bracket before fn is called (Behaviour A): an end that is not finite, and a tolerance
+// that is negative or not finite. Each is invalid_argument with no best. The fn is one a constant expression cannot
+// call, so these compile only because fn is not called.
+static_assert(rt::solve<rt::Bisection>(uncallable, rt::Bracket{ .lower = dnan, .upper = 2.0 })
+              == failed(rt::error::invalid_argument));
+static_assert(rt::solve<rt::Brent>(uncallable, rt::Bracket{ .lower = 1.0, .upper = dinf })
+              == failed(rt::error::invalid_argument));
+static_assert(rt::solve<rt::Brent>(uncallable, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .abs_tol = -1.0 })
+              == failed(rt::error::invalid_argument));
+static_assert(rt::solve<rt::Brent>(uncallable, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .rel_tol = dnan })
+              == failed(rt::error::invalid_argument));
+
+// The clamps are not refusals (D-09): a tolerance that is finite and not negative is raised to the floor or capped.
+// abs_tol = -0.0 is not negative (-0.0 < 0 is false) and abs_tol = 0 is below the floor: both are raised to
+// denorm_min, the default, so the result is the default's. The smallest negative number is refused. rel_tol = 2 is
+// capped at 1, so the result is exactly that of rel_tol = 1.
+static_assert(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .abs_tol = -0.0 })
+              == rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ .lower = 1.0, .upper = 2.0 }));
+static_assert(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .abs_tol = 0.0 })
+              == rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ .lower = 1.0, .upper = 2.0 }));
+static_assert(rt::solve<rt::Brent>(uncallable, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .abs_tol = -dmin })
+              == failed(rt::error::invalid_argument));
+static_assert(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .rel_tol = 2.0 })
+              == rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .rel_tol = 1.0 }));
+static_assert(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ .lower = 1.0, .upper = 2.0 }, { .rel_tol = 2.0 })
+                  .has_value());
 
 // The methods accept only their start, a Bracket of a real type.
 template<typename M, typename S>
@@ -176,25 +201,78 @@ TEST_CASE("roots: the bracket")
     CHECK(rt::solve<rt::Brent>(square_minus_4, rt::Bracket{ 2.0, 3.0 }) == rt::Root<double>{ 2.0, default_tol(2.0) });
     CHECK(
         rt::solve<rt::Brent>(minus_0375, rt::Bracket{ 0.375, 0.375 }) == rt::Root<double>{ 0.375, default_tol(0.375) });
-    CHECK(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ 1.0, 1.0 }) == std::unexpected(rt::error::no_sign_change));
+    CHECK(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ 1.0, 1.0 }) == failed(rt::error::no_sign_change));
 
-    // The same sign at both ends, even around two roots.
-    CHECK(rt::solve<rt::Bisection>(square_minus_2, rt::Bracket{ -2.0, 2.0 })
-          == std::unexpected(rt::error::no_sign_change));
+    // The same sign at both ends, even around two roots. No best: no bracket was checked.
+    CHECK(rt::solve<rt::Bisection>(square_minus_2, rt::Bracket{ -2.0, 2.0 }) == failed(rt::error::no_sign_change));
 
-    // Non-finite ends and end values.
-    CHECK(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ 1.0, dinf }) == std::unexpected(rt::error::non_finite));
+    // An end that is not finite is refused before fn is called: invalid_argument (the six types and the count of
+    // fn's calls are in "roots: refusals on a bracket").
+    CHECK(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ 1.0, dinf }) == failed(rt::error::invalid_argument));
+
+    // fn not finite at an end of the caller's bracket: fn has been called, so non_finite, and no bracket was
+    // checked, so no best.
     CHECK(rt::solve<rt::Brent>([](double x) { return 1.0 / x - 1.0; }, rt::Bracket{ 0.0, 2.0 })
-          == std::unexpected(rt::error::non_finite)); // fn(0) = dinf
-    CHECK(rt::solve<rt::Bisection>(nan_below_0, rt::Bracket{ -1.0, 4.0 }) == std::unexpected(rt::error::non_finite));
+          == failed(rt::error::non_finite)); // fn(0) = dinf
+    CHECK(rt::solve<rt::Bisection>(nan_below_0, rt::Bracket{ -1.0, 4.0 }) == failed(rt::error::non_finite));
+}
+
+namespace {
+
+    // What solve<M>() refuses on a bracket before fn is called, in the real type T (docs/PHASE10.1_API.md,
+    // Behaviour A): an end of the bracket that is not finite, and a tolerance that is negative or not finite. Each
+    // is invalid_argument with no best. The reference is the rule, not a number. fn counts its calls, which stay 0:
+    // a refusal comes before the first call of fn, which is what invalid_argument means.
+    template<typename M, typename T>
+    void check_bracket_refusals()
+    {
+        T const nan = std::numeric_limits<T>::quiet_NaN();
+        T const inf = std::numeric_limits<T>::infinity();
+        int calls = 0;
+        CountedSquareMinus2<T> const fn{ &calls };
+        auto const refused = failed<T>(rt::error::invalid_argument);
+        rt::Bracket<T> const around{ .lower = T(1), .upper = T(2) }; // x^2 - 2 changes sign in it
+        {
+            INFO("an end of the bracket that is not finite");
+            CHECK(rt::solve<M>(fn, rt::Bracket<T>{ .lower = nan, .upper = T(2) }) == refused);
+            CHECK(rt::solve<M>(fn, rt::Bracket<T>{ .lower = T(1), .upper = nan }) == refused);
+            CHECK(rt::solve<M>(fn, rt::Bracket<T>{ .lower = nan, .upper = nan }) == refused);
+            CHECK(rt::solve<M>(fn, rt::Bracket<T>{ .lower = T(1), .upper = inf }) == refused);
+            CHECK(rt::solve<M>(fn, rt::Bracket<T>{ .lower = T(-inf), .upper = T(2) }) == refused);
+            CHECK(rt::solve<M>(fn, rt::Bracket<T>{ .lower = T(-inf), .upper = inf }) == refused);
+        }
+        {
+            INFO("a tolerance that is negative or not finite");
+            CHECK(rt::solve<M>(fn, around, rt::Criteria<T>{ .abs_tol = T(-1) }) == refused);
+            CHECK(rt::solve<M>(fn, around, rt::Criteria<T>{ .rel_tol = T(-1) }) == refused);
+            CHECK(rt::solve<M>(fn, around, rt::Criteria<T>{ .abs_tol = nan }) == refused);
+            CHECK(rt::solve<M>(fn, around, rt::Criteria<T>{ .rel_tol = nan }) == refused);
+            CHECK(rt::solve<M>(fn, around, rt::Criteria<T>{ .abs_tol = inf }) == refused);
+            CHECK(rt::solve<M>(fn, around, rt::Criteria<T>{ .rel_tol = inf }) == refused);
+        }
+        CHECK(calls == 0);
+    }
+
+} // namespace
+
+// The refusals are the driver's, before any method runs, so one method shows them in the six types: Brent, the
+// default. Bisection in double shows a second method through the same checks.
+TEST_CASE_TEMPLATE("roots: refusals on a bracket", T, float, double, long double, bin50, bin50_et, dec50)
+{
+    check_bracket_refusals<rt::Brent, T>();
+}
+
+TEST_CASE("roots: refusals on a bracket, a second method")
+{
+    check_bracket_refusals<rt::Bisection, double>();
 }
 
 TEST_CASE("roots: fn not finite inside the bracket")
 {
     // A NaN where the method evaluates: non_finite. Bisection's first midpoint is 0.5.
     auto const hole = [](double x) { return nxx::math::abs(x - 0.5) < 0.1 ? dnan : x - 0.5; };
-    CHECK(rt::solve<rt::Bisection>(hole, rt::Bracket{ 0.0, 1.0 }) == std::unexpected(rt::error::non_finite));
-    CHECK(rt::solve<rt::Brent>(hole, rt::Bracket{ 0.0, 1.0 }) == std::unexpected(rt::error::non_finite));
+    CHECK(reason(rt::solve<rt::Bisection>(hole, rt::Bracket{ 0.0, 1.0 })) == rt::error::non_finite);
+    CHECK(reason(rt::solve<rt::Brent>(hole, rt::Bracket{ 0.0, 1.0 })) == rt::error::non_finite);
 
     // Not finite at 0 only, a removable singularity: zero first is skipped, and the root found. sin(x)/x - 0.5 has
     // its root at 1.8955 (mpmath); 2 ulps of sin over |f'| = 0.48 at the root give c = 5e-16. x / (e^x - 1) - 0.5
@@ -209,13 +287,27 @@ TEST_CASE("roots: fn not finite inside the bracket")
 
 TEST_CASE("roots: criteria")
 {
-    // Negative and non-finite tolerances are errors.
+    // Negative and non-finite tolerances are refused before fn is called: invalid_argument, with no best.
     CHECK(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ 1.0, 2.0 }, { .rel_tol = -1e-8 })
-          == std::unexpected(rt::error::non_finite));
+          == failed(rt::error::invalid_argument));
     CHECK(rt::solve<rt::Brent>(square_minus_2, rt::Bracket{ 1.0, 2.0 }, { .rel_tol = dnan })
-          == std::unexpected(rt::error::non_finite));
+          == failed(rt::error::invalid_argument));
     CHECK(rt::solve<rt::Bisection>(square_minus_2, rt::Bracket{ 1.0, 2.0 }, { .abs_tol = dinf })
-          == std::unexpected(rt::error::non_finite));
+          == failed(rt::error::invalid_argument));
+
+    // The clamps (D-09), as in the static_asserts at the top: -0.0 and 0 are raised to the floor, so the result is
+    // the default's; the smallest negative number is refused, with fn not called; rel_tol = 2 is capped at 1.
+    rt::Bracket<double> const around{ .lower = 1.0, .upper = 2.0 };
+    CHECK(rt::solve<rt::Brent>(square_minus_2, around, { .abs_tol = -0.0 })
+          == rt::solve<rt::Brent>(square_minus_2, around));
+    CHECK(rt::solve<rt::Brent>(square_minus_2, around, { .abs_tol = 0.0 })
+          == rt::solve<rt::Brent>(square_minus_2, around));
+    auto const [refused, n_refused] = counted<rt::Brent>(square_minus_2, around, { .abs_tol = -dmin });
+    CHECK(refused == failed(rt::error::invalid_argument));
+    CHECK(n_refused == 0);
+    CHECK(rt::solve<rt::Brent>(square_minus_2, around, { .rel_tol = 2.0 })
+          == rt::solve<rt::Brent>(square_minus_2, around, { .rel_tol = 1.0 }));
+    CHECK(rt::solve<rt::Brent>(square_minus_2, around, { .rel_tol = 2.0 }).has_value());
 
     // Below the floor they are raised to it: the same result as the defaults.
     rt::Criteria<double> const zero{ .abs_tol = 0.0, .rel_tol = 0.0 };
@@ -287,8 +379,8 @@ TEST_CASE("roots: edges of T")
     CHECK(brackets(rt::solve<rt::Bisection>(nan_at_0, rt::Bracket{ -dmax / 2.0, dmax / 4.0 }), 1e300, 0.0));
     CHECK(brackets(rt::solve<rt::Brent>(nan_at_0, rt::Bracket{ -dmax / 2.0, dmax / 4.0 }), 1e300, 0.0));
     auto const nan_at_0_root_1 = [](double x) { return x == 0.0 ? dnan : x - 1.0; };
-    CHECK(rt::solve<rt::Bisection>(nan_at_0_root_1, rt::Bracket{ -dmax, dmax })
-          == std::unexpected(rt::error::non_finite)); // the first midpoint is 0
+    CHECK(reason(rt::solve<rt::Bisection>(nan_at_0_root_1, rt::Bracket{ -dmax, dmax }))
+          == rt::error::non_finite); // the first midpoint is 0
 
     // A large root: x - 1e300 is exact near 1e300 in the sense that fn changes sign at fl(1e300).
     CHECK(brackets(rt::solve<rt::Brent>([](double x) { return x - 1e300; }, rt::Bracket{ 0.0, dmax }), 1e300, 0.0));
@@ -410,5 +502,7 @@ TEST_CASE("roots: error formats as its name")
 {
     CHECK(std::format("{}", rt::error::non_finite) == "non_finite");
     CHECK(std::format("{}", rt::error::no_sign_change) == "no_sign_change");
+    CHECK(std::format("{}", rt::error::invalid_step) == "invalid_step");
+    CHECK(std::format("{}", rt::error::invalid_argument) == "invalid_argument");
     CHECK(std::format("[{:>16}]", rt::error::no_sign_change) == "[  no_sign_change]");
 }

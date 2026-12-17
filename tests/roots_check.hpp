@@ -1,4 +1,5 @@
-// What the nxx::roots tests share: the types, the references, the accuracy checks and an evaluation counter.
+// What the nxx::roots tests share: the types, the references, the accuracy checks, the forms a failure is compared
+// in, and the evaluation counters.
 //
 // A result must lie within abs_error of the reference plus a conditioning term c: the shift of fn's sign change from
 // the exact root, fn's error budget near the root divided by |f'(root)|, derived per case (an fn of + - * /: its own
@@ -15,6 +16,7 @@
 #include <cstdlib>
 #include <expected>
 #include <limits>
+#include <optional>
 #include <type_traits>
 #include <utility>
 
@@ -59,19 +61,36 @@ namespace roots_check {
 
     // |value - ref| <= abs_error + c, and abs_error <= 2 tol(value): the two checks of every accuracy case.
     template<typename T>
-    bool brackets(std::expected<rt::Root<T>, rt::error> const &r, T const &ref, T const &c, T const &tol2)
+    bool brackets(std::expected<rt::Root<T>, rt::Failure<T>> const &r, T const &ref, T const &c, T const &tol2)
     {
         using std::abs;
         return r.has_value() && abs(T(r->value - ref)) <= T(r->abs_error + c) && r->abs_error <= tol2;
     }
 
-    inline bool brackets(std::expected<rt::Root<double>, rt::error> const &r, double ref, double c)
+    inline bool brackets(std::expected<rt::Root<double>, rt::Failure<double>> const &r, double ref, double c)
     { return r.has_value() && brackets(r, ref, c, 2.0 * default_tol(r->value)); }
 
     // The same check in cpp_bin_float_50, which holds every double and the difference of any two exactly: for
     // references and distances that double cannot represent (2.5 denorm_min; 2^53 + 0.5).
-    inline bool brackets_exactly(std::expected<rt::Root<double>, rt::error> const &r, bin50 const &ref)
+    inline bool brackets_exactly(std::expected<rt::Root<double>, rt::Failure<double>> const &r, bin50 const &ref)
     { return r.has_value() && bin50(abs(bin50(bin50(r->value) - ref))) <= bin50(r->abs_error); }
+
+    // A failure that holds no best, to compare a result of solve() or search() with: what the rule gives for a
+    // refusal before fn (invalid_argument), for fn not finite at the caller's own ends, for no_sign_change and for
+    // every failure of search() (docs/PHASE10.1_API.md, Behaviour C). The comparison is of the whole Failure, so it
+    // fails if a best is there.
+    template<typename T = double>
+    constexpr std::unexpected<rt::Failure<T>> failed(rt::error reason)
+    { return std::unexpected(rt::Failure<T>{ .reason = reason, .best = std::nullopt }); }
+
+    // The reason of a failure that may hold a best (fn not finite at a point a method tried, invalid_step,
+    // not_converged), and no reason for a success: the cases on what best holds compare the whole Failure.
+    template<typename V, typename T>
+    constexpr std::optional<rt::error> reason(std::expected<V, rt::Failure<T>> const &r)
+    {
+        if (r) return std::nullopt;
+        return r.error().reason;
+    }
 
     // fn wrapped to count its evaluations; it returns what fn returns, a value or a tuple of values.
     template<typename F>
@@ -88,11 +107,30 @@ namespace roots_check {
 
     // solve<M> on fn from a start (a Bracket or a guess), with the number of evaluations of fn.
     template<typename M, typename F, typename S>
-    std::pair<std::expected<rt::Root<double>, rt::error>, int> counted(F fn, S start, rt::Criteria<double> c = {})
+    std::pair<std::expected<rt::Root<double>, rt::Failure<double>>, int>
+        counted(F fn, S start, rt::Criteria<double> c = {})
     {
         int n = 0;
         auto const r = rt::solve<M>(Counted<F>{ fn, &n }, start, c);
         return { r, n };
     }
+
+    // x^2 - 2 in T, counting its calls: the fn of the refusal checks, which stays at 0 calls, since a refusal comes
+    // before the first call of fn. One type per T, so that the checks of a method in a type share one instantiation.
+    template<typename T>
+    struct CountedSquareMinus2
+    {
+        int *calls = nullptr;
+        T operator()(T const &x) const
+        {
+            ++*calls;
+            return T(x * x - 2);
+        }
+    };
+
+    // An fn that a constant expression cannot call, since std::abort is not constexpr: a static_assert on a call of
+    // solve() or search() with it compiles only if fn is not called. It is how the constant-expression twin of a
+    // refusal proves "before fn is called", where the run-time case counts the calls.
+    constexpr auto uncallable = [](double) -> double { std::abort(); };
 
 } // namespace roots_check

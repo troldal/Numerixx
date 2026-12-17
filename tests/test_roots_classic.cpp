@@ -219,7 +219,7 @@ TEST_CASE("roots: Steffensen")
     check([](double x) { return (x * x - 2.0) / 1000.0; }, 1.0, 9, sqrt2);
     check(reciprocal, 0.5, 10, 1.0);
     auto const [past_pole, n] = counted<rt::Steffensen>(reciprocal, 3.0);
-    CHECK(past_pole == std::unexpected(rt::error::not_converged));
+    CHECK(reason(past_pole) == rt::error::not_converged);
     CHECK(n == 12);
     CHECK(counted<rt::Secant>([](double x) { return 1000.0 * (x * x - 2.0); }, 1.0).first->value > 0.0);
 
@@ -227,11 +227,10 @@ TEST_CASE("roots: Steffensen")
     CHECK(brackets(rt::solve<rt::Steffensen>(sq, sqrt2), sqrt2, 8e-17));
     // x + f(x) would overflow: not_converged after one evaluation.
     auto const [overflow, n_overflow] = counted<rt::Steffensen>([](double) { return 1e308; }, 1e308);
-    CHECK(overflow == std::unexpected(rt::error::not_converged));
+    CHECK(reason(overflow) == rt::error::not_converged);
     CHECK(n_overflow == 1);
     // fn not finite at z (z leaves fn's domain): non_finite.
-    CHECK(rt::solve<rt::Steffensen>([](double x) { return std::log(x) - 5.0; }, 0.5)
-          == std::unexpected(rt::error::non_finite));
+    CHECK(reason(rt::solve<rt::Steffensen>([](double x) { return std::log(x) - 5.0; }, 0.5)) == rt::error::non_finite);
     // libm: cos x - x from 0 (9 evaluations in the prototype; accuracy only).
     CHECK(brackets(rt::solve<rt::Steffensen>([](double x) { return std::cos(x) - x; }, 0.0), dottie, 1.4e-16));
 }

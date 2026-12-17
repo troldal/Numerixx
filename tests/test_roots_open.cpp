@@ -11,6 +11,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <format>
 #include <limits>
 #include <numbers>
@@ -96,7 +97,25 @@ static_assert(
         rt::solve<rt::Halley>([](long double x) { return std::tuple{ x * x - 2.0L, 2.0L * x, 2.0L }; }, 1.0L)->value
         - 1.41421356237309504880L) // NOLINT(modernize-use-std-numbers): libc++'s is a double
     <= 1e-15L);
-static_assert(rt::solve<rt::Newton>(cycle, 0.0) == std::unexpected(rt::error::not_converged));
+static_assert(reason(rt::solve<rt::Newton>(cycle, 0.0)) == rt::error::not_converged);
+
+// What solve() refuses from a guess before fn is called (docs/PHASE10.1_API.md, Behaviour A): a guess that is not
+// finite, and a tolerance that is negative or not finite. Each is invalid_argument with no best. The fns are ones a
+// constant expression cannot call (std::abort is not constexpr), so these compile only because fn is not called.
+static_assert(rt::solve<rt::Secant>(uncallable, dnan) == failed(rt::error::invalid_argument));
+static_assert(rt::solve<rt::Secant>(uncallable, dinf) == failed(rt::error::invalid_argument));
+static_assert(rt::solve<rt::Secant>(uncallable, 1.0, { .rel_tol = -1.0 }) == failed(rt::error::invalid_argument));
+static_assert(rt::solve<rt::Newton>([](double) -> std::pair<double, double> { std::abort(); }, -dinf)
+              == failed(rt::error::invalid_argument));
+static_assert(rt::solve<rt::Newton>(uncallable, uncallable, 1.0, { .abs_tol = dnan })
+              == failed(rt::error::invalid_argument));
+// The clamps hold from a guess too (D-09): abs_tol = -0.0 is not negative, so it is raised to the floor and the
+// result is the default's; the smallest negative number is refused; rel_tol = 2 is capped at 1.
+static_assert(rt::solve<rt::Newton>(sq, 1.0, { .abs_tol = -0.0 }) == rt::solve<rt::Newton>(sq, 1.0));
+static_assert(rt::solve<rt::Newton>(sq, 1.0, { .abs_tol = 0.0 }) == rt::solve<rt::Newton>(sq, 1.0));
+static_assert(rt::solve<rt::Secant>(uncallable, 1.0, { .abs_tol = -dmin }) == failed(rt::error::invalid_argument));
+static_assert(rt::solve<rt::Newton>(sq, 1.0, { .rel_tol = 2.0 }) == rt::solve<rt::Newton>(sq, 1.0, { .rel_tol = 1.0 }));
+static_assert(rt::solve<rt::Newton>(sq, 1.0, { .rel_tol = 2.0 }).has_value());
 
 // The constraints: each method accepts only its starts and the values it needs.
 namespace {
@@ -289,35 +308,119 @@ TEST_CASE("roots: open methods, failures")
 {
     // Newton's cycle between 0 and 1 never changes sign: the cap, 4 x 53 iterations after the guess's evaluation.
     auto const [c, nc] = counted<rt::Newton>(cycle, 0.0);
-    CHECK(c == std::unexpected(rt::error::not_converged));
+    CHECK(reason(c) == rt::error::not_converged);
     CHECK(nc == 1 + 212);
     // Halley follows Newton there (its correction points against Newton's step), Secant escapes.
-    CHECK(rt::solve<rt::Halley>(cycle, 0.0) == std::unexpected(rt::error::not_converged));
+    CHECK(reason(rt::solve<rt::Halley>(cycle, 0.0)) == rt::error::not_converged);
     CHECK(brackets(rt::solve<rt::Secant>(cycle, 0.0), cycle_root, 1.8e-16));
 
     // Divergence: 1/x - 1 from 3 moves away from the root.
-    CHECK(counted<rt::Newton>(reciprocal, 3.0)
-          == std::pair{ std::expected<rt::Root<double>, rt::error>{ std::unexpected(rt::error::not_converged) }, 10 });
-    CHECK(counted<rt::Secant>(reciprocal, 3.0).first == std::unexpected(rt::error::not_converged));
+    auto const [d, nd] = counted<rt::Newton>(reciprocal, 3.0);
+    CHECK(reason(d) == rt::error::not_converged);
+    CHECK(nd == 10);
+    CHECK(reason(counted<rt::Secant>(reciprocal, 3.0).first) == rt::error::not_converged);
 
     // A multiple root at 0 from a guess with the default abs_tol: no sign change before the cap; a bracket solves it.
-    CHECK(rt::solve<rt::Newton>(cubed, 1.0) == std::unexpected(rt::error::not_converged));
-    CHECK(rt::solve<rt::Secant>(cubed, 1.0) == std::unexpected(rt::error::not_converged));
+    CHECK(reason(rt::solve<rt::Newton>(cubed, 1.0)) == rt::error::not_converged);
+    CHECK(reason(rt::solve<rt::Secant>(cubed, 1.0)) == rt::error::not_converged);
     CHECK(rt::solve<rt::Newton>(cubed, rt::Bracket{ -1.0, 2.0 }) == rt::Root<double>{ 0.0, dmin });
 
     // No usable step: f' = 0 at the guess; Secant's two values equal.
-    CHECK(rt::solve<rt::Newton>(sq, 0.0) == std::unexpected(rt::error::not_converged));
+    CHECK(reason(rt::solve<rt::Newton>(sq, 0.0)) == rt::error::not_converged);
     auto const flat = [](double x) { return x < 5.0 ? -1.0 : 1.0; };
-    CHECK(rt::solve<rt::Secant>(flat, 0.0) == std::unexpected(rt::error::not_converged));
+    CHECK(reason(rt::solve<rt::Secant>(flat, 0.0)) == rt::error::not_converged);
 
-    // A guess or a value of fn that is not finite.
-    CHECK(rt::solve<rt::Newton>(sq, dnan) == std::unexpected(rt::error::non_finite));
-    CHECK(rt::solve<rt::Secant>(sq, dinf) == std::unexpected(rt::error::non_finite));
+    // A guess that is not finite is refused before fn is called: invalid_argument, with no best (the six types and
+    // the count of fn's calls are in "roots: refusals from a guess").
+    CHECK(rt::solve<rt::Newton>(sq, dnan) == failed(rt::error::invalid_argument));
+    CHECK(rt::solve<rt::Secant>(sq, dinf) == failed(rt::error::invalid_argument));
+    // A value of fn that is not finite, at a point the method tried: fn has been called, so non_finite.
     auto const ln = [](double x) { return std::tuple{ std::log(x / 1e-12), 1.0 / x, -1.0 / (x * x) }; };
-    CHECK(rt::solve<rt::Newton>(ln, 1e-11) == std::unexpected(rt::error::non_finite)); // the first step is below 0
+    CHECK(reason(rt::solve<rt::Newton>(ln, 1e-11)) == rt::error::non_finite); // the first step is below 0
     CHECK(brackets(rt::solve<rt::Newton>(ln, 1e-13), 1e-12, 2.5e-28)); // from below it converges
 
     CHECK(std::format("{}", rt::error::not_converged) == "not_converged");
+}
+
+namespace {
+
+    // What solve<M>() refuses from a guess before fn is called, in the real type T (docs/PHASE10.1_API.md,
+    // Behaviour A): a guess that is not finite, and a tolerance that is negative or not finite. Each is
+    // invalid_argument with no best. The reference is the rule, not a number. fn counts its calls, which stay 0: a
+    // refusal comes before the first call of fn, which is what invalid_argument means.
+    template<typename M, typename T>
+    void check_guess_refusals()
+    {
+        T const nan = std::numeric_limits<T>::quiet_NaN();
+        T const inf = std::numeric_limits<T>::infinity();
+        int calls = 0;
+        CountedSquareMinus2<T> const fn{ &calls };
+        auto const refused = failed<T>(rt::error::invalid_argument);
+        {
+            INFO("a guess that is not finite");
+            CHECK(rt::solve<M>(fn, nan) == refused);
+            CHECK(rt::solve<M>(fn, inf) == refused);
+            CHECK(rt::solve<M>(fn, T(-inf)) == refused);
+        }
+        {
+            INFO("a tolerance that is negative or not finite");
+            CHECK(rt::solve<M>(fn, T(1), rt::Criteria<T>{ .abs_tol = T(-1) }) == refused);
+            CHECK(rt::solve<M>(fn, T(1), rt::Criteria<T>{ .rel_tol = T(-1) }) == refused);
+            CHECK(rt::solve<M>(fn, T(1), rt::Criteria<T>{ .abs_tol = nan }) == refused);
+            CHECK(rt::solve<M>(fn, T(1), rt::Criteria<T>{ .rel_tol = nan }) == refused);
+            CHECK(rt::solve<M>(fn, T(1), rt::Criteria<T>{ .abs_tol = inf }) == refused);
+            CHECK(rt::solve<M>(fn, T(1), rt::Criteria<T>{ .rel_tol = inf }) == refused);
+        }
+        CHECK(calls == 0);
+    }
+
+} // namespace
+
+// The refusals are the driver's, before any method runs, so one method shows them in the six types: Secant, which
+// takes fn's value alone.
+TEST_CASE_TEMPLATE("roots: refusals from a guess", T, float, double, long double, bin50, bin50_et, dec50)
+{
+    check_guess_refusals<rt::Secant, T>();
+}
+
+// The other forms of solve() from a guess, in double: an fn that returns its derivatives, and separate derivatives.
+// No callable is called, and the smallest negative tolerance is refused where -0.0 is clamped (the static_asserts
+// at the top).
+TEST_CASE("roots: refusals from a guess, with derivatives")
+{
+    auto const refused = failed(rt::error::invalid_argument);
+    for (double const guess : { dnan, dinf, -dinf }) {
+        auto const [newton, n_newton] = counted<rt::Newton>(sq, guess);
+        CHECK(newton == refused);
+        CHECK(n_newton == 0);
+        auto const [halley, n_halley] = counted<rt::Halley>(sq, guess);
+        CHECK(halley == refused);
+        CHECK(n_halley == 0);
+    }
+    for (rt::Criteria<double> const bad : { rt::Criteria<double>{ .abs_tol = -dmin },
+             rt::Criteria<double>{ .rel_tol = -1.0 },
+             rt::Criteria<double>{ .abs_tol = dnan },
+             rt::Criteria<double>{ .rel_tol = dinf } }) {
+        auto const [newton, n_newton] = counted<rt::Newton>(sq, 1.0, bad);
+        CHECK(newton == refused);
+        CHECK(n_newton == 0);
+    }
+
+    int nf = 0;
+    int nd = 0;
+    auto const cf = [&nf](double x) {
+        ++nf;
+        return x * x - 2.0;
+    };
+    auto const cd = [&nd](double x) {
+        ++nd;
+        return 2.0 * x;
+    };
+    CHECK(rt::solve<rt::Newton>(cf, cd, dnan) == refused);
+    CHECK(rt::solve<rt::Newton>(cf, cd, 1.0, { .abs_tol = -1.0 }) == refused);
+    CHECK(rt::solve<rt::Newton>(cf, cd, rt::Bracket{ 1.0, dinf }) == refused);
+    CHECK(nf == 0);
+    CHECK(nd == 0);
 }
 
 TEST_CASE("roots: safeguarded methods, edges")
