@@ -172,12 +172,13 @@ namespace {
     constexpr T smooth(T const &t)
     { return T(T(t * t * t + T(2)) / T(t * t + T(1))); }
 
-    // The default-step call and the call with default_step's step give the same result, value and estimate.
+    // The call without options and the call with default_step's step in the options give the same result, value and
+    // estimate: an empty step is default_step<M, N>(x) (D-10).
     template<typename M, int N, typename T>
     constexpr bool agrees(T const &x)
     {
         auto const fn = [](T const &t) { return smooth(t); };
-        return derivative<M, N>(fn, x) == derivative<M, N>(fn, x, default_step<M, N>(x));
+        return derivative<M, N>(fn, x) == derivative<M, N>(fn, x, { .step = default_step<M, N>(x) });
     }
 
     template<typename M, int Last, typename T>
@@ -363,4 +364,106 @@ TEST_CASE("deriv: error and Failure format as the reason's name")
     dv::Failure<bin50> const stalled{ .reason = dv::error::not_converged,
                                       .best = dv::Estimate<bin50>{ .value = bin50(2), .abs_error = bin50(1) } };
     CHECK(std::format("{}", stalled) == "not_converged");
+}
+
+// The step as an option (docs/PHASE10.1_API.md, Step 4; D-10 to D-12). Options<T> is an aggregate with one member; an
+// empty step is the method's default step, and two Options are equal when their steps are.
+using nxx::deriv::Options;
+
+static_assert(std::is_aggregate_v<Options<double>>);
+static_assert(!Options<double>{}.step.has_value());
+static_assert(Options<double>{} == Options<double>{});
+static_assert(Options<double>{ .step = 0.5 } == Options<double>{ .step = 0.5 });
+static_assert(Options<double>{} != Options<double>{ .step = 0.5 });
+static_assert(Options<double>{ .step = 0.5 } != Options<double>{ .step = 0.25 });
+
+// The closed forms of the first cases of this file, with the step in the options: the central difference is exact for
+// a quadratic and h^2 above 3 x^2 for x^3, exactly in binary floating point for a step that is a power of two.
+static_assert(derivative(square, 3.0, { .step = 0.5 }) == 6.0);
+static_assert(derivative(cube, 2.0, { .step = 0.25 }) == 12.0 + 0.0625);
+static_assert(derivative(cube, 2.0, Options<double>{ .step = 0.25 }) == 12.0 + 0.0625); // the type named
+static_assert(derivative(cube, 2.0, Options<double>{}) == derivative(cube, 2.0));       // an empty step
+// A refusal is the same with the step in the options: a step that is not positive, before fn is called.
+static_assert(failed(derivative(deriv_check::uncallable<double>, 1.0, { .step = 0.0 }), dv::error::invalid_argument));
+static_assert(failed(derivative<dv::Ridders>(deriv_check::uncallable<double>, 1.0, { .step = -0.25 }),
+                     dv::error::invalid_argument));
+// The options are no part of the return type, and T comes from x alone: the step converts to it.
+static_assert(std::same_as<decltype(derivative(cube, 1.0, { .step = 0.5 })),
+                           std::expected<dv::Estimate<double>, dv::Failure<double>>>);
+static_assert(std::same_as<decltype(derivative(cube, 1.0F, { .step = 0.5F })),
+                           std::expected<dv::Estimate<float>, dv::Failure<float>>>);
+static_assert(
+    std::same_as<decltype(derivative<dv::Ridders>([](bin50 const &x) { return x; }, bin50(1), { .step = 0.5 })),
+                 std::expected<dv::Estimate<bin50>, dv::Failure<bin50>>>);
+
+namespace {
+
+    // exp in T, returning T and not an expression.
+    struct Exp
+    {
+        template<typename T>
+        T operator()(T const &x) const
+        {
+            using std::exp;
+            return T(exp(x));
+        }
+    };
+
+    // What derivative(exp, 1, {.step = h}) must be for h = 1e-3, by Central<2> and by Ridders, against e, the closed
+    // form (std::exp or Boost's exp at 1 in T).
+    // - Central<2>: the difference is e sinh(h) / h = e (1 + h^2 / 6 + ...), which is 1.67e-7 e above e. Each value of
+    //   exp is within eps of the exact one, relatively (the function's last unit and the rounding of the point), so
+    //   the difference of the two is within 2 eps e, and its quotient by 2h within eps e / h. The tolerance, relative
+    //   to e, is 2e-7 + 4 eps / h: 4.8e-4 in float, where the rounding decides, and 2e-7 in every other type.
+    // - Ridders, with h as the initial step: the actual error within 6 times the estimate, the rule of
+    //   test_ridders.cpp.
+    template<typename T>
+    bool close_to_e(std::expected<dv::Estimate<T>, dv::Failure<T>> const &central,
+                    std::expected<dv::Estimate<T>, dv::Failure<T>> const &ridders)
+    {
+        using std::abs;
+        T const e = Exp{}(T(1));
+        T const eps = std::numeric_limits<T>::epsilon();
+        T const tol = T(T(2e-7) + T(4) * eps / T(1e-3));
+        return central.has_value() && abs(T(central->value - e)) <= T(tol * e) && ridders.has_value()
+               && ridders->abs_error.has_value() && abs(T(ridders->value - e)) <= T(T(6) * *ridders->abs_error);
+    }
+
+    // A double literal as the step, at an x of type T: it converts to T, since the options are a non-deduced context.
+    template<typename T>
+    bool literal_step_on_exp()
+    {
+        Exp const fn;
+        return close_to_e<T>(derivative(fn, T(1), { .step = 1e-3 }),
+                             derivative<dv::Ridders>(fn, T(1), { .step = 1e-3 }));
+    }
+
+} // namespace
+
+TEST_CASE("deriv: the step as an option")
+{
+    CHECK(derivative(square, 3.0, { .step = 0.5 }) == 6.0);
+    CHECK(derivative(cube, 2.0, { .step = 0.25 }) == 12.0 + 0.0625);
+    CHECK(derivative(cube, 2.0, Options<double>{ .step = 0.25 }) == 12.0 + 0.0625);
+    CHECK(derivative(cube, 2.0, Options<double>{}) == derivative(cube, 2.0));
+
+    CHECK(Options<bin50>{} == Options<bin50>{});
+    CHECK(Options<bin50>{ .step = bin50(1) / 3 } == Options<bin50>{ .step = bin50(1) / 3 });
+    CHECK(Options<bin50>{} != Options<bin50>{ .step = bin50(1) / 3 });
+    CHECK(Options<dec50>{ .step = dec50(1) / 3 } != Options<dec50>{ .step = dec50(1) / 4 });
+
+    // A double literal converts to the type of x. In float the step is given as a float: a double literal would
+    // narrow inside std::optional, which MSVC reports (docs/PHASE10.1_API.md, Public API, deriv.hpp).
+    Exp const exp;
+    CHECK(close_to_e<float>(derivative(exp, 1.0F, { .step = 1e-3F }),
+                            derivative<dv::Ridders>(exp, 1.0F, { .step = 1e-3F })));
+    CHECK(literal_step_on_exp<double>());
+    CHECK(literal_step_on_exp<long double>());
+    CHECK(literal_step_on_exp<bin50>());
+    CHECK(literal_step_on_exp<bin50_et>());
+    CHECK(literal_step_on_exp<dec50>());
+
+    // The central difference of a quadratic is exact in a multiprecision type too, with a double step.
+    auto const square_bin = [](bin50 const &x) { return bin50(x * x); };
+    CHECK(derivative(square_bin, bin50(3), { .step = 0.5 }) == bin50(6));
 }

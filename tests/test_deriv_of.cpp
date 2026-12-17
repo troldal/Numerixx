@@ -1,12 +1,16 @@
 // nxx::deriv::derivative_of (docs/roots/PHASE3_API.md): a derivative as a callable. Its call operator forwards to the
 // implementation behind derivative<M, N>(fn, x) without branching on M, N or T, so the tests compare the two bit for
-// bit on a few methods and orders, and check what is its own: the copy of fn, its constness and the constraint.
+// bit on a few methods and orders, and check what is its own: the copy of fn, its constness and the constraint. With
+// options (docs/PHASE10.1_API.md, Behaviour E) it stores a copy of them too, and its call is derivative() with the
+// stored step converted to the type of x.
 
 #include <numerixx/deriv.hpp>
 
 #include "deriv_check.hpp"
+#include "silence.hpp"
 
 #include <boost/multiprecision/cpp_bin_float.hpp>
+#include <boost/multiprecision/cpp_dec_float.hpp>
 
 #include <doctest/doctest.h>
 
@@ -17,11 +21,22 @@
 #include <limits>
 #include <string>
 #include <type_traits>
+#include <typeinfo>
 #include <utility>
+
+namespace mp = boost::multiprecision;
+
+using bin50 = mp::cpp_bin_float_50;
+using bin50_et = mp::number<mp::cpp_bin_float<50>, mp::et_on>;
+using dec50 = mp::cpp_dec_float_50;
 
 using nxx::deriv::Central;
 using nxx::deriv::derivative;
 using nxx::deriv::derivative_of;
+using nxx::deriv::Estimate;
+using nxx::deriv::Failure;
+using nxx::deriv::Forward;
+using nxx::deriv::Options;
 using nxx::deriv::Ridders;
 
 namespace {
@@ -153,7 +168,6 @@ TEST_CASE("deriv:of: the same result as derivative")
     CHECK(deriv_check::failed(derivative_of(lg)(0.0), nxx::deriv::error::non_finite));
     CHECK(deriv_check::failed(derivative(lg, 0.0), nxx::deriv::error::non_finite));
 
-    using bin50 = boost::multiprecision::cpp_bin_float_50;
     auto const big = [](bin50 const &x) { return bin50(x * x * x); };
     CHECK(derivative_of(big)(bin50(1.5)) == derivative(big, bin50(1.5)));
 
@@ -191,4 +205,203 @@ TEST_CASE("deriv:of: the copy of fn")
     CHECK(n == 4); // the copy's own count, two nodes per call
     counter(1.0);
     CHECK(n == 1); // the original's count was never touched
+}
+
+// derivative_of with options (D-14; docs/PHASE10.1_API.md, Behaviour E). The callable stores a copy of the options,
+// and its call at an x of type T is derivative<M, N>(fn, x, {.step = T(h)}) for the stored step h, bit for bit. The
+// stored type S is the argument of an Options<S>, and long double for a braced list or none (Q2).
+static_assert(std::same_as<decltype(derivative_of(cube, { .step = 0.5 })), decltype(derivative_of(cube))>);
+static_assert(std::same_as<decltype(derivative_of(cube, { .step = 0.5F })),
+                           decltype(derivative_of(cube, Options<long double>{}))>);
+static_assert(!std::same_as<decltype(derivative_of(cube, Options<double>{})), decltype(derivative_of(cube))>);
+
+// In constant evaluation, on dyadic numbers: x^3 - 2x at 1 by Central<2> with h = 1/4 is 3 x^2 - 2 + h^2 = 1.0625,
+// exactly. The callable gives that and what the direct call gives, with a braced step and with the type named.
+static_assert(derivative_of(cube, { .step = 0.25 })(1.0) == 1.0625);
+static_assert(derivative_of(cube, { .step = 0.25 })(1.0) == derivative(cube, 1.0, { .step = 0.25 }));
+static_assert(derivative_of(cube, Options<double>{ .step = 0.25 })(1.0) == derivative(cube, 1.0, { .step = 0.25 }));
+static_assert(derivative_of<Ridders>(cube, { .step = 0.25 })(1.5) == derivative<Ridders>(cube, 1.5, { .step = 0.25 }));
+static_assert(derivative_of<Ridders, 2>(cube, { .step = 0.25 })(1.5)
+              == derivative<Ridders, 2>(cube, 1.5, { .step = 0.25 }));
+// A stored float step at a double x, and a float second derivative through the callable: neither warns (this file
+// builds with warnings as errors), since the step is converted explicitly and the callable never names derivative().
+static_assert(derivative_of(cube, Options<float>{ .step = 0.25F })(1.0) == 1.0625);
+static_assert(derivative_of<Central<2>, 2>(cube, { .step = 0.25F })(1.0F).has_value());
+// A refusal is the direct call's: a stored step that is not positive, before fn is called.
+static_assert(deriv_check::failed(derivative_of(deriv_check::uncallable<double>, { .step = 0.0 })(1.0),
+                                  nxx::deriv::error::invalid_argument));
+
+namespace {
+
+    // t^3 in every real type, returning T and not an expression: one callable for an x of any type.
+    struct Cubed
+    {
+        template<typename T>
+        constexpr T operator()(T const &t) const
+        { return T(t * t * t); }
+    };
+
+    // The result of a callable against the direct call's and against the closed form, for t^3 at x = 3/2 with the
+    // step h (a third or a quarter): bit for bit the direct call's (operator== on the std::expected compares the
+    // value and the error estimate), and within the tolerance of what the rule gives in exact arithmetic:
+    // - Central<2>, f': ((x + h)^3 - (x - h)^3) / 2h = 3 x^2 + h^2;
+    // - Forward<2>, f': (-3 f(x) + 4 f(x + h) - f(x + 2h)) / 2h = 3 x^2 - 2 h^2;
+    // - Central<2> and Forward<2>, f'': 6 x exactly, since their error terms hold the fourth derivative, which is 0;
+    // - Ridders: 3 x^2 and 6 x within 6 times the estimate, the rule of test_ridders.cpp.
+    // The stencils' tolerance: a point up to x + 3h = 5/2 is rounded by at most eps, which moves t^3 by at most
+    // 3 (5/2)^2 eps < 19 eps, and t^3, at most 125/8, is rounded twice, by at most 16 eps: 35 eps a value. The
+    // weights' absolute sum is at most 8 for f' and 12 for f'', the divisor at least 2h = 1/2 and h^2 = 1/16:
+    // 8 * 35 / (1/2) = 560 eps and 12 * 35 * 16 = 6720 eps, so 1024 eps for f' and 8192 eps for f''.
+    template<typename M, int N, typename T>
+    bool matches(std::expected<Estimate<T>, Failure<T>> const &from_callable,
+                 std::expected<Estimate<T>, Failure<T>> const &direct, T const &h)
+    {
+        using std::abs;
+        if (!from_callable.has_value() || !(from_callable == direct)) return false;
+        T const x = T(T(3) / T(2));
+        T const eps = std::numeric_limits<T>::epsilon();
+        T const exact = N == 1 ? T(T(3) * x * x) : T(T(6) * x);
+        if constexpr (std::same_as<M, Ridders>) {
+            return from_callable->abs_error.has_value()
+                   && abs(T(from_callable->value - exact)) <= T(T(6) * *from_callable->abs_error);
+        } else {
+            T const truncation = N == 2 ? T(0) : std::same_as<M, Central<2>> ? T(h * h) : T(T(-2) * h * h);
+            T const tolerance = T(T(N == 1 ? 1024 : 8192) * eps);
+            return abs(T(from_callable->value - T(exact + truncation))) <= tolerance;
+        }
+    }
+
+    // The spellings of the options, for the method M and the order N at an x of type T: none, a double literal in
+    // braces, a braced step of each built-in type (a third in each), and Options<T> with a third in T. Not for float
+    // above f', whose direct call selects the overload that warns: float_above_first() spells those out.
+    template<typename M, int N, typename T>
+    void same_as_direct()
+    {
+        CAPTURE(typeid(M).name());
+        CAPTURE(N);
+        CAPTURE(typeid(T).name());
+        Cubed const fn;
+        T const x = T(T(3) / T(2));
+        float const hf = 1.0F / 3.0F;
+        double const hd = 1.0 / 3.0;
+        long double const hl = 1.0L / 3.0L;
+        T const h = T(T(1) / T(3));
+        CHECK(derivative_of<M, N>(fn)(x) == derivative<M, N>(fn, x));
+        CHECK(matches<M, N, T>(derivative_of<M, N>(fn, { .step = 0.25 })(x),
+                               derivative<M, N>(fn, x, { .step = T(0.25) }), T(0.25)));
+        CHECK(matches<M, N, T>(derivative_of<M, N>(fn, { .step = hf })(x), derivative<M, N>(fn, x, { .step = T(hf) }),
+                               T(hf)));
+        CHECK(matches<M, N, T>(derivative_of<M, N>(fn, { .step = hd })(x), derivative<M, N>(fn, x, { .step = T(hd) }),
+                               T(hd)));
+        CHECK(matches<M, N, T>(derivative_of<M, N>(fn, { .step = hl })(x), derivative<M, N>(fn, x, { .step = T(hl) }),
+                               T(hl)));
+        CHECK(matches<M, N, T>(derivative_of<M, N>(fn, Options<T>{ .step = h })(x),
+                               derivative<M, N>(fn, x, { .step = h }), h));
+    }
+
+    template<int N, typename T>
+    void same_as_direct_for_methods()
+    {
+        same_as_direct<Central<2>, N, T>();
+        same_as_direct<Forward<2>, N, T>();
+        same_as_direct<Ridders, N, T>();
+    }
+
+    // float above f': the direct call selects the overload that warns, which a call inside a template cannot silence
+    // (silence.hpp), so the spellings of same_as_direct() are written out for the three methods.
+    NUMERIXX_SILENCE_BEGIN
+    void float_above_first()
+    {
+        Cubed const fn;
+        float const x = 1.5F;
+        float const hf = 1.0F / 3.0F;
+        double const hd = 1.0 / 3.0;
+        long double const hl = 1.0L / 3.0L;
+
+        CHECK(derivative_of<Central<2>, 2>(fn)(x) == derivative<Central<2>, 2>(fn, x));
+        CHECK(matches<Central<2>, 2, float>(derivative_of<Central<2>, 2>(fn, { .step = 0.25 })(x),
+                                            derivative<Central<2>, 2>(fn, x, { .step = 0.25F }), 0.25F));
+        CHECK(matches<Central<2>, 2, float>(derivative_of<Central<2>, 2>(fn, { .step = hf })(x),
+                                            derivative<Central<2>, 2>(fn, x, { .step = hf }), hf));
+        CHECK(matches<Central<2>, 2, float>(derivative_of<Central<2>, 2>(fn, { .step = hd })(x),
+                                            derivative<Central<2>, 2>(fn, x, { .step = float(hd) }), float(hd)));
+        CHECK(matches<Central<2>, 2, float>(derivative_of<Central<2>, 2>(fn, { .step = hl })(x),
+                                            derivative<Central<2>, 2>(fn, x, { .step = float(hl) }), float(hl)));
+        CHECK(matches<Central<2>, 2, float>(derivative_of<Central<2>, 2>(fn, Options<float>{ .step = hf })(x),
+                                            derivative<Central<2>, 2>(fn, x, { .step = hf }), hf));
+
+        CHECK(derivative_of<Forward<2>, 2>(fn)(x) == derivative<Forward<2>, 2>(fn, x));
+        CHECK(matches<Forward<2>, 2, float>(derivative_of<Forward<2>, 2>(fn, { .step = 0.25 })(x),
+                                            derivative<Forward<2>, 2>(fn, x, { .step = 0.25F }), 0.25F));
+        CHECK(matches<Forward<2>, 2, float>(derivative_of<Forward<2>, 2>(fn, { .step = hf })(x),
+                                            derivative<Forward<2>, 2>(fn, x, { .step = hf }), hf));
+        CHECK(matches<Forward<2>, 2, float>(derivative_of<Forward<2>, 2>(fn, { .step = hd })(x),
+                                            derivative<Forward<2>, 2>(fn, x, { .step = float(hd) }), float(hd)));
+        CHECK(matches<Forward<2>, 2, float>(derivative_of<Forward<2>, 2>(fn, { .step = hl })(x),
+                                            derivative<Forward<2>, 2>(fn, x, { .step = float(hl) }), float(hl)));
+        CHECK(matches<Forward<2>, 2, float>(derivative_of<Forward<2>, 2>(fn, Options<float>{ .step = hf })(x),
+                                            derivative<Forward<2>, 2>(fn, x, { .step = hf }), hf));
+
+        CHECK(derivative_of<Ridders, 2>(fn)(x) == derivative<Ridders, 2>(fn, x));
+        CHECK(matches<Ridders, 2, float>(derivative_of<Ridders, 2>(fn, { .step = 0.25 })(x),
+                                         derivative<Ridders, 2>(fn, x, { .step = 0.25F }), 0.25F));
+        CHECK(matches<Ridders, 2, float>(derivative_of<Ridders, 2>(fn, { .step = hf })(x),
+                                         derivative<Ridders, 2>(fn, x, { .step = hf }), hf));
+        CHECK(matches<Ridders, 2, float>(derivative_of<Ridders, 2>(fn, { .step = hd })(x),
+                                         derivative<Ridders, 2>(fn, x, { .step = float(hd) }), float(hd)));
+        CHECK(matches<Ridders, 2, float>(derivative_of<Ridders, 2>(fn, { .step = hl })(x),
+                                         derivative<Ridders, 2>(fn, x, { .step = float(hl) }), float(hl)));
+        CHECK(matches<Ridders, 2, float>(derivative_of<Ridders, 2>(fn, Options<float>{ .step = hf })(x),
+                                         derivative<Ridders, 2>(fn, x, { .step = hf }), hf));
+    }
+    NUMERIXX_SILENCE_END
+
+} // namespace
+
+// The constraint of the call (Behaviour E): the stored step must convert to the type of x implicitly, as the step of
+// derivative(fn, x, {.step = s}) must. A stored multiprecision step is not callable at a double or a float x, and is
+// at an x of its own type; a built-in step is callable at every x. Over plain calls, never over a braced list.
+using StoredBin = decltype(derivative_of(Cubed{}, Options<bin50>{}));
+using StoredDec = decltype(derivative_of(Cubed{}, Options<dec50>{}));
+using StoredDefault = decltype(derivative_of(Cubed{}));
+static_assert(!std::invocable<StoredBin const &, double const &> && !std::invocable<StoredBin const &, float const &>);
+static_assert(!std::invocable<StoredDec const &, double const &> && !std::invocable<StoredDec const &, float const &>);
+static_assert(std::invocable<StoredBin const &, bin50 const &> && std::invocable<StoredDec const &, dec50 const &>);
+static_assert(std::invocable<StoredDefault const &, float const &>);
+static_assert(std::invocable<StoredDefault const &, double const &>);
+static_assert(std::invocable<StoredDefault const &, bin50 const &>);
+static_assert(std::invocable<StoredDefault const &, bin50_et const &>);
+static_assert(std::invocable<StoredDefault const &, dec50 const &>);
+static_assert(std::invocable<decltype(derivative_of(Cubed{}, Options<float>{})) const &, double const &>);
+static_assert(std::invocable<decltype(derivative_of(Cubed{}, Options<double>{})) const &, float const &>);
+
+TEST_CASE("deriv:of: with options, the same result as derivative with the stored step")
+{
+    CHECK(derivative_of(cube, { .step = 0.25 })(1.0) == 1.0625);
+    CHECK(derivative_of(cube, Options<float>{ .step = 0.25F })(1.0) == 1.0625);
+    CHECK(derivative_of(cube, Options<float>{ .step = 0.25F })(1.0) == derivative(cube, 1.0, { .step = 0.25 }));
+
+    same_as_direct_for_methods<1, float>();
+    same_as_direct_for_methods<1, double>();
+    same_as_direct_for_methods<2, double>();
+    same_as_direct_for_methods<1, long double>();
+    same_as_direct_for_methods<2, long double>();
+    same_as_direct_for_methods<1, bin50>();
+    same_as_direct_for_methods<2, bin50>();
+    same_as_direct_for_methods<1, bin50_et>();
+    same_as_direct_for_methods<2, bin50_et>();
+    same_as_direct_for_methods<1, dec50>();
+    same_as_direct_for_methods<2, dec50>();
+    float_above_first();
+}
+
+TEST_CASE("deriv:of: the options are copied")
+{
+    // The callable holds its own copy of the options: changing the caller's afterwards changes nothing.
+    Options<double> options{ .step = 0.25 };
+    auto const d = derivative_of(cube, options);
+    options.step = 0.5;
+    CHECK(d(1.0) == 1.0625);                          // 3 x^2 - 2 + (1/4)^2, exactly
+    CHECK(derivative_of(cube, options)(1.0) == 1.25); // 3 x^2 - 2 + (1/2)^2, exactly
+    CHECK(d(1.0) == derivative(cube, 1.0, { .step = 0.25 }));
 }
