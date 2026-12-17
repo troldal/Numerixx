@@ -681,12 +681,36 @@ text). The line numbers in the boxes are those of 6210a6d.
       it calls fn)
 
 **Step 2. roots: `Failure`, `best`, `invalid_argument`, the reasons** (D-03, D-04, D-05, D-07, D-08, D-09, D-17)
-- [ ] `Failure<T>`, its formatter, `detail::name`; `solve` and `search` return it; `best` as in C, one value; a
-      reason the protocol does not allow becomes `invalid_step` (Q4)
-- [ ] The four refusals of A; the reasons of the D-17 table, the inherited members included
-- [ ] Tests (below); every caller in tests, demo, the manual's examples and the book's examples
-- [ ] The Doxygen comments, with the two sweeps; `docs/roots/design.md`; the docs build
-- [ ] The GCC test gate
+
+Done on 2026-12-17 in Plan 10.1-04, commits ab0b37e and 7ea6336 (`Failure`, the refusals, the reasons: tests, then
+the header), 4e86fe6 (the demo and the manual's examples), 00a860e and ccdda08 (`best` and the filter: tests, then
+the header), 97cb3e3 (three findings of the static analysis in the new tests) and 133029e (the text). The line
+numbers in the boxes are those of 6210a6d.
+- [x] `Failure<T>`, its formatter, `detail::name`; `solve` and `search` return it; `best` as in C, one value; a
+      reason the protocol does not allow becomes `invalid_step` (Q4) (7ea6336: the type, the two formatters through
+      one `detail::name`, the twelve `solve` and `search`, every `Failure` with an empty `best`; ccdda08: the seed in
+      `on_bracket`, the value `run` keeps and replaces before `advance`, and `detail::reported`, the filter on what
+      `start` and `advance` return, with `invalid_step`'s sentence. The concepts and their text are unchanged: no
+      hunk of the diff against 6210a6d lies between the methods and `detail::run`)
+- [x] The four refusals of A; the reasons of the D-17 table, the inherited members included (7ea6336: the
+      tolerance, an end of the bracket, the guess and `search`'s start are `invalid_argument` before fn; the clamps
+      are untouched. `grep -c 'nodiscard("'` gives 31, and no bare `[[nodiscard]]` is left on a function returning
+      `std::expected`)
+- [x] Tests (below); every caller in tests, demo, the manual's examples and the book's examples (ab0b37e: the
+      refusals from a bracket, from a guess and from `search` in the six types, each with a counted fn at 0 calls
+      and a constant twin whose fn cannot be called in a constant expression; the four clamp cases with a
+      `static_assert` each; the composition; `Failure`'s `operator==` and formatter. 00a860e: `best` on dyadic
+      numbers, each `Root` derived by hand beside its case, with `static_assert` twins: Bisection with fn NaN at its
+      second midpoint, `Root{2.5, 0.5}`, in the six types; the bracket after zero first; thirty scripted cases for a
+      broken contract, a failed `advance` and `start`, the filter, and a sign change kept to the cap. 4e86fe6: the
+      demo and ten example programs; no caller beyond the plan's list changed, and no book example includes
+      roots.hpp. The roots cases: 72 test cases, 1,375 assertions, all passing)
+- [x] The Doxygen comments, with the two sweeps; `docs/roots/design.md`; the docs build (133029e. Sweep 1: 54 lines
+      name `non_finite`, none for a refusal before fn; sweep 2: 45 declarations return `std::expected`, 14 free
+      functions of `detail`, out by the phase's boundary, and 31 public, each with its reason. `numerixx_docs` on the
+      gcc preset: exit 0, "build succeeded" for the site and the PDF's LaTeX, no warning. `lint_full` on clang-cl:
+      no finding, after 97cb3e3)
+- [x] The GCC test gate (`sh .planning/scripts/test.sh`): "100% tests passed out of 74" at 133029e
 - [ ] The user's approval
 
 **Step 3. deriv: `Failure`, `not_converged`, `invalid_argument`** (D-01, D-02, D-05, D-06, D-07, D-08)
