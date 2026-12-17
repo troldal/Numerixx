@@ -131,7 +131,7 @@ a = 1e+15: error 1.2e-03, abs_error 7.9e-02
     auto const gauss = qd::integrate<qd::GaussLegendre<10>>(lorentz, 0.0, inf);
     if (!(k.error().reason == qd::error::invalid_argument && !k.error().best && !romberg
           && romberg.error().reason == qd::error::invalid_argument && !gauss
-          && gauss.error() == qd::error::non_finite))
+          && gauss.error().reason == qd::error::invalid_argument))
         return 4;
     // The split: 3 pi / 4 to within 4 ulps; at once, not_converged.
     if (!(std::abs(near->value + far->value - 3.0 * pi / 4.0) <= 4.0 * eps * pi

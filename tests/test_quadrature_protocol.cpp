@@ -1054,9 +1054,9 @@ TEST_CASE("quadrature: protocol: an observer reports each step and changes nothi
 // every node (0.5, 1.5, 2.5) and sum is exact in double.
 static_assert(*qd::integrate(Midpoint{ .panels = 3 }, square, 0.0, 3.0) == 8.75);
 static_assert(*qd::integrate(Midpoint{ .panels = 3 }, square, 3.0, 0.0) == -8.75);
-// An infinite end is refused by integrate() before the rule is called; its own width that overflows is the rule's.
+// An infinite end is refused by integrate() before the rule is called. (The rule's own failure, a width that
+// overflows, is checked at run time: the overflow is not a constant expression.)
 static_assert(qd::integrate<Midpoint>(uncallable, 0.0, dinf) == std::unexpected(refused));
-static_assert(qd::integrate(Midpoint{}, [](double) { return 0.25; }, -dmax, dmax) == std::unexpected(non_finite));
 
 // The trapezoidal rule on x^3 - x over [-1, 2] errs by exactly (h^2 / 12) (f'(2) - f'(-1)) = 3 h^2 / 4
 // (Euler-Maclaurin ends after one term: f''' is constant). Its change between levels is 9 h^2 / 4, at most

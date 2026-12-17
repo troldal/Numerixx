@@ -15,6 +15,7 @@
 #include <functional>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <print>
 // </includes>
 // clang-format on
@@ -35,11 +36,12 @@ struct Simpson
     int panels = 10;
 
     template<nxx::real T, typename F>
-    constexpr std::expected<T, qd::error> apply(F &fn, T const &a, T const &b) const
+    constexpr std::expected<T, qd::Failure<T>> apply(F &fn, T const &a, T const &b) const
     {
         assert(panels >= 1);      // a precondition: fewer panels is a bug in the caller, not an error to report
         T const width = T(b - a); // a < b, both finite, but b - a may overflow
-        if (!nxx::math::isfinite(width)) return std::unexpected(qd::error::non_finite);
+        qd::Failure<T> const overflow{qd::error::non_finite, std::nullopt}; // a fixed rule's Failure holds no best
+        if (!nxx::math::isfinite(width)) return std::unexpected(overflow);
         T const h = T(width / T(panels));
         // The point a + t h, kept inside [a, b]: rounding could carry the last ones past b
         auto const at = [&](T const &t) {
@@ -103,7 +105,7 @@ int main(int /*argc*/, char **argv)
     if (!(within(*s10 - std::numbers::ln2, 0.1, 10) && within(*s100 - std::numbers::ln2, 0.01, 100)))
         return 3;
     // integrate() puts the ends in order and validates them before the rule sees them: reversed ends give the negated
-    // value, equal ends 0 without calling fn, an infinite end non_finite.
+    // value, equal ends 0 without calling fn, an infinite end invalid_argument, without calling fn either.
     if (!(qd::integrate(Simpson{.panels = 10}, fn, 1.0, 0.0) == -*s10)) return 4;
     int calls = 0;
     auto const counted = [&calls](double x) {
@@ -112,11 +114,12 @@ int main(int /*argc*/, char **argv)
     };
     if (!(qd::integrate(Simpson{}, counted, 0.5, 0.5) == 0.0 && calls == 0)) return 5;
     double const inf = std::numeric_limits<double>::infinity();
-    if (!(qd::integrate(Simpson{}, fn, 0.0, inf) == std::unexpected(qd::error::non_finite))) return 6;
+    qd::Failure<double> const refused{qd::error::invalid_argument, std::nullopt};
+    if (!(qd::integrate(Simpson{}, counted, 0.0, inf) == std::unexpected(refused) && calls == 0)) return 6;
     // "A value that is not finite becomes non_finite": 1/x has 1/0 = inf at the end a = 0, which Simpson evaluates.
-    if (!(qd::integrate(Simpson{}, [](double x) { return 1.0 / x; }, 0.0, 1.0)
-          == std::unexpected(qd::error::non_finite)))
-        return 7;
+    // A fixed rule's Failure holds no best.
+    qd::Failure<double> const broken{qd::error::non_finite, std::nullopt};
+    if (!(qd::integrate(Simpson{}, [](double x) { return 1.0 / x; }, 0.0, 1.0) == std::unexpected(broken))) return 7;
     // "It runs at compile time too", since apply is constexpr and the integrand is: x^2 on [0, 3] is 9, exact for
     // Simpson's rule (degree 3), and every operation is exact in double for one panel: (0 + 9 + 4 * 2.25) * 0.5 = 9.
     static_assert(qd::integrate(Simpson{.panels = 1}, [](double x) { return x * x; }, 0.0, 3.0) == 9.0);

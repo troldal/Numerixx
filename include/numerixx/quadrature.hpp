@@ -5,8 +5,9 @@
  * integrate(fn, a, b) returns the integral of fn from a to b and an estimate of its error, by adaptive Gauss-Kronrod,
  * `GaussKronrod<15>`. integrate<M>(fn, a, b) names another method: `TanhSinh`, which also takes an infinite end,
  * `Romberg`, or the fixed rule `GaussLegendre<N>`, which returns a plain number without an estimate. Criteria sets
- * the accuracy you ask for. A method with an estimate gives you an Integral (the value and its estimated error) or a
- * Failure (why, and the best estimate it reached), inside a std::expected: test it before you read it.
+ * the accuracy you ask for. A method with an estimate gives you an Integral (the value and its estimated error), a
+ * fixed rule a number, and each a Failure where there is no result (why, and the best estimate a method with an
+ * estimate reached), inside a std::expected: test it before you read it.
  *
  * @code
  * namespace qd = nxx::quadrature;
@@ -73,7 +74,7 @@ namespace nxx::quadrature {
          * the method cannot step around one, or a sum that overflowed. A different tolerance does not help: the
          * interval, the method or the way fn is written must change. Each method says where it steps around such a
          * value. Also returned where a method of your own returns a result that is not finite or has a negative
-         * estimate.
+         * estimate, or a fixed rule of your own returns a Failure that holds a best.
          */
         non_finite,
 
@@ -128,11 +129,12 @@ namespace nxx::quadrature {
     };
 
     /**
-     * @brief Why a method with an error estimate returned no Integral, with the best estimate it reached.
+     * @brief Why integrate() returned no result, with the best estimate a method with an error estimate reached.
      *
-     * integrate() returns one in place of an Integral. Where the method ran out of work, best may still serve you, if
-     * you can accept its error and know that the integral exists. It is formattable: std::format("{}", f) writes the
-     * reason's name, such as `not_converged`.
+     * integrate() returns one in place of a result. Where a method with an estimate ran out of work, best may still
+     * serve you, if you can accept its error and know that the integral exists. From a fixed rule best is always
+     * empty: a fixed rule has no estimate. It is formattable: std::format("{}", f) writes the reason's name, such as
+     * `not_converged`.
      *
      * @tparam T The real type.
      * @since 2.0
@@ -148,7 +150,7 @@ namespace nxx::quadrature {
 
         /**
          * @brief After error::not_converged, the last estimate and its error estimate, if the method has one; empty
-         * after every other reason.
+         * after every other reason, and always from a fixed rule.
          *
          * For b < a it is negated, as a result is. Where the integral diverges it is a number with no meaning.
          *
@@ -1171,11 +1173,13 @@ namespace nxx::quadrature {
          * @param rule The non-negative half of the rule.
          * @param fn The function.
          * @param interval The interval.
-         * @return The integral, or error::non_finite if the sum is not finite.
+         * @return The integral, or a Failure with error::non_finite and no best if the sum is not finite.
          */
         template<real T, int N, typename F>
-        constexpr std::expected<T, error> apply(Rule<T, N> const &rule, F &fn, Interval<T> const &interval)
+        constexpr std::expected<T, Failure<T>> apply(Rule<T, N> const &rule, F &fn, Interval<T> const &interval)
         {
+            // The one failure of a fixed rule: what the computation produced. A fixed rule has no best to hold.
+            Failure<T> const broken{ error::non_finite, std::nullopt };
             Sum<T> sum;
             // Adds hw w fn(x); false only in constant evaluation, where a term or the sum could leave max / 2
             // (Interval::checked_term).
@@ -1190,18 +1194,18 @@ namespace nxx::quadrature {
             };
             std::size_t first = 0;
             if constexpr (N % 2 == 1) {
-                if (!add(rule.w[0], interval.c)) return std::unexpected(error::non_finite);
+                if (!add(rule.w[0], interval.c)) return std::unexpected(broken);
                 first = 1;
             }
             for (std::size_t j = first; j < Rule<T, N>::size; ++j) {
                 T const d = T(interval.hw * rule.x[j]);
                 if (!add(rule.w[j], T(interval.c + d)) || !add(rule.w[j], T(interval.c - d)))
-                    return std::unexpected(error::non_finite);
+                    return std::unexpected(broken);
             }
             // At run time every scale is finite and nonzero, so a non-finite value of fn, or an overflow, makes the sum
             // non-finite: one check, outside the loop.
             std::optional<T> const result = detail::compensated(sum);
-            if (!result || !nxx::math::isfinite(*result)) return std::unexpected(error::non_finite);
+            if (!result || !nxx::math::isfinite(*result)) return std::unexpected(broken);
             return *result;
         }
 
@@ -4476,10 +4480,11 @@ namespace nxx::quadrature {
      * which you pass as a type, `integrate<M>(fn, a, b)`, or as a value, `integrate(m, fn, a, b)`. integrate()
      * validates and orders the ends, so the rule does only the computation. Check your rule where you define it,
      * `static_assert(nxx::quadrature::fixed_rule<MyRule, double>)`: a failure there names the cause (a member that is
-     * not const, a return type that is not exactly std::expected<T, error>).
+     * not const, a return type that is not exactly std::expected<T, Failure<T>>).
      *
      * A type M models it for a real type T and an fn of type F when it has a const member `m.apply(fn, a, b)` that
-     * returns `std::expected<T, error>`, the integral of fn from a to b.
+     * returns `std::expected<T, Failure<T>>`: the integral of fn from a to b, or a Failure whose best is empty, since
+     * a fixed rule has no estimate.
      *
      * The contract, which integrate() relies on:
      * - **Given to you:** a < b, both finite, possibly extreme (b - a may overflow; the ends may be subnormal,
@@ -4487,9 +4492,9 @@ namespace nxx::quadrature {
      *   lvalue (a function arrives as a pointer to it), valid for the call only.
      * - **Required of you:** call fn with std::invoke and an argument of type T, and convert its result with T(...).
      *   Evaluate fn only at points of [a, b]: clamp a point formed as a + h t, and form a midpoint as a / 2 + b / 2.
-     *   Return a finite value or an error; integrate() turns a value that is not finite into error::non_finite. The
-     *   rule's parameters are its own to check. Exceptions, fn's and your rule's own, pass through integrate()
-     *   unchanged.
+     *   Return a finite value or a Failure without a best; integrate() turns a value that is not finite, and a
+     *   Failure that holds a best, into error::non_finite. The rule's parameters are its own to check. Exceptions,
+     *   fn's and your rule's own, pass through integrate() unchanged.
      *
      * A type that is both a fixed rule and a method with an estimate is outside the contract.
      *
@@ -4501,7 +4506,7 @@ namespace nxx::quadrature {
      */
     template<typename M, typename T, typename F = T (*)(T const &)>
     concept fixed_rule = requires(M const &m, F &fn, T const &a, T const &b) {
-        { m.apply(fn, a, b) } -> std::same_as<std::expected<T, error>>;
+        { m.apply(fn, a, b) } -> std::same_as<std::expected<T, Failure<T>>>;
     };
 
     /**
@@ -4888,8 +4893,9 @@ namespace nxx::quadrature {
      * @tparam N The number of points, 1 to 64.
      *
      * @par Errors
-     * Through integrate():
-     * - error::non_finite if an end is NaN or infinite, a value of fn is not finite, or the sum overflows.
+     * Through integrate(), each a Failure whose best is empty:
+     * - error::invalid_argument if an end is NaN or infinite; fn is not called then.
+     * - error::non_finite if a value of fn is not finite, or the sum overflows.
      *
      * @par Complexity
      * Exactly N evaluations of fn.
@@ -4916,7 +4922,7 @@ namespace nxx::quadrature {
          * @param fn The function, evaluated at the N nodes.
          * @param a The lower end, as integrate() checked it: finite.
          * @param b The upper end, as integrate() checked it: finite and above a.
-         * @return The integral, or an error.
+         * @return The integral, or a Failure whose best is empty.
          *
          * @par Errors
          * - error::non_finite if a value of fn is not finite, or the sum overflows.
@@ -4925,7 +4931,8 @@ namespace nxx::quadrature {
          */
         template<real T, typename F>
         requires(N >= 1 && N <= 64)
-        constexpr std::expected<T, error> apply(F &fn, T const &a, T const &b) const
+        [[nodiscard("holds the integral or why there is none: check it")]]
+        constexpr std::expected<T, Failure<T>> apply(F &fn, T const &a, T const &b) const
         {
             // Qualified, so that argument-dependent lookup cannot pick a function from the namespace of T or F.
             detail::Interval<T> const interval = detail::interval_of(a, b);
@@ -5301,15 +5308,23 @@ namespace nxx::quadrature {
      */
     template<typename M, real T, typename F>
     requires nxx::detail::callable<F, T> && fixed_rule<M, T, detail::passed<F>>
-    [[nodiscard]] constexpr std::expected<T, error> integrate(M const &m, F &&fn, T const &a, T const &b)
+    [[nodiscard("holds the integral or why there is none: check it")]]
+    constexpr std::expected<T, Failure<T>> integrate(M const &m, F &&fn, T const &a, T const &b)
     {
-        if (!nxx::math::isfinite(a) || !nxx::math::isfinite(b)) return std::unexpected(error::non_finite);
+        // Two failures with two meanings, as in the form with criteria: what the caller passed, refused before fn is
+        // called, and what a rule returned against the concept's contract.
+        Failure<T> const refused{ error::invalid_argument, std::nullopt };
+        Failure<T> const broken_result{ error::non_finite, std::nullopt };
+        if (!nxx::math::isfinite(a) || !nxx::math::isfinite(b)) return std::unexpected(refused);
         if (a == b) return T(0);
         auto &&f = detail::as_object(fn);
-        std::expected<T, error> const r =
+        std::expected<T, Failure<T>> const r =
             b < a ? m.apply(f, b, a).transform([](T const &v) { return T(-v); }) : m.apply(f, a, b);
-        // A user's rule may return a value that is not finite; the contract promises the caller one that is.
-        if (r && !nxx::math::isfinite(*r)) return std::unexpected(error::non_finite);
+        // A user's rule may return a value that is not finite, or a Failure that holds a best, which a fixed rule
+        // has no estimate to fill: the contract promises the caller a finite value or a Failure without a best. So
+        // no best is ever negated here for b < a.
+        bool const broken = r ? !nxx::math::isfinite(*r) : r.error().best.has_value();
+        if (broken) return std::unexpected(broken_result);
         return r;
     }
 
@@ -5390,7 +5405,8 @@ namespace nxx::quadrature {
     /**
      * @brief Integrates @p fn from @p a to @p b by the fixed rule @p M, without an error estimate.
      *
-     * Returns the rule's sum as a plain number, from a fixed number of evaluations of fn: N for `GaussLegendre<N>`.
+     * Returns the rule's sum as a plain number, from a fixed number of evaluations of fn: N for `GaussLegendre<N>`;
+     * or a Failure, whose best is always empty, since a fixed rule has no estimate.
      * The ends are oriented: for b < a you get the negated integral from b to a, and for a == b you get 0 without a
      * call of fn. No fixed rule takes an infinite end.
      *
@@ -5398,7 +5414,7 @@ namespace nxx::quadrature {
      * namespace qd = nxx::quadrature;
      * auto const g = qd::integrate<qd::GaussLegendre<20>>([](double x) { return 1.0 / (1.0 + x * x); }, 0.0, 1.0);
      * constexpr double nine = qd::integrate<qd::GaussLegendre<7>>([](double x) { return x * x; }, 0.0, 3.0).value();
-     * if (!g) std::println("no integral: {}", g.error()); // with the ends 0.0 and infinity: no integral: non_finite
+     * if (!g) std::println("no integral: {}", g.error()); // the ends 0.0 and infinity: no integral: invalid_argument
      * @endcode
      *
      * @tparam M The rule: `GaussLegendre<N>` with N from 1 to 64, or a default-constructible fixed_rule of your own
@@ -5408,14 +5424,14 @@ namespace nxx::quadrature {
      * @param fn The function to integrate.
      * @param a The end the integral starts from, finite.
      * @param b The end it runs to, finite.
-     * @return The integral, or why there is none.
+     * @return The integral; or a Failure, which holds why there is none and no best.
      *
      * @par Errors
-     * - error::non_finite if an end is NaN or infinite; fn is not called then.
+     * - error::invalid_argument if an end is NaN or infinite; fn is not called then.
      * - error::non_finite if fn returns a value that is not finite at a point of the rule, or the sum overflows: keep
      *   the interval inside fn's domain.
-     * - error::non_finite if a rule of your own returns a value that is not finite. An error that your rule returns
-     *   passes through unchanged.
+     * - error::non_finite if a rule of your own returns a value that is not finite, or a Failure that holds a best.
+     *   Any other Failure that your rule returns passes through unchanged.
      *
      * @par Complexity
      * The rule's own: see GaussLegendre.
@@ -5429,7 +5445,8 @@ namespace nxx::quadrature {
      */
     template<typename M, real T, typename F>
     requires std::default_initializable<M> && nxx::detail::callable<F, T> && fixed_rule<M, T, detail::passed<F>>
-    [[nodiscard]] constexpr std::expected<T, error> integrate(F &&fn, T const &a, T const &b)
+    [[nodiscard("holds the integral or why there is none: check it")]]
+    constexpr std::expected<T, Failure<T>> integrate(F &&fn, T const &a, T const &b)
     { return nxx::quadrature::integrate(M{}, fn, a, b); }
 
     /**
@@ -5609,7 +5626,7 @@ namespace std {
      * `not_converged`, with the format specification of a string.
      *
      * @code
-     * if (!g) std::println("no integral: {}", g.error());   // no integral: non_finite
+     * if (!r) std::println("no integral: {}", r.error().reason);   // no integral: not_converged
      * @endcode
      *
      * @since 2.0

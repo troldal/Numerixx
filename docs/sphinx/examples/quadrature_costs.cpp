@@ -154,7 +154,8 @@ int main()
         { .method = "Romberg", .evaluations = 0, .error = "-", .estimate = "-", .status = "invalid_argument" },
         lorentz, -inf, inf, pi);
     fixed<10>(failures,
-        { .method = "GaussLegendre<10>", .evaluations = 0, .error = "-", .estimate = "-", .status = "non_finite" },
+        { .method = "GaussLegendre<10>", .evaluations = 0, .error = "-", .estimate = "-",
+            .status = "invalid_argument" },
         lorentz, -inf, inf, pi);
 
     return failures == 0 ? 0 : 1;
