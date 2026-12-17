@@ -8,7 +8,8 @@
  * `Newton`, `Halley`, `Secant` and `Steffensen`, which iterate until two iterates show a sign change and then finish
  * inside it. search(fn, x0) finds a bracket from a guess, for a bracketing method to finish, and Criteria sets the
  * tolerances. You get a Root, the point and a bound on its distance to a sign change of fn, inside a std::expected:
- * test it before you read it.
+ * test it before you read it. Where there is no root it holds a Failure: the reason, and the best point solve()
+ * reached where it held a bracket.
  *
  * @code
  * namespace rt = nxx::roots;

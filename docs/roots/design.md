@@ -35,7 +35,33 @@ evidence in `PHASE<n>_API.md`.
   braced list of doubles converts.
 - `error`: `non_finite`, `no_sign_change`, `not_converged` (Phase 2: an open method found no root from its guess;
   Phase 7: any method that cannot go on), `invalid_step` (Phase 7: a method broke the protocol's contract; never the
-  library's); extensible, formattable.
+  library's), `invalid_argument` (Phase 10.1); extensible, formattable.
+- **`Failure<T>{reason, best}`** (Phase 10.1, Step 2, `docs/PHASE10.1_API.md`, approved 2026-12-16; the decisions are
+  the D-numbers of that phase's `CONTEXT.md`, the answers its Q-numbers):
+  - Every `solve` returns `std::expected<Root<T>, Failure<T>>` and `search` returns
+    `std::expected<Bracket<T>, Failure<T>>` (D-03). The form is quadrature's (D-05): a regular aggregate with
+    `operator==`, formatted as its reason's name through one `detail::name`, which the formatter of `error` uses too.
+    Sharing the error type makes `search(fn, x0).and_then(...)` compose with `solve`. A `Failure` does not compare
+    with an `error`: that would ignore `best`, and `==` would stop meaning equality.
+  - `invalid_argument` is everything refused before fn is called (D-07, D-08): a tolerance that is negative or not
+    finite, an end of the bracket, the guess or `search`'s start that is not finite. All were `non_finite` before.
+    `non_finite` now means that the computation produced a number that is not finite: fn at the caller's own ends, at
+    the guess or at a point a method tried, or a step's numbers. The clamps are kept (D-09): a tolerance that is
+    finite and not negative is raised to its floor or capped, never refused (`abs_tol = -0.0` is not negative).
+  - **`best` is one value, kept by the driver** (Behaviour C, Q5). `on_bracket` seeds it from the validated bracket,
+    after zero first: the end with the smaller |fn|, the lower where they are equal, with the bound on the width.
+    `run` replaces it at each step that passes its checks with a sign change, by the step's point and the bound a
+    success would report (the smaller of the bound on the width and of the distance to the farther end), before it
+    calls `advance`, since a failed `advance` may leave the state changed. From a guess it starts empty, and a step
+    without a sign change does not reset it: the bracket found earlier still holds a sign change, which is why it is
+    its own value and not the loop's `previous`. So `abs_error` stays a bound, on a bracket wider than the request.
+    It is empty for `invalid_argument`, fn not finite at the caller's own ends and `no_sign_change`, which arise
+    before the seed, from a guess before a sign change, and always from `search`. Only a method of one's own reaches
+    a failed `start` on a bracket and the cap with a sign change kept; the library's own case is fn turning
+    non-finite mid-solve.
+  - **The reasons** (D-17): `[[nodiscard("...")]]` with the string of the phase's table on the twelve `solve`, on
+    `search` and on the nine `start` and nine `advance` members of the public methods, the inherited ones included.
+    No test asserts the diagnostic: a build-failure test was decided against (Q9).
 - fn is constrained by `nxx::detail::callable` (`math.hpp`), shared with `nxx::deriv`, or, where it gives
   derivatives, by `detail::gives<F, T, K>`: a `std::pair`, `std::tuple` or `std::array` returned by value, every
   element exactly T (a reference or an expression type could dangle), at least K of them. A tuple-like result is never
@@ -211,6 +237,11 @@ evidence in `PHASE<n>_API.md`.
   to an end (the independent review, finding 1: a point next to an end may round its far distance above 2 tol). On a
   bracket every step must be bracketed; from a guess a step without a sign change counts against the cap, 4 times the
   bits of T, and may follow a bracketed one (Q19).
+- **The protocol keeps `error`** (Phase 10.1, Q4, `docs/PHASE10.1_API.md`): `start` and `advance` return the
+  enumeration, and the concepts' text is unchanged. The loop holds the checked steps, so `on_bracket`, `on_guess` and
+  `run` build the `Failure` with its `best`. A method may return `non_finite` and `not_converged`; any other reason
+  from `start` or `advance` becomes `invalid_step` (`detail::reported`), with `best` kept: `invalid_argument` would
+  say that fn was not called, and `no_sign_change` that no bracket was checked, of a solve that holds a best.
 - **Every method ends:** strictly nested brackets of T's finite set of numbers are finitely many (Q18), and the cap
   bounds the rest. A method that cannot go on returns `not_converged` from `advance`; no step without progress
   returns a root.

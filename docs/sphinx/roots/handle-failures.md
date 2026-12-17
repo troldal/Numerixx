@@ -7,6 +7,9 @@ Numerixx](../basics.md#results) says how to test a `std::expected` and chain ste
 
 ## What each error means
 
+A failed solve holds a {cpp:struct}`nxx::roots::Failure`. Its `reason` is one of these values. Where the solve had a
+bracket, its `best` holds the best point reached, with a bound on its distance to the sign change.
+
 - {cpp:enumerator}`nxx::roots::error::no_sign_change`: `fn` has the same sign at both ends of the bracket. Widen it, or
   [search for one](find-a-bracket.md); if `search` itself fails, `fn` may not change sign at all ([Multiple
   roots](choose-a-method.md#multiple-roots)).
@@ -15,7 +18,9 @@ Numerixx](../basics.md#results) says how to test a `std::expected` and chain ste
   domain](restricted-domain.md#a-numerical-derivative-near-the-edge); or it ran out of steps, as on a multiple root at
   0 ([Set tolerances](tolerances.md#a-root-near-zero-set-abs_tol)). Give it a bracket instead.
 - {cpp:enumerator}`nxx::roots::error::non_finite`: a value was not finite, most often `fn` outside its domain ([Solve
-  on a restricted domain](restricted-domain.md)), or a start or tolerance was not finite or a tolerance negative.
+  on a restricted domain](restricted-domain.md)).
+- {cpp:enumerator}`nxx::roots::error::invalid_argument`: the call was refused before `fn` was called. A start was not
+  finite, or a tolerance was negative or not finite. Correct the call.
 
 ## Recover by trying something else
 

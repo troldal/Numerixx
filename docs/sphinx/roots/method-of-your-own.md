@@ -58,8 +58,9 @@ After the start and after every step, `solve` checks the report: its numbers fin
 the ends inside the bracket `start` received, a sign change between them or $f$ exactly 0 at the point, and each
 bracket nested in the last. A report that breaks one of these ends the solve with
 {cpp:enumerator}`nxx::roots::error::invalid_step`, which says the method, not the function, is at fault, or with
-`non_finite` for a number that is not finite. Your method's own errors pass through, such as `not_converged` where it
-cannot place a point; the reference entry of {cpp:concept}`nxx::roots::bracketing_method` states the contract in full.
+`non_finite` for a number that is not finite. Your method's own `non_finite` and `not_converged` pass through; any
+other reason it returns gives `invalid_step`. The reference entry of {cpp:concept}`nxx::roots::bracketing_method`
+states the contract in full.
 
 ## An open method
 

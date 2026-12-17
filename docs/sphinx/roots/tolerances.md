@@ -20,7 +20,7 @@ the bracket, so the same `double` values work for a multiprecision type.
 
 ```{note}
 The defaults are also the minimum. A smaller tolerance is raised to the default, and gives the default result. A
-negative tolerance, or one that is not finite, gives {cpp:enumerator}`nxx::roots::error::non_finite`.
+negative tolerance, or one that is not finite, gives {cpp:enumerator}`nxx::roots::error::invalid_argument`.
 ```
 
 ## A root near zero: set `abs_tol`

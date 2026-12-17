@@ -17,3 +17,7 @@ concepts below ([A method of your own](method-of-your-own.md)).
 ```{doxygenstruct} std::formatter< nxx::roots::error >
 :members:
 ```
+
+```{doxygenstruct} std::formatter< nxx::roots::Failure< T > >
+:members:
+```
