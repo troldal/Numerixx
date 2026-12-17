@@ -1009,7 +1009,20 @@ Accepted by the user on 2026-12-17, with the approval of the step:
       had nothing to build: their programs were built from the sources of d5fbe28, and no file under `include/`,
       `tests/`, `demo/` or the examples changed after it. Not run: GCC and Clang under WSL, so no build on Linux and
       none with libc++; CI's jobs for GCC 16 and for Clang 22 with libc++ make those after the push)
-- [ ] The push, with the user's approval, and CI
+- [x] The push, with the user's approval, and CI (Plan 10.1-08, 2026-12-17. The user typed "push" at the plan's
+      checkpoint, and with it accepted four defaults: 2cdfdfd, a configuration commit of another session
+      (`.planning/config.json`), goes with the rest; no build on Linux or with libc++ before the push, CI's jobs
+      decide; GCC, cl and clang-cl tested from programs that were up to date, as the box above says; the plan's
+      commits after the push, this box among them, stay local until the next push, Plan 10.1-09's.
+      `git push origin b916a8211309bc0291e13bf15cddd0eaca6a1ba1:refs/heads/dev`, from dev at b916a82, printed
+      `b7f398a..b916a82`: a fast-forward, not forced, of 61 commits. After a fetch origin/dev is b916a82, which
+      differs from 004c9aa, the commit the toolchains passed on, in this document only.
+      CI: run 50085309516 of `ci.yml`, event push, head b916a82, concluded success; its five jobs `gcc`, `clang`,
+      `emscripten`, `docs` and `windows (cl)` each concluded success. It is the first build on Linux of Steps 1 to
+      5: GCC 16 in `gcc`, Clang 22 with libc++ in `clang`. CI builds clang-cl on pull requests, `master` and manual
+      runs only, so that one is the local build of the box above; no manual run was started. The run before it on
+      dev, 49896877821 at b7f398a, failed in its `gcc` job alone, on Docker Hub's "429 Too Many Requests" for the
+      image `gcc:16`, before anything was built: not this phase's, and not run again)
 - [ ] The Codex review of the phase's commits; each finding reproduced; the adopted ones recorded here
 - [ ] The backlog entries this phase closes removed, and the ones it defers added (Deferred)
 
