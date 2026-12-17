@@ -385,7 +385,8 @@ namespace nxx::deriv {
      * rounding stops the improvement, so you need not tune the step. The initial step should be larger than the best
      * step of that rule; by default it is max(|x|, 1) / 32 for f' and max(|x|, 1) / 4 for f'' to f''''. Where fn is
      * not finite within reach of a step, the method starts again below that step, and it does the same after a result
-     * that has at most two correct bits by its own estimate.
+     * that has at most two correct bits by its own estimate. If no smaller step gives a result it trusts, it returns
+     * error::not_converged with that last result in Failure::best.
      *
      * @code
      * // The default initial step 1/32 reaches below 0, where log is NaN, so the method restarts below it.
@@ -437,9 +438,9 @@ namespace nxx::deriv {
      * 1e-14 to 7e-10 for `Ridders`; each column of the tableau gains one order rather than two. abs_error is an
      * estimate, not a bound, and also covers the rounding the tableau amplifies. Two cases are wrong without a clear
      * flag:
-     * - fn varying on a scale below the reach above: the result is either flagged by an estimate of at least
-     *   |value| / 4, or, as measured for f' of sqrt, log and cbrt near 0, within about twice its estimate (sqrt at
-     *   1e-11 from 0: 7% off, estimate 11%; at 2^-39: 33% off, estimate 15%);
+     * - fn varying on a scale below the reach above: the result is either error::not_converged, with an estimate of
+     *   at least |value| / 4 in Failure::best, or, as measured for f' of sqrt, log and cbrt near 0, a result within
+     *   about twice its estimate (sqrt at 1e-11 from 0: 7% off, estimate 11%; at 2^-39: 33% off, estimate 15%);
      * - a pole just ahead of x, within the span the rule samples, can make f'''' wrong without the flag (measured on
      *   1/(t - a) at 0, a from 1e-9 to 1e-1: 9 of 4000 results about 60 times the derivative, the error 4 to 5 times
      *   the estimate). Near a known singularity, check f'''' at a second initial step.
@@ -1633,15 +1634,25 @@ namespace nxx::deriv {
          * @param fn The function.
          * @param x The point, finite.
          * @param h The initial step, > 0 and finite.
-         * @return The best entry with its error estimate; if the levels run out during restarts, the last untrusted
-         *         result; error::invalid_argument if h leaves no two consecutive levels (allows_two_levels()), which
-         *         is before fn is called; error::non_finite if fn(x) is not finite (where the table needs it) or no
-         *         tableau reached two finite levels.
+         * @return The best entry of a tableau with its error estimate, if it passes the trust test: every result
+         *         has passed it. Otherwise a Failure, whose best is empty but for the last of these:
+         *         - error::invalid_argument if h leaves no two consecutive levels (allows_two_levels()), which is
+         *           before fn is called;
+         *         - error::non_finite if fn(x) is not finite (where the table needs it), or no tableau reached two
+         *           finite levels;
+         *         - error::not_converged if a tableau gave a result and none passed the trust test before the levels
+         *           ran out or met the resolution of x. best is the last untrusted result, the one from the smallest
+         *           steps, with its error estimate. Where the levels end makes no difference: the same function
+         *           would otherwise alternate between a result and a failure as the initial step halves.
          */
         template<typename S, int N, real T, typename F>
         // NOLINTNEXTLINE(readability-function-cognitive-complexity): its refactor into named steps is Phase 10.2
-        constexpr std::expected<Estimate<T>, error> ridders(F &fn, T const &x, T const &h)
+        constexpr std::expected<Estimate<T>, Failure<T>> ridders(F &fn, T const &x, T const &h)
         {
+            // A failure without an estimate: every way out but an untrusted result.
+            auto const failure = [](error reason) {
+                return std::unexpected(Failure<T>{ .reason = reason, .best = std::nullopt });
+            };
             constexpr auto table = detail::make_table<N>(S{});
             constexpr std::size_t size = table.nodes.size();
             // The points of a level reach x +- K h (K = 1 or 2 centrally, N forward).
@@ -1654,18 +1665,18 @@ namespace nxx::deriv {
             constexpr bool needs_f0 = std::ranges::find(table.nodes, 0) != table.nodes.end();
             // Before fn is first called: a step that leaves no two consecutive levels cannot give a tableau, whatever
             // fn returns, so it is refused as the caller's argument.
-            if (!detail::allows_two_levels(x, h, q, lo, hi)) return std::unexpected(error::invalid_argument);
+            if (!detail::allows_two_levels(x, h, q, lo, hi)) return failure(error::invalid_argument);
             // fn(x) is part of every level where the table has node 0 (even N centrally, always forward): evaluated
             // once, and kept across restarts. If it is not finite, no step avoids it.
             T const f0 = needs_f0 ? static_cast<T>(std::invoke(fn, x)) : T(0);
-            if (!math::isfinite(f0)) return std::unexpected(error::non_finite);
+            if (!math::isfinite(f0)) return failure(error::non_finite);
 
             std::array<T, ridders_levels> prev = detail::filled<ridders_levels>(T(0));
             std::array<T, ridders_levels> row = prev;
             // The floors of the entries, carried through the tableau; used by the one-sided methods only.
             std::array<T, ridders_levels> floor_prev = prev;
             std::array<T, ridders_levels> floor_row = prev;
-            std::optional<Estimate<T>> fallback; // the last untrusted result, if the levels run out
+            std::optional<Estimate<T>> untrusted_result; // the last one, for the Failure if none is trusted
             T h_start = h;
             int budget = ridders_levels;
 
@@ -1774,9 +1785,11 @@ namespace nxx::deriv {
                 // uncovered for f' (32 for f''), 4 and 16 none; 16 to 256 for the floor gave identical results.
                 // Written with divisions, which cannot overflow: the floor, and so the estimate, saturates at max.
                 if (bool const untrusted = abs_error >= T(math::abs(best) / T(4)) && T(abs_error / T(64)) > best_floor;
-                    !untrusted || resolution)
+                    !untrusted)
                     return result;
-                fallback = result;
+                untrusted_result = result;
+                // At the resolution of x no smaller step exists, so this result is the last.
+                if (resolution) break;
                 // The new tableau starts below the smallest step this one tried, h_i (the loop ended on a stall or
                 // exact agreement, before h_i was halved), as after a non-finite level: restarting at h_start / 2
                 // would re-evaluate the same large steps, and the levels would run out before the step reached fn's
@@ -1786,10 +1799,12 @@ namespace nxx::deriv {
                 // overlapping one or two levels do worse on every measure.
                 h_start = T(h_i / T(2));
             }
-            if (fallback) return *fallback;
+            // No result passed the trust test. If a tableau gave one, the caller gets it with the failure, and decides.
+            if (untrusted_result)
+                return std::unexpected(Failure<T>{ .reason = error::not_converged, .best = untrusted_result });
             // Reached only after a level went non-finite: the steps allow two consecutive levels (the walk before fn),
             // so it was a value of fn or an overflow of the computation that took them away.
-            return std::unexpected(error::non_finite);
+            return failure(error::non_finite);
         }
 
         /**
@@ -1835,7 +1850,8 @@ namespace nxx::deriv {
         template<typename M, int N, real T, typename F>
         constexpr std::expected<Estimate<T>, Failure<T>> derivative_with_step(F &fn, T const &x, T const &h)
         {
-            // The methods report a reason alone: the Failure is built here, with no best.
+            // A stencil reports a reason alone: its Failure is built here, with no best. ridders() builds its own,
+            // since it owns the best.
             auto const failure = [](error reason) { return Failure<T>{ .reason = reason, .best = std::nullopt }; };
             // The step and the point are the caller's input, often computed: validated here, before fn is called, the
             // same way in debug and release builds and in constant expressions (comparisons only, so a NaN is no
@@ -1845,16 +1861,21 @@ namespace nxx::deriv {
             if constexpr (std::same_as<M, BackwardRidders>) {
                 // ForwardRidders on fn(-t) at -x. Negation is exact and rounding symmetric, so fn receives exactly the
                 // points x - k h, and the result is that of a backward base by construction; a Backward<1> table would
-                // sum its terms from x - N h and round differently. The N-th derivative changes sign for odd N.
+                // sum its terms from x - N h and round differently. The N-th derivative changes sign for odd N, in a
+                // result and in the best of a failure alike: best is an estimate of the same derivative.
                 Mirrored<F, T> mirrored{ std::addressof(fn) };
+                auto const unmirrored = [](Estimate<T> e) {
+                    if constexpr (N % 2 == 1) e.value = T(-e.value);
+                    return e;
+                };
                 return detail::ridders<Forward<1>, N>(mirrored, T(-x), h)
-                    .transform([](Estimate<T> e) {
-                        if constexpr (N % 2 == 1) e.value = T(-e.value);
-                        return e;
-                    })
-                    .transform_error(failure);
+                    .transform(unmirrored)
+                    .transform_error([unmirrored](Failure<T> f) {
+                        f.best = f.best.transform(unmirrored);
+                        return f;
+                    });
             } else if constexpr (detail::extrapolation<M>) {
-                return detail::ridders<detail::base<M>, N>(fn, x, h).transform_error(failure);
+                return detail::ridders<detail::base<M>, N>(fn, x, h);
             } else {
                 return detail::stencil_derivative<M, N>(fn, x, h)
                     .transform([](T const &d) { return Estimate<T>{ d, std::nullopt }; })
@@ -1960,7 +1981,7 @@ namespace nxx::deriv {
      *   while `ForwardRidders` and `BackwardRidders` return the one-sided derivatives.
      *
      * @par Errors
-     * The Failure's reason is one of these, and its best is empty.
+     * The Failure's reason is one of these. Its best is empty, except for error::not_converged.
      * - error::invalid_argument if x is not finite, or h is not positive and finite. fn is not called.
      * - error::invalid_argument if a point x + k h of a stencil would lie beyond the largest value, or if h is below
      *   the resolution of x: for the two-node rules of f' (`Central<2>`, `Forward<1>`, `Backward<1>`) when their two
@@ -1973,6 +1994,10 @@ namespace nxx::deriv {
      *   extrapolation method, no smaller step avoids it: if fn is undefined on one side of x, use a one-sided method
      *   (`Forward<P>`, `Backward<P>`, `ForwardRidders` or `BackwardRidders`).
      * - error::non_finite if a difference, term, sum or quotient of the rule would overflow.
+     * - error::not_converged if an extrapolation method ran out of levels, or reached the resolution of x, before
+     *   it had a result it trusts: fn varies on a scale below the steps it could try, as at a jump or close to a
+     *   singularity. Failure::best then holds the last result it reached, whose abs_error is at least |value| / 4.
+     *   A stencil never returns it.
      *
      * @par Complexity
      * A stencil calls fn once per node (see the method). `Ridders` calls it at most 64 to 129 times, and the one-sided
