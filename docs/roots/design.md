@@ -151,8 +151,9 @@ evidence in `PHASE<n>_API.md`.
 ## Numerical derivatives (Phase 3)
 
 - **A separate derivative may return a std::expected** whose value converts to T (user decision P3): any
-  `std::expected<U, E>`, so `nxx::roots` names no type of `nxx::deriv`; `nxx::deriv::derivative_of`'s callable and a
-  lambda around `derivative(fn, x, h)` are the uses. fn itself still returns a value or a tuple (deferred). Since the
+  `std::expected<U, E>`, so `nxx::roots` names no type of `nxx::deriv`; `nxx::deriv::derivative_of`'s callable, with
+  the default step or with options (`derivative_of(fn, {.step = h})`), is the use. fn itself still returns a value or
+  a tuple (deferred). Since the
   rule on fn's result (`docs/design.md`, "fn returns T, not an expression"), a derivative returning a value follows
   fn's rule; the value inside a returned expected only needs to convert to T, since the expected stores it (so
   `derivative_of`'s `Estimate<T>` is accepted for every T).

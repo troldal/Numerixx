@@ -67,9 +67,9 @@ foreach (source IN LISTS numerixx_docs_examples)
 endforeach ()
 
 # The low-precision warning of a derivative above the first in float. Each case is an object library outside the normal
-# build, built by its test, since two of them must fail: with warnings as errors, "warns_step" and "warns_default" (one
-# per overload of derivative()) fail with the warning's text in the output, while "silenced" (a pragma at the calls)
-# and "macro" (NUMERIXX_NO_PRECISION_WARNING) build.
+# build, built by its test, since two of them must fail: with warnings as errors, "warns_step" and "warns_default" (a
+# call of derivative() with a step in its options, and one with the default step) fail with the warning's text in the
+# output, while "silenced" (a pragma at the calls) and "macro" (NUMERIXX_NO_PRECISION_WARNING) build.
 foreach (case IN ITEMS warns_step warns_default silenced macro)
     set(target numerixx_precision_warning_${case})
     add_library(${target} OBJECT EXCLUDE_FROM_ALL precision_warning.cpp)

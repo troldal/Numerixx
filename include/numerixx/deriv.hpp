@@ -2115,55 +2115,6 @@ namespace nxx::deriv {
         derivative(F &&fn, T const &x, Options<std::type_identity_t<T>> const &options = {})
     { return detail::derivative_with_options<M, static_cast<int>(N)>(fn, x, options); }
 
-    /**
-     * @brief Estimates the @p N-th derivative with the step @p h as the third argument: the form before Options.
-     *
-     * The same as `derivative<M, N>(fn, x, {.step = h})`. It stays only while the callers move to the options form
-     * (docs/PHASE10.1_API.md, Step 4), and is removed with the last of them.
-     *
-     * @tparam M The method, as for the overload with options.
-     * @tparam N The derivative order, as for the overload with options.
-     * @tparam T The real type, deduced from @p x.
-     * @tparam F The callable, as for the overload with options.
-     * @param fn The function to differentiate.
-     * @param x The point at which you want the derivative.
-     * @param h The step, or the initial step of an extrapolation method. It converts to T.
-     * @return As for the overload with options.
-     * @since 2.0
-     */
-    template<typename M = Central<2>, auto N = 1, real T, typename F>
-    requires detail::method<M> && detail::valid_order<N> && nxx::detail::callable<F, T>
-             && detail::exact_weights<M, N, T>
-    [[nodiscard]] constexpr std::expected<Estimate<T>, Failure<T>>
-        derivative(F &&fn, T const &x, std::type_identity_t<T> const &h)
-    { return detail::derivative_with_options<M, static_cast<int>(N)>(fn, x, Options<T>{ .step = h }); }
-
-    /**
-     * @brief The form before Options for a derivative above the first in a coarse type such as float, with the
-     * warning of the overload with options.
-     *
-     * The same as `derivative<M, N>(fn, x, {.step = h})`, and removed with the overload above.
-     *
-     * @tparam M The method, as for the overload with options.
-     * @tparam N The derivative order, 2 to 4.
-     * @tparam T The real type: one with an epsilon above 1e-7.
-     * @tparam F The callable, as for the overload with options.
-     * @param fn The function to differentiate.
-     * @param x The point at which you want the derivative.
-     * @param h The step, or the initial step of an extrapolation method.
-     * @return As for the overload with options.
-     * @since 2.0
-     */
-    template<typename M = Central<2>, auto N = 1, real T, typename F>
-    requires detail::method<M> && detail::valid_order<N> && nxx::detail::callable<F, T>
-             && detail::exact_weights<M, N, T> && detail::noisy<N, T>
-    [[deprecated(
-        "derivatives above the first in a type with 7 or fewer significant digits keep few correct digits: "
-        "use double, or silence this warning at the call or with NUMERIXX_NO_PRECISION_WARNING")]] [[nodiscard]]
-    constexpr std::expected<Estimate<T>, Failure<T>>
-        derivative(F &&fn, T const &x, std::type_identity_t<T> const &h)
-    { return detail::derivative_with_options<M, static_cast<int>(N)>(fn, x, Options<T>{ .step = h }); }
-
 
     namespace detail {
         /**

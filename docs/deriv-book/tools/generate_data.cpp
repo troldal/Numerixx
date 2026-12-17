@@ -426,8 +426,8 @@ namespace {
                 "too");
             auto const cube = [](double x) { return x * x * x; };
             for (double const h : { 0.1, 0.05 }) {
-                auto const fwd = derivative<Forward<1>>(cube, 1.0, h);
-                auto const cen = derivative<Central<2>>(cube, 1.0, h);
+                auto const fwd = derivative<Forward<1>>(cube, 1.0, { .step = h });
+                auto const cen = derivative<Central<2>>(cube, 1.0, { .step = h });
                 if (!fwd || !cen) {
                     o.fail("hand-cube: a rule failed");
                     continue;
@@ -478,9 +478,9 @@ namespace {
         double const H3 = std::abs(Hn(3));
         Minimum best;
         for (double const h : steps(2, -13)) {
-            auto const f1 = rel_error(derivative<Forward<1>>(H, T0, h), cp);
-            auto const c2 = rel_error(derivative<Central<2>>(H, T0, h), cp);
-            auto const c4 = rel_error(derivative<Central<4>>(H, T0, h), cp);
+            auto const f1 = rel_error(derivative<Forward<1>>(H, T0, { .step = h }), cp);
+            auto const c2 = rel_error(derivative<Central<2>>(H, T0, { .step = h }), cp);
+            auto const c4 = rel_error(derivative<Central<4>>(H, T0, { .step = h }), cp);
             double const model_f1 = (0.5 * h * H2 + 2 * dbl_eps * H0 / h) / cp;
             double const model_c2 = (h * h / 6 * H3 + dbl_eps * H0 / h) / cp;
             best.offer(h, c2);
@@ -593,14 +593,15 @@ namespace {
             csv(o, "step-error-exp", "h,forward1,forward2,forward4,central2,central4,central6,central8,central10",
                 "exp(x) at x = 1, N = 1, relative errors");
         for (double const h : steps(0, -13)) {
-            out << cell(h) << ',' << cell(rel_error(derivative<Forward<1>>(exp_fn, 1.0, h), e_at_one)) << ','
-                << cell(rel_error(derivative<Forward<2>>(exp_fn, 1.0, h), e_at_one)) << ','
-                << cell(rel_error(derivative<Forward<4>>(exp_fn, 1.0, h), e_at_one)) << ','
-                << cell(rel_error(derivative<Central<2>>(exp_fn, 1.0, h), e_at_one)) << ','
-                << cell(rel_error(derivative<Central<4>>(exp_fn, 1.0, h), e_at_one)) << ','
-                << cell(rel_error(derivative<Central<6>>(exp_fn, 1.0, h), e_at_one)) << ','
-                << cell(rel_error(derivative<Central<8>>(exp_fn, 1.0, h), e_at_one)) << ','
-                << cell(rel_error(derivative<Central<10>>(exp_fn, 1.0, h), e_at_one)) << '\n';
+            out << cell(h) << ','
+                << cell(rel_error(derivative<Forward<1>>(exp_fn, 1.0, { .step = h }), e_at_one)) << ','
+                << cell(rel_error(derivative<Forward<2>>(exp_fn, 1.0, { .step = h }), e_at_one)) << ','
+                << cell(rel_error(derivative<Forward<4>>(exp_fn, 1.0, { .step = h }), e_at_one)) << ','
+                << cell(rel_error(derivative<Central<2>>(exp_fn, 1.0, { .step = h }), e_at_one)) << ','
+                << cell(rel_error(derivative<Central<4>>(exp_fn, 1.0, { .step = h }), e_at_one)) << ','
+                << cell(rel_error(derivative<Central<6>>(exp_fn, 1.0, { .step = h }), e_at_one)) << ','
+                << cell(rel_error(derivative<Central<8>>(exp_fn, 1.0, { .step = h }), e_at_one)) << ','
+                << cell(rel_error(derivative<Central<10>>(exp_fn, 1.0, { .step = h }), e_at_one)) << '\n';
         }
     }
 
@@ -611,10 +612,10 @@ namespace {
         Minimum best_float;
         Minimum best_double;
         for (double const h : steps(0, -8)) {
-            auto const df = derivative<Central<2>>(expf_fn, 1.0f, static_cast<float>(h));
+            auto const df = derivative<Central<2>>(expf_fn, 1.0f, { .step = static_cast<float>(h) });
             std::optional<double> ef;
             if (df && std::isfinite(df->value)) ef = std::abs(static_cast<double>(df->value) - e_at_one) / e_at_one;
-            auto const ed = rel_error(derivative<Central<2>>(exp_fn, 1.0, h), e_at_one);
+            auto const ed = rel_error(derivative<Central<2>>(exp_fn, 1.0, { .step = h }), e_at_one);
             best_float.offer(h, ef);
             best_double.offer(h, ed);
             out << cell(h) << ',' << cell(ef) << ',' << cell(ed) << '\n';
@@ -633,10 +634,11 @@ namespace {
         auto out =
             csv(o, "step-error-orders", "h,n1,n2,n3,n4", "Central<2>, exp(x) at x = 1, N = 1 to 4, relative errors");
         for (double const h : steps(0, -13)) {
-            out << cell(h) << ',' << cell(rel_error(derivative<Central<2>, 1>(exp_fn, 1.0, h), e_at_one)) << ','
-                << cell(rel_error(derivative<Central<2>, 2>(exp_fn, 1.0, h), e_at_one)) << ','
-                << cell(rel_error(derivative<Central<2>, 3>(exp_fn, 1.0, h), e_at_one)) << ','
-                << cell(rel_error(derivative<Central<2>, 4>(exp_fn, 1.0, h), e_at_one)) << '\n';
+            out << cell(h) << ','
+                << cell(rel_error(derivative<Central<2>, 1>(exp_fn, 1.0, { .step = h }), e_at_one)) << ','
+                << cell(rel_error(derivative<Central<2>, 2>(exp_fn, 1.0, { .step = h }), e_at_one)) << ','
+                << cell(rel_error(derivative<Central<2>, 3>(exp_fn, 1.0, { .step = h }), e_at_one)) << ','
+                << cell(rel_error(derivative<Central<2>, 4>(exp_fn, 1.0, { .step = h }), e_at_one)) << '\n';
         }
     }
 
@@ -655,7 +657,7 @@ namespace {
             o, "step-scale", "h,error", "Central<2> on tanh((x - 1000) / 0.5) at x = 1000.2, N = 1, relative error");
         Minimum best;
         for (double const h : steps(1, -12)) {
-            auto const e = rel_error(derivative<Central<2>>(f, x, h), exact);
+            auto const e = rel_error(derivative<Central<2>>(f, x, { .step = h }), exact);
             best.offer(h, e);
             out << cell(h) << ',' << cell(e) << '\n';
         }
@@ -663,7 +665,7 @@ namespace {
         value(o, "ScaleDefaultStep", sig(cbrt_eps * x));
         value(o, "ScaleDefaultRelError", sig(*rel_error(derivative<Central<2>>(f, x), exact)));
         value(o, "ScaleFitStep", sig(cbrt_eps * w));
-        value(o, "ScaleFitRelError", sig(*rel_error(derivative<Central<2>>(f, x, cbrt_eps * w), exact)));
+        value(o, "ScaleFitRelError", sig(*rel_error(derivative<Central<2>>(f, x, { .step = cbrt_eps * w }), exact)));
         value(o, "ScaleBestStep", sig(best.h));
         value(o, "ScaleBestRelError", sig(best.error));
         // The model optimum h* = (S eps |f| / (P C |f'''|))^(1/3) with S = 1, P = 2, C = 1/6, as a check that
@@ -672,7 +674,7 @@ namespace {
         double const f3 = std::abs(-2 * s2 * (s2 - 2 * th * th)) / (w * w * w);
         value(o, "ScaleModelBestStep", sig(std::cbrt(dbl_eps * std::abs(th) / (2.0 / 6 * f3))));
         int calls = 0;
-        auto const r = derivative<Ridders>(Counted{ .fn = f, .calls = &calls }, x, w / 4);
+        auto const r = derivative<Ridders>(Counted{ .fn = f, .calls = &calls }, x, { .step = w / 4 });
         ridders_values(o, "ScaleRiddersUser", r, exact, calls);
         value(o, "ScaleRiddersUserStep", sig(w / 4));
         calls = 0;
@@ -688,15 +690,15 @@ namespace {
         double const exact = std::log(y) + 1;
         auto out = csv(o, "step-scale-small", "h,error", "Central<2> on y ln y at y = 1e-6, N = 1, relative error");
         for (double const h : steps(-5, -20))
-            out << cell(h) << ',' << cell(rel_error(derivative<Central<2>>(f, y, h), exact)) << '\n';
+            out << cell(h) << ',' << cell(rel_error(derivative<Central<2>>(f, y, { .step = h }), exact)) << '\n';
         double const cbrt_eps = nxx::math::root_epsilon<3, double>();
         auto const d = derivative<Central<2>>(f, y);
         value(o, "SmallDefaultStep", sig(cbrt_eps));
         value(o, "SmallDefaultStatus", d ? "finite" : "non-finite");
         value(o, "SmallFitStep", sig(cbrt_eps * y));
-        value(o, "SmallFitRelError", sig(*rel_error(derivative<Central<2>>(f, y, cbrt_eps * y), exact)));
+        value(o, "SmallFitRelError", sig(*rel_error(derivative<Central<2>>(f, y, { .step = cbrt_eps * y }), exact)));
         int calls = 0;
-        auto const r = derivative<Ridders>(Counted{ .fn = f, .calls = &calls }, y, y / 4);
+        auto const r = derivative<Ridders>(Counted{ .fn = f, .calls = &calls }, y, { .step = y / 4 });
         ridders_values(o, "SmallRiddersUser", r, exact, calls);
     }
 
@@ -900,7 +902,7 @@ namespace {
         double h = T0 / 32; // the library's default initial step for f': scale(x) / 32, exact
         for (std::size_t i = 0; i < levels; ++i, h = h / 2) {
             hs[i] = h;
-            auto const d = derivative<Central<2>>(H, T0, h);
+            auto const d = derivative<Central<2>>(H, T0, { .step = h });
             if (!d) {
                 o.fail("DS8: the base difference at level " + std::to_string(i) + " is not finite");
                 return;
@@ -1323,7 +1325,7 @@ namespace {
                 double const exact = study[c.fn].exact(N, c.x);
                 double const h0 = std::max(std::abs(c.x), 1.0) / divisor;
                 auto const covered_at = [&](double h) {
-                    auto const r = derivative<Ridders, N>(study[c.fn].fn, c.x, h);
+                    auto const r = derivative<Ridders, N>(study[c.fn].fn, c.x, { .step = h });
                     return r && r->abs_error && std::abs(r->value - exact) <= *r->abs_error;
                 };
                 quarter_covered += covered_at(h0 / 4) ? 1 : 0;
@@ -1903,9 +1905,9 @@ namespace {
         };
         double const exact = Hn(1);
         double const h = nxx::math::root_epsilon<3, double>() * T0;
-        auto const d = derivative(H, T0, h);
-        auto const d2 = derivative(H, T0, 2 * h);
-        auto const d0 = derivative(H, T0, h / 2);
+        auto const d = derivative(H, T0, { .step = h });
+        auto const d2 = derivative(H, T0, { .step = 2 * h });
+        auto const d0 = derivative(H, T0, { .step = h / 2 });
         auto const c4 = derivative<Central<4>>(H, T0);
         auto const r = derivative<Ridders>(H, T0);
         if (!d || !d2 || !d0 || !c4 || !r) {
@@ -1924,9 +1926,9 @@ namespace {
         auto const sine = [](double x) { return std::sin(x); };
         double const x = 1.5708;
         double const hs = nxx::math::root_epsilon<3, double>() * x;
-        auto const s = derivative(sine, x, hs);
-        auto const s2 = derivative(sine, x, 2 * hs);
-        auto const s0 = derivative(sine, x, hs / 2);
+        auto const s = derivative(sine, x, { .step = hs });
+        auto const s2 = derivative(sine, x, { .step = 2 * hs });
+        auto const s0 = derivative(sine, x, { .step = hs / 2 });
         if (!s || !s2 || !s0) {
             o.fail("E18: the sine derivatives failed");
             return;
@@ -2493,9 +2495,9 @@ namespace {
         Minimum best_eight;
         Minimum best_clean;
         for (double const h : steps(0, -13)) {
-            auto const c = rel_error(derivative<Central<2>>(exp_fn, 1.0, h), e_at_one);
-            auto const t = rel_error(derivative<Central<2>>(ten, 1.0, h), e_at_one);
-            auto const e8 = rel_error(derivative<Central<2>>(eight, 1.0, h), e_at_one);
+            auto const c = rel_error(derivative<Central<2>>(exp_fn, 1.0, { .step = h }), e_at_one);
+            auto const t = rel_error(derivative<Central<2>>(ten, 1.0, { .step = h }), e_at_one);
+            auto const e8 = rel_error(derivative<Central<2>>(eight, 1.0, { .step = h }), e_at_one);
             best_clean.offer(h, c);
             best_ten.offer(h, t);
             best_eight.offer(h, e8);
@@ -2510,11 +2512,13 @@ namespace {
         value(o, "NoiseEightDefaultRelError", sig(*rel_error(derivative<Central<2>>(eight, 1.0), e_at_one)));
         double const fit = std::cbrt(1e-8);
         value(o, "NoiseEightFitStep", sig(fit));
-        value(o, "NoiseEightFitRelError", sig(*rel_error(derivative<Central<2>>(eight, 1.0, fit), e_at_one)));
+        value(o, "NoiseEightFitRelError",
+            sig(*rel_error(derivative<Central<2>>(eight, 1.0, { .step = fit }), e_at_one)));
         value(o, "NoiseEightModelBestStep", sig(std::cbrt(3e-8)));
         value(o, "NoiseEightModelBestRelError", sig(std::pow(1e-8, 2.0 / 3)));
         value(o, "NoiseTenFitStep", sig(std::cbrt(1e-10)));
-        value(o, "NoiseTenFitRelError", sig(*rel_error(derivative<Central<2>>(ten, 1.0, std::cbrt(1e-10)), e_at_one)));
+        value(o, "NoiseTenFitRelError",
+            sig(*rel_error(derivative<Central<2>>(ten, 1.0, { .step = std::cbrt(1e-10) }), e_at_one)));
         int calls = 0;
         auto const r = derivative<Ridders>(Counted{ .fn = eight, .calls = &calls }, 1.0);
         ridders_values(o, "NoiseRidders", r, e_at_one, calls);
@@ -2636,7 +2640,7 @@ namespace {
         value(o, "SolverDefaultStep", sig(h_default));
         value(o, "SolverFitStep", sig(h_fit));
         value(o, "SolverDefaultRelError", sig(*rel_error(derivative<Central<2>>(f, Re), exact)));
-        value(o, "SolverFitRelError", sig(*rel_error(derivative<Central<2>>(f, Re, h_fit), exact)));
+        value(o, "SolverFitRelError", sig(*rel_error(derivative<Central<2>>(f, Re, { .step = h_fit }), exact)));
         value(o, "SolverModelFitRelError", sig(std::pow(eta, 2.0 / 3)));
         int calls = 0;
         auto const r = derivative<Ridders>(Counted{ .fn = f, .calls = &calls }, Re);
@@ -2646,7 +2650,8 @@ namespace {
         auto const fp = [eta](double re) { return friction_fixed_point(re, eta); };
         value(o, "SolverFixedPointNoise", sig(std::abs(fp(Re) - friction_exact(Re)) / friction_exact(Re)));
         value(o, "SolverFixedPointDefaultRelError", sig(*rel_error(derivative<Central<2>>(fp, Re), exact)));
-        value(o, "SolverFixedPointFitRelError", sig(*rel_error(derivative<Central<2>>(fp, Re, h_fit), exact)));
+        value(o, "SolverFixedPointFitRelError",
+            sig(*rel_error(derivative<Central<2>>(fp, Re, { .step = h_fit }), exact)));
         calls = 0;
         auto const rfp = derivative<Ridders>(Counted{ .fn = fp, .calls = &calls }, Re);
         ridders_values(o, "SolverFixedPointRidders", rfp, exact, calls);
@@ -2655,8 +2660,8 @@ namespace {
             "Central<2> on the Colebrook friction factor at Re = 1e5 from bisection and from fixed-point iteration, "
             "both to eta = 1e-10; relative errors against the implicit-function derivative; h in units of Re");
         for (double const h : steps(4, -4))
-            out << cell(h) << ',' << cell(rel_error(derivative<Central<2>>(f, Re, h), exact)) << ','
-                << cell(rel_error(derivative<Central<2>>(fp, Re, h), exact)) << '\n';
+            out << cell(h) << ',' << cell(rel_error(derivative<Central<2>>(f, Re, { .step = h }), exact)) << ','
+                << cell(rel_error(derivative<Central<2>>(fp, Re, { .step = h }), exact)) << '\n';
     }
 
     // ------------------------------------------------------------------------------------------------ DS22

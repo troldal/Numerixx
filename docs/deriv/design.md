@@ -6,11 +6,18 @@ module (the library, real types, the general test rules) is in `docs/design.md`;
 
 ## Derivatives (`deriv.hpp`)
 
-- One entry point, `derivative<M, N>(fn, x[, h])`, for every method M (the stencils, `Ridders`, `PHASE3_API.md`, and
-  its one-sided forms `ForwardRidders` and `BackwardRidders`, `PHASE5_API.md`) and every derivative order N from 1 to
-  4 (`PHASE4_API.md`); N defaults to 1, so `derivative<M>` is unchanged. The method concept `detail::method` is closed
-  (`stencil<M> || extrapolation<M>`), not a trait users could specialise. Each public overload forwards to one detail
-  function, which dispatches once with `if constexpr`.
+- One entry point, `derivative<M, N>(fn, x, options)`, for every method M (the stencils, `Ridders`, `PHASE3_API.md`,
+  and its one-sided forms `ForwardRidders` and `BackwardRidders`, `PHASE5_API.md`) and every derivative order N from
+  1 to 4 (`PHASE4_API.md`); N defaults to 1, so `derivative<M>` is unchanged. The method concept `detail::method` is
+  closed (`stencil<M> || extrapolation<M>`), not a trait users could specialise.
+- The options are `Options<T>`, an aggregate with one member, `std::optional<T> step`, filled by name at the call:
+  `derivative(fn, x, {.step = h})`; an empty step, and no third argument, is `default_step<M, N>(x)`
+  (`docs/PHASE10.1_API.md`, D-10 to D-12). The name leaves room for further members, so it is never initialised by
+  position. The step is no positional argument (D-13): removed, not deprecated, since no release shipped it, and
+  `derivative(fn, 1e-5, 1.0)` had the step and the point in an order nothing checked. One body,
+  `detail::derivative_with_options`, is behind the public overload, its twin for a coarse type (below) and
+  `derivative_of`'s callable: it checks x, takes the given step or `default_step<M, N>(x)`, and calls
+  `detail::derivative_with_step`, which checks the step and dispatches once with `if constexpr`.
 - The order is an integer or the scoped enum `order` (`order::second`, user decision), so the parameter is `auto N`:
   a scoped enum does not convert to `int`. `detail::valid_order<N>` accepts any integer type except `bool`, and
   `order`, from 1 to 4; it is converted to `int` once, below the public overloads. The cap is 4 (user decision): the
@@ -19,7 +26,7 @@ module (the library, real types, the general test rules) is in `docs/design.md`;
   `radix^(digits-1) < 10^7`) warns at compile time, for every method (user decisions: f'''' in Phase 4, f'' and f'''
   added in Phase 5, since float is not a good type for derivatives above the first). The median relative errors in
   float are 4e-4 to 2e-2 for f'' to f'''' with `Central<2>`, and 1e-5 to 1e-3 with `Ridders`. The mechanism is a twin
-  of each public overload, additionally constrained by `detail::noisy` and marked `[[deprecated]]`, which subsumption
+  of the public overload, additionally constrained by `detail::noisy` and marked `[[deprecated]]`, which subsumption
   selects; a
   deprecated helper inside the body was rejected, because its warning is reported inside the header, so a pragma at
   the call cannot silence it, and GCC and MSVC suppress it for a system-header include. `NUMERIXX_NO_PRECISION_WARNING`
@@ -89,11 +96,16 @@ module (the library, real types, the general test rules) is in `docs/design.md`;
   the rule. Every call is
   `std::invoke(fn, point)` with `point` a `T const` lvalue, exactly what the constraint promises: member-function
   pointers work, and so do callables that reject rvalues.
-- The default-step overload rejects a non-finite x before computing the step, so that it is an error value in
-  constant expressions too: the step would be NaN or infinite, and Clang rejects arithmetic that produces a NaN at
-  compile time.
-- The step parameter is `std::type_identity_t<T>`, so `T` is deduced from `x` alone and a `double` step converts to a
-  multiprecision `T`.
+- The one body rejects a non-finite x before it takes or computes the step, so that it is an error value in
+  constant expressions too: the default step would be NaN or infinite, and Clang rejects arithmetic that produces a
+  NaN at compile time.
+- The options parameter is `Options<std::type_identity_t<T>>`, so `T` is deduced from `x` alone and a braced `double`
+  step converts to a multiprecision `T`.
+- **A float step is given as a float** (`{.step = 1e-3f}`). A `double` literal for a float step narrows inside
+  `<optional>`, which MSVC cl reports (C4244, an error under its warnings-as-errors) and the other four compilers
+  do not, where the positional step warned on all five. A form that refused a `double` step for a float x would need
+  a member type other than `std::optional<T>`, which D-10 locks. `derivative_of(f, {.step = 1e-3})` warns nowhere:
+  the step is stored in S and converted explicitly (below).
 - Two-node rules (`Central<2>`, `Forward<1>`, `Backward<1>`, f' only) divide by the distance between the points
   actually evaluated, `x_hi - x_lo`, rather than by `(hi - lo) h`, so `Central<2>` is the Phase 1 central difference
   bit for bit. `Central<2>` for f'' likewise uses the actual offsets, `((f+ - f0) / h+ - (f0 - f-) / h-) /
@@ -115,9 +127,9 @@ module (the library, real types, the general test rules) is in `docs/design.md`;
   faster; the sensitivity grows with N.
 - `default_step<M, N>(x)` returns the step that `derivative<M, N>(fn, x)` uses (for an extrapolation method, the
   initial step), so a
-  caller can repeat a rule at 2h and h/2 or apply it by hand without rebuilding the formula. The overload without a
-  step calls it, so the two calls give the same result for every x: a non-finite x gives a non-finite step, and both
-  return `invalid_argument`.
+  caller can repeat a rule at 2h and h/2 or apply it by hand without rebuilding the formula. A call without a step
+  takes it from this function, so the call and the one with `{.step = default_step<M, N>(x)}` give the same result
+  for every x: a non-finite x gives `invalid_argument` from both.
 - The two-point difference is one helper, `detail::difference`, returning the value and the values and spacing for the
   rounding floor `(eps |f_lo| + eps |f_hi|) / (x_hi - x_lo)`; the two-node stencils and every f' Ridders level use it,
   as `detail::second_difference` serves `Central<2>` for f'' and the f'' Ridders levels. Their arithmetic is split from
@@ -129,7 +141,7 @@ module (the library, real types, the general test rules) is in `docs/design.md`;
 Added for `nxx::roots`' Newton and Halley (roots Milestone 2, Phase 3; `docs/roots/PHASE3_API.md`, user decisions
 P1, P4, P5).
 - `derivative_of<M, N>(fn)` returns a callable whose call at x is `derivative<M, N>(fn, x)` with the default step,
-  bit for bit. Its type is unspecified (`detail::DerivativeOf<M, N, G>`), as `std::bind_front`'s, so a second call
+  bit for bit. Its type is unspecified (`detail::DerivativeOf<M, N, G, S>`), as `std::bind_front`'s, so a second call
   operator (one that shares fn(x) with the caller) could be added later without a break.
 - It holds a decayed copy of fn, so it cannot dangle; `std::ref(fn)` shares a large or stateful fn. The call operator
   has an explicit object parameter, so fn is called with the callable's constness, as `std::bind_front`'s result
@@ -140,7 +152,22 @@ P1, P4, P5).
   at the user's line cannot silence it and a system-header include hides it (the reasons for the twin overloads). The
   documentation states float's accuracy above f'. A spike showed the call operator warning-free on all five
   toolchains with warnings as errors.
-- No step parameter: a step of one's own is a lambda around `derivative(fn, x, h)`.
+- **A step of one's own goes in the options**, `derivative_of<M, N>(fn, options)` (`docs/PHASE10.1_API.md`, D-14,
+  Q2 and Behaviour E; before, a lambda around the positional call). The callable stores a copy of fn and of an
+  `Options<S>`. S is the argument of an `Options<S>` the caller passes, and `long double` for a braced list or none:
+  the factory cannot know the type of x, and `long double` holds a braced step of every built-in type exactly. So
+  there are two spellings: `Options<T>{.step = h}` is the general one, for every type, a multiprecision step
+  included, and stores the step in T; the braced `{.step = h}` is the shorthand for a step of a built-in type. A
+  braced multiprecision step does not compile.
+- The call at x of type T is `derivative<M, N>(fn, x, {.step = T(h)})` for the stored step h, an empty step staying
+  empty, bit for bit: it runs the one body, never the public overloads (the bullet on the constraint, above). Beside
+  `derivative`'s two conditions the call operator requires `std::convertible_to<S const &, T>`, and it converts the
+  step explicitly. So it compiles exactly when `derivative(fn, x, {.step = s})` with an s of type S does, the failure
+  appears at the call, and no step is narrowed unless the caller named a narrower type; the explicit conversion
+  keeps a narrowing one (a `long double` step at a float x) from warning inside the header.
+- The same constraint holds where no options were given, since S is `long double` then too: for a T that a
+  `long double` does not convert to implicitly, the caller names the type, `derivative_of(fn, Options<T>{})`
+  (tests/test_callables.cpp).
 
 ## Ridders (`derivative<Ridders>`, `ForwardRidders`, `BackwardRidders`)
 
@@ -259,7 +286,8 @@ The one-sided methods:
   interpolation formula), and against published rows (Fornberg 1988, Chapra ch. 23). Run-time tolerances are `(C + 2S) eps^(p/(p+1))`:
   truncation plus rounding of fn's values and of the points, a bound that the measured errors stay 4 to 16 times
   below for double; `(C + 2S) eps^(p/(p+N))` for the N-th derivative.
-- The low-precision warning is tested by CTest cases that build a float f'' with warnings as errors, one per overload:
-  without silencing each must fail with the warning's text, and silenced at the call or by the macro it must build.
+- The low-precision warning is tested by CTest cases that build a float f'' with warnings as errors, one with a step
+  in the options and one with the default step: without silencing each must fail with the warning's text, and
+  silenced at the call or by the macro it must build.
   Tests that make deliberate float calls above f' silence them at the call (`tests/silence.hpp`), never inside a
   template, where GCC and MSVC report the warning.

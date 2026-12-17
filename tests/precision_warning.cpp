@@ -1,8 +1,8 @@
-// Compiled by the warning tests in CMakeLists.txt, never linked. A derivative above the first in float selects a
-// deprecated overload of derivative(): with warnings as errors the "warns_step" and "warns_default" cases (one per
-// overload, with a step and with the default step) must fail to build, while the "silenced" case (a pragma at the
-// calls) and the "macro" case (NUMERIXX_NO_PRECISION_WARNING) must build both. A first derivative in float and every
-// order in double never warn.
+// Compiled by the warning tests in CMakeLists.txt, never linked. A derivative above the first in float selects the
+// deprecated overload of derivative(): with warnings as errors the "warns_step" and "warns_default" cases (a call
+// with a step in the options, and one with the default step) must fail to build, while the "silenced" case (a pragma
+// at the calls) and the "macro" case (NUMERIXX_NO_PRECISION_WARNING) must build both. A first derivative in float and
+// every order in double never warn.
 
 #include <numerixx/deriv.hpp>
 
