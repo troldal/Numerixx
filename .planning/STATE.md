@@ -6,10 +6,10 @@ current_phase: "10.1"
 current_phase_name: API conformance with the C++ design guide
 status: executing
 stopped_at: Completed 10.1-02-PLAN.md
-last_updated: "2026-12-16T20:20:11.342Z"
+last_updated: "2026-12-17T08:48:17.916Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 10.1 execution started
-state_head: 5a6368bc7631eba5f40c248275eea3c7f05db6dd
+state_head: b7f398a13d34f0afb787a0f9b9f02781392874b8
 progress:
   total_phases: 6
   completed_phases: 0
@@ -30,7 +30,7 @@ published mathematics.
 
 ## Current Position
 
-Phase: 10.1 (API conformance with the C++ design guide) — EXECUTING
+Phase: 10.1 (API conformance with the C++ design guide) — READY TO EXECUTE
 Plan: 3 of 9
 Status: Ready to execute
 Last activity: 2026-12-16 — Phase 10.1 execution started
@@ -51,7 +51,7 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.1]: The API of Phase 10.1 is approved by the user (2026-12-16): docs/PHASE10.1_API.md, one document for the three modules (Q1), is the contract for Plans 03 to 09; Q1 to Q13 answered, twelve as recommended
 - [Phase 10.1]: Q8, against the recommendation: quadrature's fixed rules return std::expected<T, Failure<T>>, and the concept fixed_rule requires it (a break for rules of one's own written to Phase 3a's protocol); a fixed rule's Failure that holds a best becomes non_finite with best empty
 - [Phase 10.1]: In quadrature the reason a method or rule of one's own returns passes through unchanged, so "invalid_argument: fn was not called" holds for the library's methods only; Step 1 documents which reason means what, and a filter is deferred (backlog, Errors)
-- [Phase 10.1]: Plans 03 to 07 were written against draft 1 and contradict the approved API (Q8, Q9, Q10, Q12, Q13, Q2's long double): replan them before they run (deferred-items.md, item 3)
+- [Phase 10.1]: Plans 03 to 07 were written against draft 1 and contradict the approved API (Q8, Q9, Q10, Q12, Q13, Q2's long double); replanned 2026-12-17 against the approved document, checked by gsd-plan-checker in two rounds (deferred-items.md, item 3, resolved)
 
 ### Pending Todos
 

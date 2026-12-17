@@ -40,3 +40,12 @@ Found while executing a plan, outside its scope, and not fixed there.
    - Plan 07 tests each axiom (line 30); Q10 documents them and tests none.
    - Plan 04 follows Q4's and Q5's answers by reference and fills `best` from the caller's bracket, but does not
      plan Q4's second half: a reason the protocol does not allow becomes `invalid_step` (N4), with its test (Step 2).
+   **Resolved 2026-12-17**: Plans 03 to 07 were rewritten in place against the approved document, one plan per step,
+   each audited against every box of its step and the answers Q1 to Q13 (the fixed rules' `Failure<T>` and
+   `TanhSinh`'s refusals in Plan 03, the `invalid_step` filter and the driver's one `best` in Plan 04, the walk, the
+   shared check of a step, `not_converged` at the resolution of x, the negated `best` and the scratch harness in
+   Plan 05, the long double step behind the constrained call operator and the one body in Plan 06, the axioms
+   documented and not tested in Plan 07, and no plan creating `tests/nodiscard_warning.cpp`), with every cited line
+   number and `[HEAD=...]` baseline re-read from the tree at b7f398a, where `include/` and `tests/` equal 6210a6d;
+   Plan 09 gained the close's box on the deferred backlog entries and three points for the Codex review, and Plan 08
+   needed no change.
