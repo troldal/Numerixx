@@ -641,24 +641,41 @@ reworded where it names a refusal; and a grep that no public declaration returni
 a reason.
 
 **Step 1. quadrature: `invalid_argument`, the fixed rules' `Failure` and the reasons** (D-07, D-08, D-09, D-17, Q8)
-- [ ] The error rule in `docs/design.md` (Errors): the three entries and what each means
-- [ ] `error::invalid_argument`, `detail::name`, the four refusals of A; `integrate`'s local split in two; the
-      reasons of the D-17 table
-- [ ] The fixed rules (Q8): `fixed_rule` requires `std::expected<T, Failure<T>>`; `GaussLegendre<N>::apply` (with
+
+Done on 2026-12-17 in Plan 10.1-03, commits 39889a5 (the tracer), e14ed6c and 59ef21d (the ends, `TanhSinh`, the
+reasons: tests, then the header), 45f4543 and cfe1334 (the fixed rules: tests, then the header) and d351eba (the
+text). The line numbers in the boxes are those of 6210a6d.
+- [x] The error rule in `docs/design.md` (Errors): the three entries and what each means (39889a5)
+- [x] `error::invalid_argument`, `detail::name`, the four refusals of A; `integrate`'s local split in two; the
+      reasons of the D-17 table (39889a5: the entry, its name, the tolerances and the two locals; 59ef21d: the ends
+      and the reasons on the four forms with criteria and the nine members; cfe1334: a fixed rule's ends and the
+      reasons on its two forms and on `GaussLegendre<N>::apply`. `grep -c 'nodiscard("'` gives 16)
+- [x] The fixed rules (Q8): `fixed_rule` requires `std::expected<T, Failure<T>>`; `GaussLegendre<N>::apply` (with
       `detail::apply`) and the two `integrate` overloads return it; a `Failure` with a `best` from a rule of one's
       own becomes `non_finite`; every rule of one's own in the tests and the manual's example changes its return type
-- [ ] `TanhSinh`'s three refusals become `invalid_argument` (Q13), with the protocol's text on `exhausted` (254)
-- [ ] The method protocol's text says which reason means what (Q8): in the contracts of `fixed_rule` (4473-4482),
+      (cfe1334; `std::expected<T, error>` is written nowhere in the header)
+- [x] `TanhSinh`'s three refusals become `invalid_argument` (Q13), with the protocol's text on `exhausted` (254)
+      (59ef21d. The third, a large origin in constant evaluation, is reached and pinned with the capped type of
+      `tests/test_quadrature_infinite_capped.cpp`, origin 3 2^38 of a max of 2^40; no other tested type reaches it)
+- [x] The method protocol's text says which reason means what (Q8): in the contracts of `fixed_rule` (4473-4482),
       `estimating_method` (4505-4512) and `iterative_method` (4577-4586), and in `integrate`'s Errors (5387-5388,
       5452-5454). `invalid_argument`: what the method refuses before it calls fn, its own parameters included;
       `non_finite`: what the computation produced; `not_converged`: it ran out before its estimate met the request.
       The reason passes through unchanged, so the rule holds for a method of one's own only if the method keeps to
       it. 4510-4512 ("integrate() turns anything else into error::non_finite") is reworded to what the check does:
       with the new entry it would otherwise promise that a `Failure{invalid_argument}` without a `best` is changed
-- [ ] Tests (below); every caller in tests, demo and the manual's examples
-- [ ] The Doxygen comments, with the two sweeps (4440, 4517 and 5371 among the hits); `docs/quadrature/design.md`;
-      the docs build
-- [ ] The GCC test gate (`sh .planning/scripts/test.sh`)
+      (d351eba, comments only under `include/`)
+- [x] Tests (below); every caller in tests, demo and the manual's examples (e14ed6c, 45f4543 and the commits after
+      each: the refusals of the three methods, of a method of one's own and of the fixed rule in six types, each
+      with a counted fn at 0 calls and a constant twin whose fn cannot be called in a constant expression; the clamp;
+      the rules of one's own and the concept; the formatter. The quadrature cases: 77 test cases, 15,030 assertions,
+      all passing)
+- [x] The Doxygen comments, with the two sweeps (4440, 4517 and 5371 among the hits); `docs/quadrature/design.md`;
+      the docs build (sweep 1: 83 lines name `non_finite`, none for a refusal before fn; sweep 2: 32 declarations
+      return `std::expected`, 16 in `detail`, out by the phase's boundary, and 16 public, each with its reason.
+      `numerixx_docs` on the gcc preset: exit 0, "build succeeded" for the site and the PDF's LaTeX, no warning.
+      `lint_full` on clang-cl: no finding)
+- [x] The GCC test gate (`sh .planning/scripts/test.sh`): "100% tests passed out of 74" at d351eba
 - [ ] The user's approval
 
 **Step 2. roots: `Failure`, `best`, `invalid_argument`, the reasons** (D-03, D-04, D-05, D-07, D-08, D-09, D-17)
