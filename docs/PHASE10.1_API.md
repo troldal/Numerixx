@@ -969,7 +969,27 @@ statement, the decision D11, the roadmap and README's example).
       also under MSVC cl 19.52 (`.planning/scripts/msvc.bat cl`) and clang-cl 22: "100% tests passed out of 74"
       each, at d5fbe28. `lint` on clang-cl over the files d5fbe28 changes: no finding. Clang and Emscripten are
       left to the close)
-- [ ] The user's approval
+- [x] The user's approval ("approved", 2026-12-17, at the checkpoint of Plan 10.1-07; with it what the step added
+      beyond its lists: the run-time case `math: root_epsilon refuses an index below 2` beside the `static_assert`s;
+      the third entry of `docs/references.bib`, `ieee2019standard`; the `@par Reference` in the comment of
+      `nxx::real`, and the sentence on the constraint in the comment over `root_epsilon`; the markup of the approved
+      text; the two predicates of `tests/test_math.cpp` re-wrapped in d5fbe28; README's sentence on the tag in a
+      paragraph of its own; Task 2 as two commits, da2b812 and 2a70c76. Seven defaults were accepted with it, listed
+      below)
+
+Accepted by the user on 2026-12-17, with the approval of the step:
+- **The constraint is spelled `requires (N >= 2)`**, with the space, as this document approved it.
+- **The three entries of `docs/references.bib` stay `note = {UNVERIFIED}`.** The theorem numbers (Sterbenz, Theorem
+  4.3.1, p. 138; Higham, Theorem 2.5) are those of `docs/deriv-book/reviews/R1-evidence.md`, and the place where
+  Higham or IEEE 754-2019 states exact scaling by the radix and exact negation has not been read. The source check
+  at the phase's verification reads them; nothing was invented.
+- **No `zotero_key` now**: `zotero-researcher` adds one for each work that is in the Zotero library.
+- **`ieee2019standard` stays**, as the third entry beside the two that Q10 asks for.
+- **Its key keeps that name**: a corporate author, so the first word of the title after the institute's name.
+- **The run-time case `math: root_epsilon refuses an index below 2` stays**, beside the `static_assert`s.
+- **Deferred item 9** (the sentence on cl in `derivative`'s "Constant evaluation" paragraph) **and
+  `docs/deriv/WALKTHROUGH.md`, line 525**, which shows the positional step (deferred item 6), stay deferred: this
+  step changed neither `deriv.hpp` nor the walkthrough.
 
 **The close** (D-20)
 - [ ] The five toolchains (`sh .planning/scripts/check-toolchains.sh`), `lint_full` and `lint_cppcheck`
