@@ -137,8 +137,9 @@ A call with a method that estimates its error returns a `std::expected`: either 
 bound its error, since a narrow peak between the points goes unseen. Compare it with the accuracy you need before you
 rely on `value` ([Working with Numerixx](../basics.md#what-a-result-holds) says how to read a result).
 
-A failure has a `reason`, {cpp:enumerator}`nxx::quadrature::error::non_finite` or
-{cpp:enumerator}`nxx::quadrature::error::not_converged`, and, where the method ran out of work, its `best` estimate.
+A failure has a `reason`, {cpp:enumerator}`nxx::quadrature::error::invalid_argument`,
+{cpp:enumerator}`nxx::quadrature::error::non_finite` or {cpp:enumerator}`nxx::quadrature::error::not_converged`, and,
+where the method ran out of work, its `best` estimate.
 The integral of $1/x$ over $[0, 1]$ is infinite:
 
 ```{literalinclude} ../examples/quadrature_overview.cpp

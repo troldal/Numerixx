@@ -4495,6 +4495,11 @@ namespace nxx::quadrature {
      *   Return a finite value or a Failure without a best; integrate() turns a value that is not finite, and a
      *   Failure that holds a best, into error::non_finite. The rule's parameters are its own to check. Exceptions,
      *   fn's and your rule's own, pass through integrate() unchanged.
+     * - **The reason of a Failure you return:** error::invalid_argument for what you refuse before you call fn, your
+     *   own parameters included; error::non_finite for what your computation produced; error::not_converged, from a
+     *   method with an estimate, where it ran out of work before its estimate met the request. integrate() checks
+     *   your result, never your reason, which passes through unchanged. So that invalid_argument means "fn was not
+     *   called" holds for your method only if your method keeps to it.
      *
      * A type that is both a fixed rule and a method with an estimate is outside the contract.
      *
@@ -4524,9 +4529,11 @@ namespace nxx::quadrature {
      *   caller gave it (it enters only a maximum), possibly both 0.
      * - **Required of you:** end for every criteria you can be given, both tolerances 0 included, by a cap or a
      *   floor of your own. Return an Integral with a finite value and a finite abs_error that is not negative, or a
-     *   Failure: non_finite without a best, or not_converged with or without one; integrate() turns anything else
-     *   into error::non_finite. abs_error estimates |value - exact| and covers the rounding of your own sum; a
-     *   success means that your stop test against max(abs_tol, rel_tol |value|), or your floor, was met.
+     *   Failure, which may hold a best only beside not_converged. integrate() checks that much and no more: a value
+     *   or an estimate that is not finite, a negative estimate, and a best beside a reason other than not_converged
+     *   become error::non_finite without a best; any other Failure passes through unchanged. abs_error estimates
+     *   |value - exact| and covers the rounding of your own sum; a success means that your stop test against
+     *   max(abs_tol, rel_tol |value|), or your floor, was met.
      * - **Infinite ends, if you opt in:** a method that declares `static constexpr bool infinite_ends = true;`, as
      *   TanhSinh does, may also receive a = -inf, b = +inf or both, always a < b after integrate()'s ordering. Then
      *   b - a and a / 2 + b / 2 are not finite: do not form them, and do not call fn at an infinite end. Without the
@@ -4599,6 +4606,8 @@ namespace nxx::quadrature {
      *   constant evaluation reaches the compiler's limit. settle refines `step` without taking a step, leaves `ready`
      *   and `exhausted` as they are, and gives the same step when called twice as when called once. `attainable` is
      *   an error your method can certify.
+     * - **A Failure from start, advance or settle** ends the integration: its reason as for fixed_rule, its best as
+     *   for estimating_method.
      * - **Infinite ends, if you opt in:** as for estimating_method.
      *
      * A type that is both an iterative method and a method of another kind is outside the contract.
@@ -5431,7 +5440,8 @@ namespace nxx::quadrature {
      * - error::non_finite if fn returns a value that is not finite at a point of the rule, or the sum overflows: keep
      *   the interval inside fn's domain.
      * - error::non_finite if a rule of your own returns a value that is not finite, or a Failure that holds a best.
-     *   Any other Failure that your rule returns passes through unchanged.
+     *   Any other Failure that your rule returns passes through unchanged, its reason included: fixed_rule says what
+     *   each reason is for.
      *
      * @par Complexity
      * The rule's own: see GaussLegendre.
@@ -5499,7 +5509,7 @@ namespace nxx::quadrature {
      *   Errors list the ways it runs out, and say whether the Failure holds a best.
      * - error::non_finite if a method of your own breaks the contract of its concept: a value or an estimate that is
      *   not finite, a negative estimate, or a best beside any reason but not_converged. Any other Failure that
-     *   your method returns passes through unchanged.
+     *   your method returns passes through unchanged, its reason included: fixed_rule says what each reason is for.
      *
      * @par Complexity
      * The method's own: see its Complexity. Every library method ends, at its cap if not before. Which points fn is

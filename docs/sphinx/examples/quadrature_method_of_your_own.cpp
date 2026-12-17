@@ -115,7 +115,12 @@ int main(int /*argc*/, char **argv)
     if (!(qd::integrate(Simpson{}, counted, 0.5, 0.5) == 0.0 && calls == 0)) return 5;
     double const inf = std::numeric_limits<double>::infinity();
     qd::Failure<double> const refused{qd::error::invalid_argument, std::nullopt};
-    if (!(qd::integrate(Simpson{}, counted, 0.0, inf) == std::unexpected(refused) && calls == 0)) return 6;
+    int refused_calls = 0;
+    auto const never_called = [&refused_calls](double x) {
+        ++refused_calls;
+        return x;
+    };
+    if (!(qd::integrate(Simpson{}, never_called, 0.0, inf) == std::unexpected(refused) && refused_calls == 0)) return 6;
     // "A value that is not finite becomes non_finite": 1/x has 1/0 = inf at the end a = 0, which Simpson evaluates.
     // A fixed rule's Failure holds no best.
     qd::Failure<double> const broken{qd::error::non_finite, std::nullopt};

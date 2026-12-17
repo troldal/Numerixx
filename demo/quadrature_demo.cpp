@@ -75,8 +75,8 @@ int main()
          0.0, 1.0, std::numbers::e - 1.0, { .rel_tol = 1e-12 });
 
     // 4. Infinite intervals: TanhSinh alone takes an infinite end, by exp-sinh on a half line and sinh-sinh on the
-    //    line; every other method returns non_finite. The maps centre at 0 or at the finite end at scale 1: a peak
-    //    far from there is split at the peak, or shifted into fn.
+    //    line; every other method returns invalid_argument. The maps centre at 0 or at the finite end at scale 1:
+    //    a peak far from there is split at the peak, or shifted into fn.
     std::println("\nInfinite intervals, by TanhSinh:");
     double const inf = std::numeric_limits<double>::infinity();
     show<qd::TanhSinh>("x^2 e^-x on [0, inf)", [](double x) { return x * x * std::exp(-x); }, 0.0, inf, 2.0);

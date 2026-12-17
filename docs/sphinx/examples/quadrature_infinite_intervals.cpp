@@ -125,8 +125,8 @@ a = 1e+15: error 1.2e-03, abs_error 7.9e-02
     // The line and the half line: within their estimates.
     if (!(std::abs(line->value - pi) <= line->abs_error && std::abs(half->value - pi / 2.0) <= half->abs_error))
         return 3;
-    // "Every other method, Romberg and GaussLegendre<N> included, returns non_finite: it compiles, and fails at run
-    // time".
+    // "Every other method returns invalid_argument for an infinite end. The call compiles and fails when it runs":
+    // the default, Romberg and GaussLegendre<N>.
     auto const romberg = qd::integrate<qd::Romberg>(lorentz, 0.0, inf);
     auto const gauss = qd::integrate<qd::GaussLegendre<10>>(lorentz, 0.0, inf);
     if (!(k.error().reason == qd::error::invalid_argument && !k.error().best && !romberg

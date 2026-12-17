@@ -29,8 +29,8 @@ whole line $x = \sinh u$ (the *sinh-sinh* map). Equal steps in $t$ then become p
 faster than exponentially, and the decay of $f$ there makes the far terms negligible. The method still never evaluates
 $f$ at infinity itself.
 
-Every other method returns {cpp:enumerator}`nxx::quadrature::error::non_finite` for an infinite end. The call compiles
-and fails when it runs:
+Every other method returns {cpp:enumerator}`nxx::quadrature::error::invalid_argument` for an infinite end. The call
+compiles and fails when it runs:
 
 ```{literalinclude} ../examples/quadrature_infinite_intervals.cpp
 :start-after: // <others>

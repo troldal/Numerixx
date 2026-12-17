@@ -21,7 +21,7 @@ Python implementations of the methods, written from their specifications and kep
   stops at $f(0)$, while the C++ evaluates $f(a)$ and $f(b)$ before it checks them: 2 evaluations, from its definition.
 
 The other entries follow from the definitions: `GaussLegendre<N>` evaluates `fn` $N$ times, and a method without
-infinite ends returns `non_finite` for one before it calls `fn`.
+infinite ends returns `invalid_argument` for one before it calls `fn`.
 
 `docs/sphinx/examples/quadrature_costs.cpp` asserts each entry. The entries hold for `fn` written with `+ - * /` and
 `std::sqrt`, on x86-64 and WebAssembly builds that do not fuse a multiplication and an addition into one instruction.
@@ -83,13 +83,13 @@ $1 / (1 + x^2)$ on $(-\infty, \infty)$, whose integral is $\pi$:
 
 | Method | Evaluations | Error | Estimate | Status |
 |---|---|---|---|---|
-| `GaussKronrod<15>` | 0 | - | - | non_finite |
+| `GaussKronrod<15>` | 0 | - | - | invalid_argument |
 | `TanhSinh` | 133 | 0 | 3.5e-14 | ok |
-| `Romberg` | 0 | - | - | non_finite |
-| `GaussLegendre<10>` | 0 | - | - | non_finite |
+| `Romberg` | 0 | - | - | invalid_argument |
+| `GaussLegendre<10>` | 0 | - | - | invalid_argument |
 
 Only `TanhSinh` takes an infinite end. The other methods return
-{cpp:enumerator}`nxx::quadrature::error::non_finite` without calling `fn` ([Infinite
+{cpp:enumerator}`nxx::quadrature::error::invalid_argument` without calling `fn` ([Infinite
 intervals](infinite-intervals.md)).
 
 In every table, each estimate is larger than the method's actual error. That is the usual case, not a guarantee: an

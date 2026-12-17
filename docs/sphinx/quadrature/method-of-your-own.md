@@ -34,7 +34,7 @@ that you set when you call:
 
 The member function `apply` is the whole method. It is a template over the real type `T`, so the same rule works in
 `float`, `double` or a multiprecision type, and over the function's type `F`. It must be `const` and return exactly
-`std::expected<T, qd::error>`. It takes `fn` as `F &`, a reference to something it may call: `integrate` passes your
+`std::expected<T, qd::Failure<T>>`. It takes `fn` as `F &`, a reference to something it may call: `integrate` passes your
 function as an lvalue, and a plain function as a pointer to it. The `static_assert` below the type checks it against the
 concept where it is defined: if a requirement is missed, the compiler names it there, rather than at a call of
 `integrate` far away. The concept has a third parameter, the type of `fn`, which defaults to a pointer to a plain
@@ -51,7 +51,8 @@ headers:
 `integrate` does part of the work before it calls `apply`, and relies on `apply` for the rest. What `apply` is given:
 
 - The ends in order, $a < b$, both finite. `integrate` returns the negated integral for reversed ends, 0 without calling
-  `apply` for equal ones, and {cpp:enumerator}`nxx::quadrature::error::non_finite` for an end that is infinite or NaN.
+  `apply` for equal ones, and {cpp:enumerator}`nxx::quadrature::error::invalid_argument` for an end that is infinite or
+  NaN.
   The ends may still be extreme: $b - a$ can overflow on $[-\text{max}, \text{max}]$, which is why `Simpson` checks the
   width first.
 - `fn`, valid for this call only. Call it with an argument of type `T` and convert its result with `T(...)`: `fn` may
@@ -60,7 +61,7 @@ headers:
 What `apply` must do:
 
 - Evaluate `fn` only at points of $[a, b]$. A point computed as $a + t h$ can round past $b$, so `Simpson` clamps it.
-- Return a value or an error. A value that is not finite is turned into `non_finite` by `integrate`, so you need not
+- Return a value or a `Failure` with no `best`. A value that is not finite is turned into `non_finite` by `integrate`, so you need not
   check each value of `fn`. Exceptions that `fn` throws pass through.
 
 `Simpson` is a plain aggregate: a member with a default, set by name where you call, so that `Simpson{}` has 10 panels

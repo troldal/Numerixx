@@ -177,13 +177,19 @@ not_converged after 10 steps and 5159 evaluations
 
     // Each check states what must hold, so that a NaN, which fails every comparison, fails it.
     double const ln2 = std::numbers::ln2;
-    // "invalid_argument means that the call was refused before fn was called: a tolerance that is negative or not
-    // finite": no best, and fn not called, for a negative and for an infinite rel_tol.
+    // "invalid_argument means that the call was refused before fn was called: an end that is NaN, an infinite end
+    // for any method but TanhSinh, or a tolerance that is negative or not finite": no best, and fn not called, for a
+    // negative and for an infinite rel_tol, and for a NaN and an infinite end.
+    qd::Failure<double> const rule{qd::error::invalid_argument, std::nullopt};
+    int calls = 0;
+    auto const never_called = [&calls](double x) { ++calls; return 1.0 / x; };
     for (double const bad : {-1.0, inf}) {
-        int calls = 0;
-        auto const refused = qd::integrate([&calls](double x) { ++calls; return 1.0 / x; }, 1.0, 2.0, {.rel_tol = bad});
-        qd::Failure<double> const rule{qd::error::invalid_argument, std::nullopt};
+        auto const refused = qd::integrate(never_called, 1.0, 2.0, {.rel_tol = bad});
         if (!(!refused && refused.error() == rule && calls == 0)) return 17;
+    }
+    for (double const end : {std::numeric_limits<double>::quiet_NaN(), inf}) {
+        auto const refused = qd::integrate(never_called, 1.0, end);
+        if (!(!refused && refused.error() == rule && calls == 0)) return 18;
     }
     // The noisy run's best: "here within its abs_error alone" (2.0e-12 against 3.4e-12); "what you can count on is
     // abs_error plus the noise's bound, 1e-10 times the integral of |f|, about 7e-11 in all".

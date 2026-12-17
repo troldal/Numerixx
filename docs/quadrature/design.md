@@ -66,7 +66,8 @@ specification and evidence in `PHASE<n>_API.md`.
   status. It also gives Romberg's exactly 0 result on reversed ends the sign -0, as Gauss-Kronrod's already had (the
   independent review; -0 == 0).
 - **Checked results** (Q5): in every build, a value that is not finite, an estimate that is not finite or negative,
-  or a best with `non_finite`, is returned as `non_finite`; the library's methods never trip it.
+  or a best beside a reason other than `not_converged` (since Phase 10.1 also any best of a fixed rule), is returned
+  as `non_finite`; the library's methods never trip it.
 - **Observing** (Q14): `observer(o)` wraps o, so that the overloads are told apart by type, never by calling an
   argument on trial (a bare callable broke a call with a generic lambda as fn, `bare_observer.cpp`). `o(step)` after
   the start and after each step, for the ends in order; the observed method shares its state, so the run is the same
@@ -78,14 +79,37 @@ specification and evidence in `PHASE<n>_API.md`.
   1 and 2's other loops are unchanged.
 - Both ends deduce T; criteria as `Criteria<std::type_identity_t<T>>`. fn as in every module (`nxx::detail::callable`).
 - `Integral<T>{value, abs_error}`, `Failure<T>{reason, best}` (best present for `not_converged`),
-  `Criteria<T>{abs_tol = 0, rel_tol = sqrt(eps)}`, `error{non_finite, not_converged}`; `error` and `Failure` format as
-  the enumerator's name (Q7), through one `detail::name`.
+  `Criteria<T>{abs_tol = 0, rel_tol = sqrt(eps)}`, `error{non_finite, not_converged, invalid_argument}`; `error` and
+  `Failure` format as the enumerator's name (Q7), through one `detail::name`.
+- **The errors by what they mean** (Phase 10.1, Step 1, `docs/PHASE10.1_API.md`, approved 2026-12-16; the rule for
+  every module is in `docs/design.md`, Errors):
+  - `invalid_argument` is everything refused before fn is called (D-07, D-08): a tolerance that is negative or not
+    finite, an end that is NaN, an infinite end for a method that takes none, a fixed rule's end that is not finite,
+    and `TanhSinh`'s three refusals (Q13): no point of T strictly inside the interval, a half line whose centre a + 1
+    or b - 1 rounds onto its end, and, in constant evaluation only, a half line with an origin above max / 2. The
+    three are returned from the method's start, so an observer gets no report (before, the first two were
+    `not_converged` with one exhausted report, and the third `non_finite`). `non_finite` is what the computation
+    produced; `not_converged` is unchanged.
+  - The clamp is kept (D-09): a tolerance that is finite and not negative is never refused; `rel_tol` above 1 is
+    taken as 1.
+  - The fixed rules fail with a `Failure<T>` whose best is always empty (Q8): `fixed_rule` requires
+    `std::expected<T, Failure<T>>` of `apply`, and `GaussLegendre<N>::apply` and the two fixed-rule forms of
+    `integrate` return it. This amends the method protocol of Phase 3a (the first item of this list): a rule written
+    with the enumeration as its error type no longer models the concept. A `Failure` from a rule that holds a best is
+    a broken result, `non_finite`, so no best of a fixed rule is negated for b < a.
+  - The reason a method or rule of one's own returns passes through unchanged (Q8): `integrate` checks its result,
+    never its reason. So "`invalid_argument`: fn was not called" holds for the library's methods, and for a method of
+    one's own only if it keeps to it; the concepts' comments say what each reason is for. A filter is deferred
+    (`docs/PHASE10.1_API.md`, Deferred).
+  - `[[nodiscard("...")]]` with a reason on every public declaration that returns `std::expected` (D-17): the six
+    forms of `integrate`, `GaussLegendre<N>::apply`, and `start`, `advance` and `settle` of `Romberg`,
+    `GaussKronrod<N>` and `TanhSinh`. No test builds a discarded call to see the warning (Q9).
 
 ## Behaviour
 
-- **Validation, in order** (A): the tolerances (a method with an estimate; negative or not finite: `non_finite`, then
-  `rel_tol` clamped to at most 1), the ends (NaN, or infinite for a method that does not take infinite ends:
-  `non_finite`), a == b (0, or `{0, 0}`, without calling
+- **Validation, in order** (A): the tolerances (a method with an estimate; negative or not finite:
+  `invalid_argument`, then `rel_tol` clamped to at most 1), the ends (NaN, or infinite for a method that does not take
+  infinite ends: `invalid_argument`; both were `non_finite` before Phase 10.1), a == b (0, or `{0, 0}`, without calling
   fn). b < a negates: since Phase 3a in `integrate`, which passes the method a < b (it was the signed scale's).
 - **The interval** (`detail::Interval`, built once by `detail::interval_of` and used by both methods): the nodes
   `c + hw u`, c = a / 2 + b / 2, hw = b / 2 - a / 2 (no overflow on [-max, max]), each clamped into
@@ -557,8 +581,8 @@ Built in three steps (`PHASE3B_API.md` Q2): exp, the tables in pieces, the metho
   sum, L1 likewise; the tail rule comp < eps; the end term by how the side ended (0 after pruning; geometric after a
   value not finite or at the table's end, D1; the sliver W at the last kept value and the power-law excess after
   rounding, from ratios where a product d |y| lies below min(): the independent review); the reported value V_k = R_k + the slivers (D3); the estimate max(|V_k - V_(k-1)|, F_k) plus the end
-  terms; attainable 2 F_k, F_k with the slivers' sizes; ready from level 4; exhausted at level 9, or at the start where
-  no point is strictly inside.
+  terms; attainable 2 F_k, F_k with the slivers' sizes; ready from level 4; exhausted at level 9. Where no point is
+  strictly inside, the start refuses the interval with `invalid_argument` (Phase 10.1, Q13; before, an exhausted step).
 - **The side's state** (`detail::Side`): its cut and kind, the outermost kept point (the centre at first), the kept
   point with the largest t below it (the geometric term's Tp), the kept point with the largest t farther from the end
   (the power law's second point), updated as points are kept, and W, kept while the side is uncut or cut by rounding.
@@ -864,8 +888,9 @@ double unless noted, with where each was measured:
     outcome alternates between that, a best below its error and a false success; from about 1,600 every run is a
     false success (ok, 0). Split at 1e3, each half of e^-(x - 1e3)^2 is ok in 85.
   - A half line far from 0: a = 1e10, ok +- 1.1e-6; a = 1e15, ok +- 0.094, far above the request; from |a| about 1e16
-    the map's centre a + 1 rounds onto a, and the method stops without evaluating fn (points of the map still lie
-    inside, a + 230 at t = 2 for a = 1e17: the independent review of Phase 5, reproduced).
+    the map's centre a + 1 rounds onto a, and the method stops without evaluating fn, with `invalid_argument` since
+    Phase 10.1 (points of the map still lie inside, a + 230 at t = 2 for a = 1e17: the independent review of Phase 5,
+    reproduced).
   - A narrow feature on the line, e^-(x / 1e-3)^2: an honest not_converged in 33 evaluations, substituted ok in 99. A
     wide one, e^(-x / L) on [0, inf): 81 to 868 evaluations for L from 1e-2 to 1e6.
   - Values not finite: x^k e^-x is ok up to k = 50 in double and 16 in float, non_finite beyond.

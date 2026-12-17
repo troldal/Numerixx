@@ -654,7 +654,7 @@ TEST_CASE_TEMPLATE("quadrature: gauss: failures in six types", T, float, double,
     CHECK(qd::integrate<rule>(fn, T(0), T(3)).has_value());
     CHECK(calls == 4); // the rule's N evaluations: fn is called once the ends are accepted
 
-    auto const nan_at_a_node = [nan](T const &) { return nan; };
+    auto const nan_at_a_node = [](T const &) { return T(std::numeric_limits<T>::quiet_NaN()); };
     auto const overflowing = [](T const &) { return T((std::numeric_limits<T>::max)()); };
     CHECK(qd::integrate<rule>(nan_at_a_node, T(0), T(1)) == broken);
     CHECK(qd::integrate(rule{}, overflowing, T(0), T(3)) == broken);
