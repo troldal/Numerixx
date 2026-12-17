@@ -93,7 +93,7 @@ Newton, forward difference, from 1e-13: 1.000000e-12
 
     // Newton's first step from 20 is -(ln 20 - 1) / (1/20) = -39.9, to x = 20 - 20 (ln 20 - 1) = -19.9146, where fn
     // is NaN: the lowest point it evaluates.
-    if (!(newton == std::unexpected(rt::error::non_finite))) return 1;
+    if (newton || newton.error().reason != rt::error::non_finite) return 1;
     double lowest = 20.0;
     (void)rt::solve<rt::Newton>(
         [&](double x) {
@@ -130,7 +130,7 @@ Newton, forward difference, from 1e-13: 1.000000e-12
     // The stencil: not_converged from the guess. In the bracket, the root 1e-12 within abs_error + c: the computed
     // sign change is where fl(x / 1e-12) crosses 1, and that quotient rounds by half an ulp of 1 (1.1e-16), so within
     // 1.1e-16 * 1e-12 = 1.1e-28 of the double 1e-12, which fn and the check share; at most an ulp of x, 2e-28.
-    if (!(from_guess == std::unexpected(rt::error::not_converged))) return 5;
+    if (from_guess || from_guess.error().reason != rt::error::not_converged) return 5;
     if (!in_bracket || !(std::abs(in_bracket->value - 1e-12) <= in_bracket->abs_error + 2e-28)) return 6;
     if (!(in_bracket->abs_error <= 2 * (std::numeric_limits<double>::denorm_min() + 2 * eps * in_bracket->value)))
         return 7;
@@ -150,7 +150,8 @@ Newton, forward difference, from 1e-13: 1.000000e-12
         return std::sqrt(x) - 1e-6;
     };
     auto const steep_slope = nxx::deriv::derivative_of<nxx::deriv::Forward<2>>(steep);
-    if (!(rt::solve<rt::Newton>(steep, steep_slope, 2e-12) == std::unexpected(rt::error::non_finite))) return 20;
+    auto const steep_guess = rt::solve<rt::Newton>(steep, steep_slope, 2e-12);
+    if (steep_guess || steep_guess.error().reason != rt::error::non_finite) return 20;
     auto const steep_bracket = rt::solve<rt::Newton>(steep, steep_slope, rt::Bracket{.lower = 0.0, .upper = 1e-11});
     if (!steep_bracket || !(std::abs(steep_bracket->value - 1e-12) <= steep_bracket->abs_error + 8e-28)) return 21;
 

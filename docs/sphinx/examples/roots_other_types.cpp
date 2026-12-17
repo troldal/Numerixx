@@ -30,7 +30,7 @@ namespace {
     // Within abs_error + c of sqrt(2), and abs_error <= 2 tol(value), in T. c = eps sqrt(2): x * x rounds by half an
     // ulp of 2 (eps) over |f'| = 2.83, plus half an ulp of sqrt(2) for a reference held in T (0.7 eps).
     template<typename T>
-    bool accurate(std::expected<rt::Root<T>, rt::error> const &r, T const &reference)
+    bool accurate(std::expected<rt::Root<T>, rt::Failure<T>> const &r, T const &reference)
     {
         using std::abs;
         if (!r) return false;
@@ -129,7 +129,8 @@ int main(int /*argc*/, char **argv)
         ++calls;
         return std::pair{(x * x - 2.0) * x + 2.0, 3.0 * x * x - 2.0};
     };
-    if (!(rt::solve<rt::Newton>(cycle, 0.0) == std::unexpected(rt::error::not_converged))) return 6;
+    auto const cycled = rt::solve<rt::Newton>(cycle, 0.0);
+    if (cycled || cycled.error().reason != rt::error::not_converged) return 6;
     static_assert(1 + 4 * std::numeric_limits<double>::digits == 213);
     if (!(calls == 213)) return 8;
     return 0;

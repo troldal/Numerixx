@@ -14,7 +14,9 @@ namespace rt = nxx::roots;
 // </includes>
 // clang-format on
 
+#include <expected>
 #include <limits>
+#include <optional>
 
 namespace {
 
@@ -98,7 +100,8 @@ int main()
     // "kepler(E) is close to 0": |fn(value)| <= max |f'| (1.5) times the distance to the exact root, plus fn's own
     // rounding (2.2e-16).
     if (!(std::abs(kepler(r->value)) <= 1.5 * (r->abs_error + c) + 2.2e-16)) return 4;
-    // [2, 3] lies above the root: fn > 0 at both ends.
-    if (!(wrong.error() == rt::error::no_sign_change)) return 5;
+    // [2, 3] lies above the root: fn > 0 at both ends. No bracket was checked, so the failure holds no best.
+    if (!(wrong == std::unexpected(rt::Failure<double>{.reason = rt::error::no_sign_change, .best = std::nullopt})))
+        return 5;
     return 0;
 }

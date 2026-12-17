@@ -59,7 +59,7 @@ int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-com
     // <or-else>
     // Newton from a guess; if it fails, Brent in a bracket.
     auto const fdf = [](double t) { return std::pair{t * t - 2.0, 2.0 * t}; };
-    auto const s = rt::solve<rt::Newton>(fdf, 0.0).or_else([&](rt::error) {
+    auto const s = rt::solve<rt::Newton>(fdf, 0.0).or_else([&](rt::Failure<double> const &) {
         return rt::solve<rt::Brent>(fn, rt::Bracket{0.0, 2.0});
     });
     if (s) std::println("s = {:.6f}", s->value);
@@ -111,7 +111,8 @@ no integral: not_converged, best 31.5
         return rt::solve<rt::Brent>(fn, b);
     });
     if (!r || !(x == r->value) || !(std::abs(x - sqrt2) <= r->abs_error + 8e-17 + 1.2e-16)) return 2;
-    if (!(rt::solve<rt::Newton>(fdf, 0.0) == std::unexpected(rt::error::not_converged))) return 3;
+    auto const newton = rt::solve<rt::Newton>(fdf, 0.0);
+    if (newton || newton.error().reason != rt::error::not_converged) return 3;
     if (!s || !(std::abs(s->value - sqrt2) <= s->abs_error + 8e-17 + 1.2e-16)) return 4;
     // Ridders' estimate covers its error from -1/4; the central difference is within its model's 1e-10.
     if (!d || !d->abs_error || !(std::abs(d->value + 0.25) <= *d->abs_error)) return 5;

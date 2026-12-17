@@ -45,7 +45,7 @@ int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-com
     // <recover>
     // x^3 - 2x + 2 and its derivative: Newton from 0 cycles between 0 and 1.
     auto const fdf = [](double x) { return std::pair{(x * x - 2.0) * x + 2.0, 3.0 * x * x - 2.0}; };
-    auto const r = rt::solve<rt::Newton>(fdf, 0.0).or_else([&](rt::error) {
+    auto const r = rt::solve<rt::Newton>(fdf, 0.0).or_else([&](rt::Failure<double> const &) {
         return rt::search(fdf, 0.0).and_then([&](rt::Bracket<double> const &b) {
             return rt::solve<rt::Brent>(fdf, b);
         });
@@ -54,7 +54,7 @@ int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-com
 
     // <react>
     if (!r) {
-        switch (r.error()) {
+        switch (r.error().reason) {
         case rt::error::no_sign_change:
             std::println("no sign change: widen the bracket, or search from a guess");
             break;
@@ -105,7 +105,8 @@ not_converged after 213 steps
         return 8;
 
     // Newton alone from 0 gives not_converged (Phase 2's prototype: 213 evaluations, its cap).
-    if (!(rt::solve<rt::Newton>(fdf, 0.0) == std::unexpected(rt::error::not_converged))) return 1;
+    auto const alone = rt::solve<rt::Newton>(fdf, 0.0);
+    if (alone || alone.error().reason != rt::error::not_converged) return 1;
     // "Its steps go from 0 to 1 and back to 0, for ever": f(0) = 2 and f'(0) = -2, so the step from 0 is to exactly 1;
     // f(1) = 1 and f'(1) = 1, so the step from 1 is to exactly 0, every value exact in a double. So the reported points
     // alternate 0, 1, 0, ..., and fn is positive at both iterates of every step: no sign change. The run ends
@@ -122,8 +123,9 @@ not_converged after 213 steps
         cycle = cycle && s.point == (reports % 2 == 0 ? 0.0 : 1.0) && s.f_lower > 0.0 && s.f_upper > 0.0;
         ++reports;
     };
-    if (!(rt::solve<rt::Newton>(rt::observer(check), counted, 0.0) == std::unexpected(rt::error::not_converged)
-          && cycle && reports == 213 && calls == 213 && steps == 213 && n == rt::solve<rt::Newton>(fdf, 0.0)))
+    auto const observed = rt::solve<rt::Newton>(rt::observer(check), counted, 0.0);
+    if (!(!observed && observed.error().reason == rt::error::not_converged && cycle && reports == 213 && calls == 213
+          && steps == 213 && n == alone))
         return 12;
     // The recovered root -1.769292354238631415 (mpmath) within abs_error + c: fn's rounding near the root (x * x,
     // * x; - 2 and + 2 exact) about 8e-16 over |f'| = 7.4, 1.1e-16, plus half an ulp of the root, 1.1e-16.

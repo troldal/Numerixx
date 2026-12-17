@@ -38,7 +38,7 @@ namespace {
 
     // Within abs_error + c of the Wallis root 2.0945514815423265915 (mpmath): c = 2e-16 for fn's rounding over
     // |f'| = 11.2, plus half an ulp of the root for the reference in a double, 2.3e-16; and abs_error <= 2 tol(value).
-    bool accurate(std::expected<rt::Root<double>, rt::error> const &r)
+    bool accurate(std::expected<rt::Root<double>, rt::Failure<double>> const &r)
     {
         double const eps = std::numeric_limits<double>::epsilon();
         return r && std::abs(r->value - 2.0945514815423265915) <= r->abs_error + 2e-16 + 2.3e-16

@@ -21,7 +21,7 @@ namespace {
     namespace rt = nxx::roots;
 
     template<typename T>
-    void show(std::string_view label, std::expected<rt::Root<T>, rt::error> const &r)
+    void show(std::string_view label, std::expected<rt::Root<T>, rt::Failure<T>> const &r)
     {
         if (r)
             std::println("   {:<30} {:.17g} +- {:.1e}", label, r->value, r->abs_error);
@@ -43,7 +43,7 @@ namespace {
         }
     };
 
-    void counted_result(std::string_view label, std::expected<rt::Root<double>, rt::error> const &r, int n)
+    void counted_result(std::string_view label, std::expected<rt::Root<double>, rt::Failure<double>> const &r, int n)
     {
         if (r)
             std::println("   {:<30} {:.17g} +- {:.1e}  ({} evaluations)", label, r->value, r->abs_error, n);
@@ -271,7 +271,8 @@ namespace {
         // value-only f, Secant and Brent are usually cheaper. Every call of f is counted here.
         namespace dv = nxx::deriv;
         std::println("\n11. Numerical derivatives (calls of f)");
-        auto const report = [](std::string_view label, std::expected<rt::Root<double>, rt::error> const &r, int n) {
+        using Result = std::expected<rt::Root<double>, rt::Failure<double>>;
+        auto const report = [](std::string_view label, Result const &r, int n) {
             if (r)
                 std::println("   {:<30} {:.17g} +- {:.1e}  ({} calls)", label, r->value, r->abs_error, n);
             else
@@ -313,7 +314,8 @@ namespace {
         // Without a bracket, search(fn, x0) finds one: fn at x0, then at x0 -+ h for h = |x0| / 50 growing by 3/2,
         // until the sign differs from fn(x0). A bracketing method then finishes, through and_then.
         std::println("\n12. Searching for a bracket from a guess");
-        auto const show_bracket = [](std::string_view label, std::expected<rt::Bracket<double>, rt::error> const &b) {
+        using Found = std::expected<rt::Bracket<double>, rt::Failure<double>>;
+        auto const show_bracket = [](std::string_view label, Found const &b) {
             if (b)
                 std::println("   {:<30} [{:.6g}, {:.6g}]", label, b->lower, b->upper);
             else

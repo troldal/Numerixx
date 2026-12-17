@@ -23,6 +23,7 @@ namespace rt = nxx::roots;
 #include <expected>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -30,8 +31,8 @@ namespace {
 
     // The number of calls of fn that solve<M> makes, and its result.
     template<typename M, typename F>
-    std::pair<std::expected<rt::Root<double>, rt::error>, int> counted(F const &fn, rt::Bracket<double> bracket,
-                                                                       rt::Criteria<double> criteria = {})
+    std::pair<std::expected<rt::Root<double>, rt::Failure<double>>, int>
+        counted(F const &fn, rt::Bracket<double> bracket, rt::Criteria<double> criteria = {})
     {
         int calls = 0;
         auto const r = rt::solve<M>(
@@ -137,18 +138,20 @@ abs_tol 1e-12:  9.095e-13 +- 9.1e-13
     // abs_tol = 1e-12. Brent finds the root 1e-9 of x - 1e-9 "to the last digit": within 2 eps relative (measured:
     // an ulp, 2.1e-16 relative).
     auto const cubed = [](double x) { return std::pair{x * x * x, 3.0 * x * x}; };
-    if (!(rt::solve<rt::Newton>(cubed, 1.0) == std::unexpected(rt::error::not_converged))) return 18;
+    auto const cubed_default = rt::solve<rt::Newton>(cubed, 1.0);
+    if (cubed_default || cubed_default.error().reason != rt::error::not_converged) return 18;
     auto const cubed_tol = rt::solve<rt::Newton>(cubed, 1.0, {.abs_tol = 1e-12});
     if (!cubed_tol || !(std::abs(cubed_tol->value) <= cubed_tol->abs_error && within_contract(*cubed_tol, abs12)))
         return 19;
     if (!(std::abs(capped->value - 1e-9) <= 2 * std::numeric_limits<double>::epsilon() * 1e-9)) return 20;
 
-    // Tolerances below the minimum are raised to it, giving the default result; a negative one is non_finite.
+    // Tolerances below the minimum are raised to it, giving the default result; a negative one is refused before fn
+    // is called: invalid_argument, with no best.
     if (!(rt::solve<rt::Brent>(square, rt::Bracket{.lower = 1.0, .upper = 2.0}, {.abs_tol = 0.0, .rel_tol = 1e-20})
           == rt::solve<rt::Brent>(square, rt::Bracket{.lower = 1.0, .upper = 2.0})))
         return 15;
     if (!(rt::solve<rt::Brent>(square, rt::Bracket{.lower = 1.0, .upper = 2.0}, {.rel_tol = -1.0})
-          == std::unexpected(rt::error::non_finite)))
+          == std::unexpected(rt::Failure<double>{.reason = rt::error::invalid_argument, .best = std::nullopt})))
         return 16;
     return 0;
 }

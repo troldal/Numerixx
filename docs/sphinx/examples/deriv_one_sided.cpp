@@ -254,7 +254,7 @@ distance  method           error  estimate  evaluations
         return 28;
     if (!(2e-12 - steep(2e-12) / slope->value < 0.0)) return 29;
     auto const from_guess = rt::solve<rt::Newton>(steep, dv::derivative_of<dv::Forward<2>>(steep), 2e-12);
-    if (!(from_guess == std::unexpected(rt::error::non_finite))) return 30;
+    if (from_guess || from_guess.error().reason != rt::error::non_finite) return 30;
     // The bracket's result within abs_error plus c: fn changes sign, as computed, where fl(sqrt(x)) passes the double
     // d nearest 1e-6 (the subtraction is exact there, by Sterbenz), that is at x = d^2 to within the width of the
     // inputs that round to d, 2 sqrt(x) ulp(d) = 4.2e-28; d is within half an ulp, 1.1e-22, of 1e-6, which moves d^2

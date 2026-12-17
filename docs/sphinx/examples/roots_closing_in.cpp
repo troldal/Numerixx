@@ -36,7 +36,7 @@ namespace {
     struct Run {
         std::vector<rt::Step<double>> steps;
         std::vector<Point> points;
-        std::expected<rt::Root<double>, rt::error> root;
+        std::expected<rt::Root<double>, rt::Failure<double>> root;
         int evaluations = 0;
     };
 

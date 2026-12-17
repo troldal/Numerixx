@@ -113,7 +113,7 @@ static_assert(rt::bracketing_method<Pegasus, double>); // checked where it is de
 // before the halves), and a bracket wider than max (x - 1.5 on [-1e308, 1e308], where x1 - x0 would).
 namespace {
 
-    constexpr bool brackets_root(std::expected<rt::Root<double>, rt::error> const &r, double root)
+    constexpr bool brackets_root(std::expected<rt::Root<double>, rt::Failure<double>> const &r, double root)
     { return r.has_value() && nxx::math::abs(r->value - root) <= r->abs_error; }
 
     static_assert(brackets_root(rt::solve<Pegasus>([](double x) { return 1.6e308 * (2.0 * x - 3.0); },
@@ -207,7 +207,7 @@ int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-com
     // <call>
     int n = 0; // evaluations of the cubic
     auto const cubic = [&n](double x) { ++n; return (x * x - 2.0) * x - 5.0; };
-    auto const print = [&n](char const *name, std::expected<rt::Root<double>, rt::error> const &r) {
+    auto const print = [&n](char const *name, std::expected<rt::Root<double>, rt::Failure<double>> const &r) {
         if (r) std::println("{:16} {:.17g} +- {:.1e}, {} evaluations", name, r->value, r->abs_error, n);
         else std::println("{:16} {}, {} evaluations", name, r.error(), n);
         n = 0;
@@ -252,7 +252,7 @@ Halley           2.0945514815423265 +- 8.9e-16, 5 evaluations
     // 1e-15, below abs_error plus that.
     double const wallis = 2.0945514815423265915;
     double const eps = std::numeric_limits<double>::epsilon();
-    auto const near = [&](std::expected<rt::Root<double>, rt::error> const &x) {
+    auto const near = [&](std::expected<rt::Root<double>, rt::Failure<double>> const &x) {
         return x && std::abs(x->value - wallis) <= x->abs_error + 10.0 * eps * 9.0 / 11.2;
     };
     auto const plain = [](double x) { return (x * x - 2.0) * x - 5.0; };
@@ -274,10 +274,8 @@ Halley           2.0945514815423265 +- 8.9e-16, 5 evaluations
         below = below && s.f_lower < 0.0 && s.f_upper < 0.0 && last <= s.point;
         last = s.point;
     };
-    if (!(rt::solve(Chebyshev{ .min_step = 0.0 }, rt::observer(watch), all, 2.0)
-              == std::unexpected(rt::error::not_converged)
-          && below))
-        return 3;
+    auto const unguarded = rt::solve(Chebyshev{ .min_step = 0.0 }, rt::observer(watch), all, 2.0);
+    if (!(!unguarded && unguarded.error().reason == rt::error::not_converged && below)) return 3;
     // "The upper end stays at 3 for the start and the four steps after it": the observed run's first five reports.
     int at_three = 0;
     auto const count = [&at_three](rt::Step<double> const &s) { at_three += s.upper == 3.0 ? 1 : 0; };
