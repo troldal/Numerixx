@@ -3815,8 +3815,8 @@ namespace nxx::roots {
      * only: with a method value or an observer, fn is one callable that returns the values, as in the last example.
      *
      * dfn may return a value, as fn does, or a std::expected whose value converts to T (its error is never read),
-     * such as the callable nxx::deriv::derivative_of(fn), or a lambda around nxx::deriv::derivative(fn, x, h) with a
-     * step of your own. A std::expected without a value counts as a derivative that is not finite: on a bracket the
+     * such as the callable nxx::deriv::derivative_of(fn), or nxx::deriv::derivative_of(fn, {.step = h}) with a step
+     * of your own. A std::expected without a value counts as a derivative that is not finite: on a bracket the
      * step is then a bisection step, from a guess the method ends with error::not_converged, and Halley takes
      * Newton's step where only f'' failed. A numerical derivative fails where fn is not finite at a node or the
      * stencil cannot be formed (a point near max, a step below the resolution of x). An fn that stays finite outside

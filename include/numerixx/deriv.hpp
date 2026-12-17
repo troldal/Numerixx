@@ -2,12 +2,13 @@
  * @file
  * @brief Numerical derivatives of a scalar function, of order 1 to 4, by finite differences.
  *
- * derivative<M, N>(fn, x) estimates the N-th derivative of fn at x by the method M, with a default step or one you
- * pass, and derivative_of<M, N>(fn) gives the same derivative as a callable, for algorithms that take one, such as
- * Newton's method in nxx::roots; default_step() returns the step derivative() uses when you pass none. The methods are
- * tag types: the stencils `Central<P>`, `Forward<P>` and `Backward<P>`, fixed formulas with no error estimate, and
- * Ridders' extrapolation, `Ridders`, with its one-sided forms `ForwardRidders` and `BackwardRidders`, which adapt the
- * step and estimate their error. You get an Estimate inside a std::expected: test it before you read it.
+ * derivative<M, N>(fn, x) estimates the N-th derivative of fn at x by the method M, with a default step or the one
+ * you give in its Options (`{.step = h}`), and derivative_of<M, N>(fn) gives the same derivative as a callable, for
+ * algorithms that take one, such as Newton's method in nxx::roots; default_step() returns the step derivative() uses
+ * when you give none. The methods are tag types: the stencils `Central<P>`, `Forward<P>` and `Backward<P>`, fixed
+ * formulas with no error estimate, and Ridders' extrapolation, `Ridders`, with its one-sided forms `ForwardRidders`
+ * and `BackwardRidders`, which adapt the step and estimate their error. You get an Estimate inside a std::expected:
+ * test it before you read it.
  *
  * @code
  * auto const d = nxx::deriv::derivative<nxx::deriv::Ridders>([](double x) { return std::exp(x); }, 1.0);
@@ -167,6 +168,42 @@ namespace nxx::deriv {
          * @since 2.0
          */
         friend constexpr bool operator==(Failure const &, Failure const &) = default;
+    };
+
+    /**
+     * @brief What derivative() may be told beyond fn and x: the step.
+     *
+     * Fill it by name at the call: `derivative(fn, x, {.step = 0.1})`. Members may be added in a later version, so
+     * never initialise it by position or bind it structurally. Where you name the type, name its argument too,
+     * `Options<T>{.step = h}`: `Options{.step = h}` does not deduce T.
+     *
+     * derivative() takes the options in the type of x, so a braced step converts to it; for a float x give a float
+     * step (`{.step = 1e-3f}`), since a double one would narrow, which MSVC reports. For derivative_of(),
+     * `Options<T>{.step = h}` is the general spelling, for every type, and the braced `{.step = h}` the shorthand for
+     * a step of a built-in type, stored as long double.
+     *
+     * @code
+     * auto const d = nxx::deriv::derivative<nxx::deriv::Ridders>(fn, 1.0, {.step = 0.1}); // Ridders from h = 0.1
+     * @endcode
+     *
+     * @tparam T The real type.
+     * @since 2.0
+     */
+    template<real T>
+    struct Options
+    {
+        /**
+         * @brief The step of a stencil, or the initial step of an extrapolation method; empty for the method's
+         * default, default_step<M, N>(x).
+         * @since 2.0
+         */
+        std::optional<T> step{};
+
+        /**
+         * @brief Compares the steps.
+         * @since 2.0
+         */
+        friend constexpr bool operator==(Options const &, Options const &) = default;
     };
 
     /**
@@ -1837,14 +1874,15 @@ namespace nxx::deriv {
         };
 
         /**
-         * @brief The N-th derivative of fn at x by method M with step h, behind the public overloads.
+         * @brief The N-th derivative of fn at x by method M with step h, behind derivative_with_options, which has
+         * checked that x is finite.
          *
          * @tparam M The method.
          * @tparam N The derivative order, 1 to 4.
          * @tparam T The real type.
          * @tparam F The callable type.
          * @param fn The function.
-         * @param x The point.
+         * @param x The point, finite.
          * @param h The step.
          * @return The estimate, or the Failure that says why there is none.
          */
@@ -1854,11 +1892,10 @@ namespace nxx::deriv {
             // A stencil reports a reason alone: its Failure is built here, with no best. ridders() builds its own,
             // since it owns the best.
             auto const failure = [](error reason) { return Failure<T>{ .reason = reason, .best = std::nullopt }; };
-            // The step and the point are the caller's input, often computed: validated here, before fn is called, the
-            // same way in debug and release builds and in constant expressions (comparisons only, so a NaN is no
-            // arithmetic). The methods' own checks of their points assume both are finite.
-            if (!(h > T(0)) || !math::isfinite(h) || !math::isfinite(x))
-                return std::unexpected(failure(error::invalid_argument));
+            // The step is the caller's input, often computed: validated here, before fn is called, the same way in
+            // debug and release builds and in constant expressions (comparisons only, so a NaN is no arithmetic).
+            // The methods' own checks of their points assume that the step and the point are finite.
+            if (!(h > T(0)) || !math::isfinite(h)) return std::unexpected(failure(error::invalid_argument));
             if constexpr (std::same_as<M, BackwardRidders>) {
                 // ForwardRidders on fn(-t) at -x. Negation is exact and rounding symmetric, so fn receives exactly the
                 // points x - k h, and the result is that of a backward base by construction; a Backward<1> table would
@@ -1892,12 +1929,12 @@ namespace nxx::deriv {
      * For a stencil of accuracy order P it is eps^(1/(P+N)) * max(|x|, 1); for `Ridders` it is the initial step,
      * max(|x|, 1) / 32 for f' and max(|x|, 1) / 4 for f'' to f'''', and for `ForwardRidders` and `BackwardRidders`
      * max(|x|, 1) / 32 for every order. For every x, `derivative<M, N>(fn, x)` and
-     * `derivative<M, N>(fn, x, default_step<M, N>(x))` give the same result, so you can repeat a rule at twice or half
-     * the default step, or apply it by hand, without rebuilding the formula.
+     * `derivative<M, N>(fn, x, {.step = default_step<M, N>(x)})` give the same result, so you can repeat a rule at
+     * twice or half the default step, or apply it by hand, without rebuilding the formula.
      *
      * @code
-     * double const h = default_step<Central<2>>(x);            // what derivative(fn, x) uses
-     * auto const coarse = derivative<Central<2>>(fn, x, 2 * h); // the same rule at twice the step
+     * double const h = default_step<Central<2>>(x);                      // what derivative(fn, x) uses
+     * auto const coarse = derivative<Central<2>>(fn, x, {.step = 2 * h}); // the same rule at twice the step
      * @endcode
      *
      * @tparam M The method: `Central<P>` (by default `Central<2>`), `Forward<P>`, `Backward<P>`, `Ridders`,
@@ -1928,7 +1965,8 @@ namespace nxx::deriv {
 
     namespace detail {
         /**
-         * @brief The N-th derivative of fn at x by method M with its default step, behind the public overloads.
+         * @brief The N-th derivative of fn at x by method M, with the options' step or the method's default: the one
+         * body behind the public overloads and derivative_of's callable.
          *
          * @tparam M The method.
          * @tparam N The derivative order, 1 to 4.
@@ -1936,30 +1974,42 @@ namespace nxx::deriv {
          * @tparam F The callable type.
          * @param fn The function.
          * @param x The point.
+         * @param options The options: an empty step is default_step<M, N>(x).
          * @return The estimate, or the Failure that says why there is none.
          */
         template<typename M, int N, real T, typename F>
-        constexpr std::expected<Estimate<T>, Failure<T>> derivative_default(F &fn, T const &x)
+        constexpr std::expected<Estimate<T>, Failure<T>>
+            derivative_with_options(F &fn, T const &x, Options<T> const &options)
         {
-            // Checked first, so that a non-finite x is an error value in constant expressions too: its step would be
-            // NaN or infinite, and Clang rejects arithmetic that produces a NaN at compile time.
+            // The point is the caller's input, often computed: validated here, before fn is called, as the step is in
+            // derivative_with_step. It is checked first, so that a non-finite x is an error value in constant
+            // expressions too: its default step would be NaN or infinite, and Clang rejects arithmetic that produces
+            // a NaN at compile time.
             if (!math::isfinite(x))
                 return std::unexpected(Failure<T>{ .reason = error::invalid_argument, .best = std::nullopt });
-            // The public default_step, so that derivative(fn, x) and derivative(fn, x, default_step(x)) agree.
+            if (options.step) return detail::derivative_with_step<M, N>(fn, x, *options.step);
+            // The public default_step, so that derivative(fn, x) and derivative(fn, x, {.step = default_step(x)})
+            // agree.
             return detail::derivative_with_step<M, N>(fn, x, nxx::deriv::default_step<M, N>(x));
         }
     } // namespace detail
 
 
     /**
-     * @brief Estimates the @p N-th derivative of @p fn at @p x by the method @p M, with step @p h.
+     * @brief Estimates the @p N-th derivative of @p fn at @p x by the method @p M.
      *
-     * fn is called only at finite points, and the one-sided methods never call it on the other side of x. Use the
-     * overload without a step for the method's default; default_step() tells you what that is.
+     * fn is called only at finite points, and the one-sided methods never call it on the other side of x. The step h
+     * is the method's default, default_step<M, N>(x), unless you give one in the options. For a stencil of order P the
+     * default is eps^(1/(P+N)) * max(|x|, 1), which balances truncation against rounding when fn varies on the scale
+     * max(|x|, 1); give a step when fn varies faster, or when the derivative is much smaller than the error that step
+     * gives. The sensitivity grows with N: for f'''', misjudging fn's scale by a factor 2 costs up to 16 in error. The
+     * extrapolation methods adapt their initial step. The default steps differ between methods and orders, so generic
+     * code that varies N should leave the step empty rather than give one h for every order.
      *
      * @code
-     * auto const d3 = derivative<Central<2>, order::third>(fn, x, h); // f''' on x +- h, x +- 2h: Chapra's O(h^2)
-     * auto const d4 = derivative<Backward<2>, 4>(fn, x, h);           // f'''' on x - 5h ... x
+     * auto const d1 = derivative(fn, x);                                         // f' by Central<2>, its default step
+     * auto const d3 = derivative<Central<2>, order::third>(fn, x, {.step = h}); // f''' on x +- h, x +- 2h: O(h^2)
+     * auto const d4 = derivative<Backward<2>, 4>(fn, x, {.step = h});           // f'''' on x - 5h ... x
      * @endcode
      *
      * @tparam M The method: `Central<P>` (by default `Central<2>`), `Forward<P>`, `Backward<P>`, `Ridders`,
@@ -1970,8 +2020,10 @@ namespace nxx::deriv {
      *           type, not an expression template; for a built-in T, anything convertible to T).
      * @param fn The function to differentiate.
      * @param x The point at which you want the derivative.
-     * @param h The step of a stencil, or the initial step of an extrapolation method. It converts to T, so a double
-     *          step works for a multiprecision T. A stencil needs h well above ulp(x); see Errors.
+     * @param options What you tell derivative() beyond fn and x: `{.step = h}` gives the step of a stencil, or the
+     *                initial step of an extrapolation method. The step converts to T, so a double step works for a
+     *                multiprecision T; for a float x give a float step (`{.step = 1e-3f}`), since a double one would
+     *                narrow, which MSVC reports. A stencil needs a step well above ulp(x); see Errors.
      * @return The estimate of the derivative, with an error estimate for the extrapolation methods, or a Failure
      *         that says why there is none.
      *
@@ -1987,7 +2039,7 @@ namespace nxx::deriv {
      * - error::invalid_argument if a point x + k h of a stencil would lie beyond the largest value, or if h is below
      *   the resolution of x: for the two-node rules of f' (`Central<2>`, `Forward<1>`, `Backward<1>`) when their two
      *   points coincide, for every other stencil when x + h or x - h rounds to x or two neighbouring points round to
-     *   the same value. fn is not called: pass a larger step.
+     *   the same value. fn is not called: give a larger step.
      * - error::invalid_argument if the initial step of an extrapolation method leaves it fewer than two consecutive
      *   levels: h or h / 2 is below the resolution of x, or none of the steps it would try keeps its points below
      *   the largest value. fn is not called.
@@ -2014,60 +2066,28 @@ namespace nxx::deriv {
      *
      * @since 2.0
      */
-    // h is a non-deduced context (type_identity_t), so T comes from x alone and a double step converts to a
-    // multiprecision T instead of making deduction fail. N is auto, because the scoped order does not convert to int.
+    // The options are a non-deduced context (type_identity_t), so T comes from x alone and a braced double step
+    // converts to a multiprecision T instead of making deduction fail. N is auto, because the scoped order does not
+    // convert to int.
     template<typename M = Central<2>, auto N = 1, real T, typename F>
     requires detail::method<M> && detail::valid_order<N> && nxx::detail::callable<F, T>
              && detail::exact_weights<M, N, T>
-    [[nodiscard]] constexpr std::expected<Estimate<T>, Failure<T>>
-        derivative(F &&fn, T const &x, std::type_identity_t<T> const &h)
+    [[nodiscard("holds the derivative or why there is none: check it")]]
+    constexpr std::expected<Estimate<T>, Failure<T>>
+        derivative(F &&fn, T const &x, Options<std::type_identity_t<T>> const &options = {})
     {
         // Qualified, so that argument-dependent lookup cannot pick a function from the namespace of T or F.
-        return detail::derivative_with_step<M, static_cast<int>(N)>(fn, x, h);
+        return detail::derivative_with_options<M, static_cast<int>(N)>(fn, x, options);
     }
 
     /**
-     * @brief Estimates the @p N-th derivative of @p fn at @p x by the method @p M, with the method's default step.
+     * @brief Estimates a derivative above the first in a coarse type such as float, and warns that the result has few
+     * correct digits.
      *
-     * The same as the overload with a step, with h = default_step<M, N>(x). For a stencil of order P that is
-     * eps^(1/(P+N)) * max(|x|, 1), which balances truncation against rounding when fn varies on the scale max(|x|, 1);
-     * pass a step when fn varies faster, or when the derivative is much smaller than the error that step gives. The
-     * sensitivity grows with N: for f'''', misjudging fn's scale by a factor 2 costs up to 16 in error. The
-     * extrapolation methods adapt their initial step. The default steps differ between methods and orders, so generic
-     * code that varies N should use this overload rather than pass one h for every order.
-     *
-     * @tparam M The method: `Central<P>` (by default `Central<2>`), `Forward<P>`, `Backward<P>`, `Ridders`,
-     *           `ForwardRidders` or `BackwardRidders`.
-     * @tparam N The derivative order: 1 (the default) to 4, an integer or an `order`.
-     * @tparam T The real type, deduced from @p x.
-     * @tparam F A callable taking T const & and returning T (for a class type T, T itself or a built-in arithmetic
-     *           type, not an expression template; for a built-in T, anything convertible to T).
-     * @param fn The function to differentiate.
-     * @param x The point at which you want the derivative.
-     * @return As for the overload with a step.
-     *
-     * @par Preconditions
-     * - As for the overload with a step.
-     *
-     * @par Errors
-     * As for the overload with a step.
-     *
-     * @since 2.0
-     */
-    template<typename M = Central<2>, auto N = 1, real T, typename F>
-    requires detail::method<M> && detail::valid_order<N> && nxx::detail::callable<F, T>
-             && detail::exact_weights<M, N, T>
-    [[nodiscard]] constexpr std::expected<Estimate<T>, Failure<T>> derivative(F &&fn, T const &x)
-    { return detail::derivative_default<M, static_cast<int>(N)>(fn, x); }
-
-    /**
-     * @brief Estimates a derivative above the first in a coarse type such as float, with a step, and warns that the
-     * result has few correct digits.
-     *
-     * The same result as the general overload with a step, which it replaces by its additional constraint for N >= 2
-     * and a type whose epsilon is above 1e-7. The warning is a deprecation warning reported at your line, so a pragma
-     * there silences it (`-Wdeprecated-declarations`, C4996 on MSVC); defining NUMERIXX_NO_PRECISION_WARNING turns it
-     * off everywhere. The overload is not deprecated: the attribute is only the means of the warning.
+     * The same result as the general overload, which it replaces by its additional constraint for N >= 2 and a type
+     * whose epsilon is above 1e-7. The warning is a deprecation warning reported at your line, so a pragma there
+     * silences it (`-Wdeprecated-declarations`, C4996 on MSVC); defining NUMERIXX_NO_PRECISION_WARNING turns it off
+     * everywhere. The overload is not deprecated: the attribute is only the means of the warning.
      *
      * @tparam M The method, as for the general overload.
      * @tparam N The derivative order, 2 to 4.
@@ -2075,7 +2095,7 @@ namespace nxx::deriv {
      * @tparam F The callable, as for the general overload.
      * @param fn The function to differentiate.
      * @param x The point at which you want the derivative.
-     * @param h The step, or the initial step of an extrapolation method.
+     * @param options The options, as for the general overload.
      * @return As for the general overload.
      *
      * @par Accuracy
@@ -2089,25 +2109,49 @@ namespace nxx::deriv {
              && detail::exact_weights<M, N, T> && detail::noisy<N, T>
     [[deprecated(
         "derivatives above the first in a type with 7 or fewer significant digits keep few correct digits: "
-        "use double, or silence this warning at the call or with NUMERIXX_NO_PRECISION_WARNING")]] [[nodiscard]]
+        "use double, or silence this warning at the call or with NUMERIXX_NO_PRECISION_WARNING")]]
+    [[nodiscard("holds the derivative or why there is none: check it")]]
     constexpr std::expected<Estimate<T>, Failure<T>>
-        derivative(F &&fn, T const &x, std::type_identity_t<T> const &h)
-    { return detail::derivative_with_step<M, static_cast<int>(N)>(fn, x, h); }
+        derivative(F &&fn, T const &x, Options<std::type_identity_t<T>> const &options = {})
+    { return detail::derivative_with_options<M, static_cast<int>(N)>(fn, x, options); }
 
     /**
-     * @brief Estimates a derivative above the first in a coarse type such as float, with the default step, and warns
-     * that the result has few correct digits.
+     * @brief Estimates the @p N-th derivative with the step @p h as the third argument: the form before Options.
      *
-     * The overload with the default step, with the warning of the overload above: the same selection, the same means
-     * of silencing it, and the same accuracy.
+     * The same as `derivative<M, N>(fn, x, {.step = h})`. It stays only while the callers move to the options form
+     * (docs/PHASE10.1_API.md, Step 4), and is removed with the last of them.
      *
-     * @tparam M The method, as for the general overload.
-     * @tparam N The derivative order, 2 to 4.
-     * @tparam T The real type: one with an epsilon above 1e-7.
-     * @tparam F The callable, as for the general overload.
+     * @tparam M The method, as for the overload with options.
+     * @tparam N The derivative order, as for the overload with options.
+     * @tparam T The real type, deduced from @p x.
+     * @tparam F The callable, as for the overload with options.
      * @param fn The function to differentiate.
      * @param x The point at which you want the derivative.
-     * @return As for the general overload.
+     * @param h The step, or the initial step of an extrapolation method. It converts to T.
+     * @return As for the overload with options.
+     * @since 2.0
+     */
+    template<typename M = Central<2>, auto N = 1, real T, typename F>
+    requires detail::method<M> && detail::valid_order<N> && nxx::detail::callable<F, T>
+             && detail::exact_weights<M, N, T>
+    [[nodiscard]] constexpr std::expected<Estimate<T>, Failure<T>>
+        derivative(F &&fn, T const &x, std::type_identity_t<T> const &h)
+    { return detail::derivative_with_options<M, static_cast<int>(N)>(fn, x, Options<T>{ .step = h }); }
+
+    /**
+     * @brief The form before Options for a derivative above the first in a coarse type such as float, with the
+     * warning of the overload with options.
+     *
+     * The same as `derivative<M, N>(fn, x, {.step = h})`, and removed with the overload above.
+     *
+     * @tparam M The method, as for the overload with options.
+     * @tparam N The derivative order, 2 to 4.
+     * @tparam T The real type: one with an epsilon above 1e-7.
+     * @tparam F The callable, as for the overload with options.
+     * @param fn The function to differentiate.
+     * @param x The point at which you want the derivative.
+     * @param h The step, or the initial step of an extrapolation method.
+     * @return As for the overload with options.
      * @since 2.0
      */
     template<typename M = Central<2>, auto N = 1, real T, typename F>
@@ -2116,28 +2160,35 @@ namespace nxx::deriv {
     [[deprecated(
         "derivatives above the first in a type with 7 or fewer significant digits keep few correct digits: "
         "use double, or silence this warning at the call or with NUMERIXX_NO_PRECISION_WARNING")]] [[nodiscard]]
-    constexpr std::expected<Estimate<T>, Failure<T>> derivative(F &&fn, T const &x)
-    { return detail::derivative_default<M, static_cast<int>(N)>(fn, x); }
+    constexpr std::expected<Estimate<T>, Failure<T>>
+        derivative(F &&fn, T const &x, std::type_identity_t<T> const &h)
+    { return detail::derivative_with_options<M, static_cast<int>(N)>(fn, x, Options<T>{ .step = h }); }
 
 
     namespace detail {
         /**
-         * @brief The callable that derivative_of() returns: a copy of fn and the method, called as derivative<M, N>.
+         * @brief The callable that derivative_of() returns: a copy of fn and of the options, with the method, called
+         * as derivative<M, N>.
          *
          * The call operator has an explicit object parameter, so fn is called with the callable's own constness, as
          * the result of std::bind_front calls its target: a `mutable` fn can be called through a non-const callable,
          * not through a const one. Its constraint states derivative()'s conditions directly rather than naming
-         * derivative(), whose overload resolution would select the deprecated twin for a coarse type above f'.
+         * derivative(), whose overload resolution would select the deprecated twin for a coarse type above f'; for
+         * the same reason its body calls derivative_with_options, never the public overloads.
          *
          * @tparam M The method.
          * @tparam N The derivative order, 1 to 4.
          * @tparam G The stored callable: fn decayed.
+         * @tparam S The real type the options' step is stored in.
          */
-        template<typename M, int N, typename G>
+        template<typename M, int N, typename G, real S>
         struct DerivativeOf
         {
             /** @brief The function, a copy (or a std::reference_wrapper of it). */
             G fn;
+
+            /** @brief The options, a copy: the step, held in S, or none. */
+            Options<S> options;
 
             /**
              * @brief Direct-initialises fn, so that an explicit copy or move constructor of G is used, as
@@ -2145,13 +2196,21 @@ namespace nxx::deriv {
              * copy-initialised.
              * @tparam H The argument's type.
              * @param f The function.
+             * @param o The options.
              */
             template<typename H>
-            constexpr DerivativeOf(std::in_place_t /*tag*/, H &&f) : fn(std::forward<H>(f))
+            constexpr DerivativeOf(std::in_place_t /*tag*/, H &&f, Options<S> const &o)
+                : fn(std::forward<H>(f)),
+                  options(o)
             {}
 
             /**
-             * @brief derivative<M, N>(fn, x), with the default step.
+             * @brief derivative<M, N>(fn, x, {.step = T(h)}) for the stored step h, or with the default step where
+             * none is stored.
+             *
+             * The stored type must convert to T implicitly, as the step of derivative(fn, x, {.step = s}) must: a
+             * stored multiprecision step is not callable at a double x.
+             *
              * @tparam Self The callable's own type, with its constness and value category.
              * @tparam T The real type, deduced from @p x.
              * @param self The callable.
@@ -2160,36 +2219,53 @@ namespace nxx::deriv {
              */
             template<typename Self, real T>
             requires nxx::detail::callable<decltype((std::declval<std::remove_reference_t<Self> &>().fn)), T>
-                     && detail::exact_weights<M, N, T>
+                     && detail::exact_weights<M, N, T> && std::convertible_to<S const &, T>
+            [[nodiscard("holds the derivative or why there is none: check it")]]
             constexpr std::expected<Estimate<T>, Failure<T>> operator()(this Self &&self, T const &x)
-            { return detail::derivative_default<M, N>(self.fn, x); }
+            {
+                // The step is converted explicitly, an empty one staying empty. The constraint has ensured that the
+                // conversion is one the caller could write implicitly; the explicit form keeps a narrowing one (the
+                // long double of a braced step at a float x) from warning inside this header, where the caller could
+                // not silence it.
+                Options<T> const converted{ .step = self.options.step.transform([](S const &h) { return T(h); }) };
+                return detail::derivative_with_options<M, N>(self.fn, x, converted);
+            }
         };
     } // namespace detail
 
 
     /**
-     * @brief Returns the derivative of @p fn as a callable d, where d(x) is `derivative<M, N>(fn, x)` with the default
-     * step.
+     * @brief Returns the derivative of @p fn as a callable d, where d(x) is `derivative<M, N>(fn, x)` with the step
+     * of @p options, or with the default step where they hold none.
      *
      * For an algorithm that takes a derivative as a callable, such as Newton's method in nxx::roots:
      * `solve<Newton>(fn, derivative_of(fn), x0)`. d(x) is valid for every real T for which `derivative<M, N>(fn, x)`
-     * is, and gives the same result, bit for bit, including Ridders' error estimate.
+     * is and to which the stored step type S converts implicitly, and gives the same result, bit for bit, including
+     * Ridders' error estimate.
      *
      * The callable holds a copy of fn, decayed (a free function becomes a pointer, a lambda is copied or moved), so it
      * stays valid when fn's scope ends. A large fn, such as one holding a table, is copied too: pass `std::ref(fn)` to
      * share it. A stateful fn (a `mutable` lambda, a cache) is copied, so its state diverges from the original's;
      * `std::ref(fn)` shares it. A copy of a `mutable` fn can be called through a non-const callable
-     * (`auto d = derivative_of(g)`), not through a const one. `derivative_of(std::move(fn))` moves from fn.
+     * (`auto d = derivative_of(g)`), not through a const one. `derivative_of(std::move(fn))` moves from fn. The
+     * callable holds a copy of the options too.
      *
-     * For a step other than the default, write the lambda `[&](double x) { return nxx::deriv::derivative<M, N>(fn, x,
-     * h); }` instead; it refers to fn and h, so unlike the callable it must not outlive them (capture by value,
-     * `[fn, h]`, to keep copies). Unlike a direct call of derivative(), a call of the callable does not warn for a
-     * derivative above the first in a coarse type such as float, where it keeps few correct digits: the type is known
-     * only where an algorithm calls it, inside a header, where you could not silence the warning at your line.
+     * For a step other than the default, give it in the options. `Options<T>{.step = h}` is the general spelling: it
+     * works for every type, built-in and multiprecision, and stores the step in T. The braced `{.step = h}` is the
+     * shorthand for a step of a built-in type, stored as long double; a braced multiprecision step does not compile,
+     * so name its type. d(x), for x of type T, is then `derivative<M, N>(fn, x, {.step = T(h)})`, bit for bit, and
+     * it compiles where the stored type converts to T implicitly: a multiprecision step cannot serve a double x.
+     * Without options the stored type is long double too, so for a T that a long double does not convert to
+     * implicitly, name the type even with no step: `derivative_of(fn, Options<T>{})`.
+     *
+     * Unlike a direct call of derivative(), a call of the callable does not warn for a derivative above the first in
+     * a coarse type such as float, where it keeps few correct digits: the type is known only where an algorithm calls
+     * it, inside a header, where you could not silence the warning at your line.
      *
      * @code
      * auto const d = nxx::deriv::derivative_of(fn); // f' by Central<2>
      * auto const d2 = nxx::deriv::derivative_of<nxx::deriv::Ridders, nxx::deriv::order::second>(fn); // f'' by Ridders
+     * auto const dh = nxx::deriv::derivative_of(fn, {.step = 1e-3}); // f' by Central<2> with the step 1e-3
      * if (auto const r = d(1.0)) use(r->value);
      * @endcode
      *
@@ -2197,7 +2273,11 @@ namespace nxx::deriv {
      *           `ForwardRidders` or `BackwardRidders`.
      * @tparam N The derivative order: 1 (the default) to 4, an integer or an `order`.
      * @tparam F The callable type; its decayed type must be constructible from it.
+     * @tparam S The real type the step is stored in: the argument of an `Options<S>` you pass, and long double for
+     *           a braced list or none.
      * @param fn The function to differentiate.
+     * @param options The options, copied: `{.step = h}` gives the step of a stencil, or the initial step of an
+     *                extrapolation method; with none, each call uses default_step<M, N>(x).
      * @return The callable, of an unspecified type.
      *
      * @par Preconditions
@@ -2206,10 +2286,13 @@ namespace nxx::deriv {
      *
      * @since 2.0
      */
-    template<typename M = Central<2>, auto N = 1, typename F>
+    template<typename M = Central<2>, auto N = 1, typename F, real S = long double>
     requires detail::method<M> && detail::valid_order<N> && std::constructible_from<std::decay_t<F>, F>
-    [[nodiscard]] constexpr auto derivative_of(F &&fn)
-    { return detail::DerivativeOf<M, static_cast<int>(N), std::decay_t<F>>{ std::in_place, std::forward<F>(fn) }; }
+    [[nodiscard]] constexpr auto derivative_of(F &&fn, Options<S> const &options = {})
+    {
+        return detail::DerivativeOf<M, static_cast<int>(N), std::decay_t<F>, S>{ std::in_place, std::forward<F>(fn),
+                                                                                 options };
+    }
 } // namespace nxx::deriv
 
 /**
