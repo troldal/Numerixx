@@ -54,7 +54,11 @@
  */
 namespace nxx::roots {
     /**
-     * @brief Why solve() or search() returned no result.
+     * @brief Why solve() or search() returned no result: the reason a Failure holds.
+     *
+     * The values call for different responses. After invalid_argument, correct the call. After no_sign_change, give
+     * another start. After non_finite, keep the start inside fn's domain. solve() and search() list the causes of
+     * each under Errors.
      *
      * More values may be added, and a cause listed here may move to a new value: a switch on it should have a default,
      * and you should test for success rather than for a particular error. It is formattable: std::format("{}", e)
@@ -64,8 +68,9 @@ namespace nxx::roots {
      */
     enum class error {
         /**
-         * A start, a tolerance or a value of fn is not finite, or a tolerance is negative. solve() and search() list
-         * the causes under Errors.
+         * The computation produced a number that is not finite: fn returned an infinite or NaN value at an end of the
+         * bracket, at the guess or at a point the method tried, or a step of the method was not finite. Keep the
+         * start inside fn's domain; from a guess, try a bracket.
          */
         non_finite,
 
@@ -85,7 +90,13 @@ namespace nxx::roots {
          * A method of your own broke the contract of bracketing_method or open_method, which say what a step must
          * hold. The library's methods never return it.
          */
-        invalid_step
+        invalid_step,
+
+        /**
+         * An argument was refused before fn was called: an end of the bracket, the guess or search()'s start that is
+         * not finite, or a tolerance that is negative or not finite. Failure::best is empty. Correct the call.
+         */
+        invalid_argument
     };
 
     /**
@@ -159,13 +170,53 @@ namespace nxx::roots {
     };
 
     /**
+     * @brief Why solve() or search() returned no result, with the best point solve() reached.
+     *
+     * solve() and search() return one in place of a result. best is filled only where solve() holds a checked
+     * bracket in which fn changes sign when it fails: its value is a point of that bracket and its abs_error bounds
+     * the distance from that point to the sign change, as in a Root, but the bracket is wider than the request. It is
+     * empty from a guess before a sign change was found, for error::invalid_argument and error::no_sign_change, and
+     * always from search(). It is formattable: std::format("{}", f) writes the reason's name, such as
+     * `no_sign_change`.
+     *
+     * @tparam T The real type.
+     * @since 2.0
+     */
+    template<real T>
+    struct Failure
+    {
+        /**
+         * @brief Why there is no result.
+         * @since 2.0
+         */
+        error reason{};
+
+        /**
+         * @brief The best point solve() reached and a bound on its distance to a sign change of fn; empty where
+         * solve() held no checked bracket when it failed, and always from search().
+         *
+         * The bound is wider than the tolerance you asked for: compare abs_error with the accuracy you need before
+         * you use value.
+         *
+         * @since 2.0
+         */
+        std::optional<Root<T>> best{};
+
+        /**
+         * @brief Compares both members.
+         * @since 2.0
+         */
+        friend constexpr bool operator==(Failure const &, Failure const &) = default;
+    };
+
+    /**
      * @brief The tolerances of solve(): it stops when the bracket is at most 2 tol(x) wide, with tol(x) = abs_tol +
      * rel_tol |x| at the current estimate x, or when fn is exactly 0.
      *
      * The defaults ask for the full precision of T at every magnitude and assume no scale, so a root at 1e-12 comes
      * out to about 2 eps relative. They are also the minimum: solve() raises a smaller tolerance to its default, and
-     * caps a larger one at max / 4 (abs_tol) or 1 (rel_tol). A tolerance that is negative or not finite is an error
-     * (see solve()'s Errors).
+     * caps a larger one at max / 4 (abs_tol) or 1 (rel_tol). A tolerance that is negative or not finite is refused
+     * (error::invalid_argument; see solve()'s Errors).
      *
      * The defaults cost most at a sign change near 0 that fn doesn't evaluate to exactly 0. A root that fn misses at
      * 0, a tiny root or a jump at 0 is approached down to T's smallest numbers, in about log2(width / denorm_min)
@@ -400,6 +451,29 @@ namespace nxx::roots {
 
     namespace detail {
         /**
+         * @brief The name of an error's enumerator: the text both formatters write, kept in one place.
+         * @param e The error.
+         * @return The name, such as `non_finite`.
+         */
+        constexpr std::string_view name(error e)
+        {
+            // No default: a new enumerator makes the compilers warn here (-Wswitch) until its name is added.
+            switch (e) {
+            case error::non_finite:
+                return "non_finite";
+            case error::no_sign_change:
+                return "no_sign_change";
+            case error::not_converged:
+                return "not_converged";
+            case error::invalid_step:
+                return "invalid_step";
+            case error::invalid_argument:
+                return "invalid_argument";
+            }
+            return "unknown";
+        }
+
+        /**
          * @brief Whether R is a std::pair, std::tuple or std::array: the tuple-likes fn may return.
          * @tparam R The type.
          */
@@ -573,7 +647,8 @@ namespace nxx::roots {
          * meaningful; the saturating helpers keep them finite.
          *
          * @param criteria The caller's criteria.
-         * @return The tolerances, or error::non_finite for a tolerance that is negative or not finite.
+         * @return The tolerances, or error::invalid_argument for a tolerance that is negative or not finite, which is
+         *         refused before fn is called. A tolerance that is finite and not negative is clamped, never refused.
          */
         template<real T>
         constexpr std::expected<Tolerance<T>, error> checked_tolerance(Criteria<T> const &criteria)
@@ -581,7 +656,7 @@ namespace nxx::roots {
             // An assert would vanish under NDEBUG, and a NaN tolerance would then never stop Brent: validated here.
             if (!math::isfinite(criteria.abs_tol) || !math::isfinite(criteria.rel_tol) || criteria.abs_tol < T(0)
                 || criteria.rel_tol < T(0))
-                return std::unexpected(error::non_finite);
+                return std::unexpected(error::invalid_argument);
             T const tiny = T(std::numeric_limits<T>::denorm_min());
             assert(tiny > T(0) && "the real type's denorm_min() must be positive");
             T const absolute_cap = T(detail::largest<T>() / T(4));
@@ -904,14 +979,17 @@ namespace nxx::roots {
          * @param fn The function.
          * @param bracket The caller's bracket.
          * @param tolerance The tolerances.
-         * @return The start or the root found, or error::non_finite or error::no_sign_change.
+         * @return The start or the root found; or error::invalid_argument for an end that is not finite, refused
+         *         before fn is called, error::non_finite where fn is not finite at an end, or error::no_sign_change.
          */
         template<std::size_t K, real T, typename F>
         constexpr std::expected<Prepared<T, K>, error>
             prepare(F &fn, Bracket<T> const &bracket, Tolerance<T> const &tolerance)
         {
+            // The caller's argument, refused before fn is called: invalid_argument. Below, fn has been called, so a
+            // value of fn that is not finite is non_finite.
             if (!math::isfinite(bracket.lower) || !math::isfinite(bracket.upper))
-                return std::unexpected(error::non_finite);
+                return std::unexpected(error::invalid_argument);
             T lower = bracket.lower;
             T upper = bracket.upper;
             if (upper < lower) {
@@ -2229,6 +2307,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("holds the method's state or why it could not start: check it")]]
         constexpr std::expected<detail::BisectionState<T>, error>
             start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
         {
@@ -2255,6 +2334,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("a step that failed is reported only here: check it")]]
         constexpr std::expected<void, error>
             advance(F &fn, detail::BisectionState<T> &s, Tolerance<T> const & /*tolerance*/) const
         {
@@ -2306,6 +2386,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("holds the method's state or why it could not start: check it")]]
         constexpr std::expected<detail::SafeguardedState<T, 1>, error>
             start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
         { return detail::safeguarded_start(s); }
@@ -2328,6 +2409,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("a step that failed is reported only here: check it")]]
         constexpr std::expected<void, error>
             advance(F &fn, detail::SafeguardedState<T, 1> &s, Tolerance<T> const &t) const
         { return detail::safeguarded_advance<detail::Safeguard::interpolation>(fn, s, t); }
@@ -2365,6 +2447,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("holds the method's state or why it could not start: check it")]]
         constexpr std::expected<detail::Toms748State<T>, error>
             start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
         {
@@ -2397,6 +2480,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("a step that failed is reported only here: check it")]]
         constexpr std::expected<void, error> advance(F &fn, detail::Toms748State<T> &s, Tolerance<T> const &t) const
         { return detail::toms748_advance(fn, s, t); }
     };
@@ -2418,6 +2502,7 @@ namespace nxx::roots {
              * @return The state.
              */
             template<real T, typename F>
+            [[nodiscard("holds the method's state or why it could not start: check it")]]
             constexpr std::expected<FalsePositionState<T>, error>
                 start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
             {
@@ -2445,6 +2530,7 @@ namespace nxx::roots {
              *         point lies strictly inside (not reached in the arithmetic solve() assumes).
              */
             template<real T, typename F>
+            [[nodiscard("a step that failed is reported only here: check it")]]
             constexpr std::expected<void, error> advance(F &fn, FalsePositionState<T> &s, Tolerance<T> const &t) const
             { return detail::false_position_advance<S>(fn, s, t); }
         };
@@ -2470,6 +2556,7 @@ namespace nxx::roots {
              * @return The state.
              */
             template<real T, typename F>
+            [[nodiscard("holds the method's state or why it could not start: check it")]]
             constexpr std::expected<SafeguardedState<T, K>, error>
                 start(F & /*fn*/, Start<T, K> const &s, Tolerance<T> const & /*tolerance*/) const
             { return detail::safeguarded_start(s); }
@@ -2486,6 +2573,7 @@ namespace nxx::roots {
              *         point lies strictly inside (not reached in the arithmetic solve() assumes).
              */
             template<real T, typename F>
+            [[nodiscard("a step that failed is reported only here: check it")]]
             constexpr std::expected<void, error> advance(F &fn, SafeguardedState<T, K> &s, Tolerance<T> const &t) const
             { return detail::safeguarded_advance<G>(fn, s, t); }
 
@@ -2498,6 +2586,7 @@ namespace nxx::roots {
              * @return The state, or error::non_finite where fn is not finite at the guess.
              */
             template<real T, typename F>
+            [[nodiscard("holds the method's state or why it could not start: check it")]]
             constexpr std::expected<OpenDerivativeState<T, K>, error>
                 start(F &fn, T const &guess, Tolerance<T> const & /*tolerance*/) const
             {
@@ -2518,6 +2607,7 @@ namespace nxx::roots {
              *         the step cannot be formed (f' = 0 or not finite, or x + step would overflow).
              */
             template<real T, typename F>
+            [[nodiscard("a step that failed is reported only here: check it")]]
             constexpr std::expected<void, error>
                 advance(F &fn, OpenDerivativeState<T, K> &s, Tolerance<T> const &t) const
             { return detail::open_derivative_advance<G>(fn, s, t); }
@@ -2577,6 +2667,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("holds the method's state or why it could not start: check it")]]
         constexpr std::expected<detail::RiddersState<T>, error>
             start(F & /*fn*/, Start<T> const &s, Tolerance<T> const & /*tolerance*/) const
         {
@@ -2607,6 +2698,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("a step that failed is reported only here: check it")]]
         constexpr std::expected<void, error> advance(F &fn, detail::RiddersState<T> &s, Tolerance<T> const &t) const
         { return detail::ridders_advance(fn, s, t); }
     };
@@ -2720,6 +2812,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("holds the method's state or why it could not start: check it")]]
         constexpr std::expected<detail::SecantState<T>, error>
             start(F &fn, T const &guess, Tolerance<T> const &tolerance) const
         {
@@ -2753,6 +2846,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("a step that failed is reported only here: check it")]]
         constexpr std::expected<void, error> advance(F &fn, detail::SecantState<T> &s, Tolerance<T> const &t) const
         { return detail::secant_advance(fn, s, t); }
     };
@@ -2790,6 +2884,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("holds the method's state or why it could not start: check it")]]
         constexpr std::expected<detail::SteffensenState<T>, error>
             start(F &fn, T const &guess, Tolerance<T> const & /*tolerance*/) const
         {
@@ -2815,6 +2910,7 @@ namespace nxx::roots {
          * @since 2.0
          */
         template<real T, typename F>
+        [[nodiscard("a step that failed is reported only here: check it")]]
         constexpr std::expected<void, error>
             advance(F &fn, detail::SteffensenState<T> &s, Tolerance<T> const &t) const
         { return detail::steffensen_advance(fn, s, t); }
@@ -3199,10 +3295,10 @@ namespace nxx::roots {
          * @param state The method's state, started.
          * @param tolerance The tolerances.
          * @param within The caller's bracket, for a bracketing method; nothing from a guess.
-         * @return The root, or an error.
+         * @return The root, or a Failure with the reason.
          */
         template<typename M, real T, typename F, typename S>
-        constexpr std::expected<Root<T>, error>
+        constexpr std::expected<Root<T>, Failure<T>>
             // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
             run(M const &m, F &fn, S &state, Tolerance<T> const &tolerance, std::optional<Within<T>> const &within)
         {
@@ -3212,20 +3308,21 @@ namespace nxx::roots {
                 Step<T> const &s = std::as_const(state).step;
                 if (!math::isfinite(s.lower) || !math::isfinite(s.upper) || !math::isfinite(s.point)
                     || !math::isfinite(s.f_lower) || !math::isfinite(s.f_upper))
-                    return std::unexpected(error::non_finite);
-                if (!(s.lower <= s.point && s.point <= s.upper)) return std::unexpected(error::invalid_step);
+                    return std::unexpected(Failure<T>{ error::non_finite, std::nullopt });
+                if (!(s.lower <= s.point && s.point <= s.upper))
+                    return std::unexpected(Failure<T>{ error::invalid_step, std::nullopt });
                 if (within && (s.lower < within->lower || within->upper < s.upper))
-                    return std::unexpected(error::invalid_step);
+                    return std::unexpected(Failure<T>{ error::invalid_step, std::nullopt });
                 if ((s.point == s.lower && s.f_lower == T(0)) || (s.point == s.upper && s.f_upper == T(0)))
                     return Root<T>{ s.point, tolerance.at(s.point) };
                 bool const bracketed =
                     s.f_lower != T(0) && s.f_upper != T(0) && !detail::same_sign(s.f_lower, s.f_upper);
                 if (bracketed) {
-                    if (!(s.lower < s.upper)) return std::unexpected(error::invalid_step);
+                    if (!(s.lower < s.upper)) return std::unexpected(Failure<T>{ error::invalid_step, std::nullopt });
                     if (previous
                         && (s.lower < previous->lower || previous->upper < s.upper
                             || (s.lower == previous->lower && s.upper == previous->upper)))
-                        return std::unexpected(error::invalid_step);
+                        return std::unexpected(Failure<T>{ error::invalid_step, std::nullopt });
                     previous = Within<T>{ s.lower, s.upper };
                     T const tol = tolerance.at(s.point);
                     T const below = detail::distance_bound(s.point, s.lower);
@@ -3239,13 +3336,16 @@ namespace nxx::roots {
                 } else {
                     // On a bracket the sign change must be kept; from a guess a step without one counts against the
                     // cap, so that a method that finds and loses sign changes still ends.
-                    if (within) return std::unexpected(error::invalid_step);
+                    if (within) return std::unexpected(Failure<T>{ error::invalid_step, std::nullopt });
                     previous.reset();
-                    if (unbracketed == detail::iteration_cap<T>()) return std::unexpected(error::not_converged);
+                    if (unbracketed == detail::iteration_cap<T>())
+                        return std::unexpected(Failure<T>{ error::not_converged, std::nullopt });
                     ++unbracketed;
                 }
+                // The method protocol keeps the enumeration: the loop, which holds the checked steps, builds the
+                // Failure.
                 if (std::expected<void, error> const r = m.advance(fn, state, tolerance); !r)
-                    return std::unexpected(r.error());
+                    return std::unexpected(Failure<T>{ r.error(), std::nullopt });
             }
         }
 
@@ -3256,22 +3356,24 @@ namespace nxx::roots {
          * @param fn The function.
          * @param bracket The caller's bracket.
          * @param criteria The caller's criteria.
-         * @return The root, or an error.
+         * @return The root, or a Failure with the reason.
          */
         template<typename M, real T, typename F>
-        constexpr std::expected<Root<T>, error>
+        constexpr std::expected<Root<T>, Failure<T>>
             on_bracket(M const &m, F &fn, Bracket<T> const &bracket, Criteria<T> const &criteria)
         {
             constexpr std::size_t K = values_of<M>;
             // Qualified, so that argument-dependent lookup cannot pick a function from the namespace of T or F.
+            // A refused tolerance or end, fn not finite at the caller's own ends, and the same sign at both ends
+            // arise before a bracket has been checked, so their Failure holds no best.
             std::expected<Tolerance<T>, error> const tolerance = detail::checked_tolerance(criteria);
-            if (!tolerance) return std::unexpected(tolerance.error());
+            if (!tolerance) return std::unexpected(Failure<T>{ tolerance.error(), std::nullopt });
             std::expected<Prepared<T, K>, error> const prepared = detail::prepare<K>(fn, bracket, *tolerance);
-            if (!prepared) return std::unexpected(prepared.error());
+            if (!prepared) return std::unexpected(Failure<T>{ prepared.error(), std::nullopt });
             if (prepared->root) return *prepared->root;
             Start<T, K> const &start = prepared->start;
             auto state = m.start(fn, start, *tolerance);
-            if (!state) return std::unexpected(state.error());
+            if (!state) return std::unexpected(Failure<T>{ state.error(), std::nullopt });
             std::optional<Within<T>> const within = Within<T>{ start.lower, start.upper };
             return detail::run(m, fn, *state, *tolerance, within);
         }
@@ -3282,16 +3384,18 @@ namespace nxx::roots {
          * @param fn The function.
          * @param guess The caller's guess.
          * @param criteria The caller's criteria.
-         * @return The root, or an error.
+         * @return The root, or a Failure with the reason.
          */
         template<typename M, real T, typename F>
-        constexpr std::expected<Root<T>, error> on_guess(M const &m, F &fn, T const &guess, Criteria<T> const &criteria)
+        constexpr std::expected<Root<T>, Failure<T>>
+            on_guess(M const &m, F &fn, T const &guess, Criteria<T> const &criteria)
         {
             std::expected<Tolerance<T>, error> const tolerance = detail::checked_tolerance(criteria);
-            if (!tolerance) return std::unexpected(tolerance.error());
-            if (!math::isfinite(guess)) return std::unexpected(error::non_finite);
+            if (!tolerance) return std::unexpected(Failure<T>{ tolerance.error(), std::nullopt });
+            // The caller's argument, refused before fn is called: invalid_argument, as for a tolerance.
+            if (!math::isfinite(guess)) return std::unexpected(Failure<T>{ error::invalid_argument, std::nullopt });
             auto state = m.start(fn, guess, *tolerance);
-            if (!state) return std::unexpected(state.error());
+            if (!state) return std::unexpected(Failure<T>{ state.error(), std::nullopt });
             return detail::run(m, fn, *state, *tolerance, std::optional<Within<T>>());
         }
     } // namespace detail
@@ -3328,7 +3432,8 @@ namespace nxx::roots {
      * @param fn The function whose root you want.
      * @param bracket An interval in which fn changes sign, its ends in either order.
      * @param criteria When to stop. It converts to T, so `{.rel_tol = 1e-10}` works for any T.
-     * @return The root and a bound on its distance to a sign change of fn, or why there is none.
+     * @return The root and a bound on its distance to a sign change of fn; or a Failure, which holds why there is
+     *         none and, where solve() held a checked bracket, the best point it reached.
      *
      * @par Preconditions
      * - For the result to be a root, you must pass an fn that is continuous on the bracket; otherwise the sign change
@@ -3336,8 +3441,8 @@ namespace nxx::roots {
      *   how to tell a pole from a root.
      *
      * @par Errors
-     * - error::non_finite if an end of the bracket or a tolerance is not finite, or a tolerance is negative; fn is
-     *   not called then.
+     * - error::invalid_argument if an end of the bracket or a tolerance is not finite, or a tolerance is negative;
+     *   fn is not called then. A tolerance that is finite and not negative is never refused (see Criteria).
      * - error::non_finite if fn returns an infinite or NaN value at an end of the bracket, or at a point the method
      *   tries, such as a point that lands exactly on a pole: keep the bracket inside fn's domain. An infinite value
      *   at an end is an error although its sign is known; a later version may accept it.
@@ -3371,7 +3476,8 @@ namespace nxx::roots {
     template<typename M, real T, typename F>
     requires std::default_initializable<M> && bracketing_method<M, T, std::remove_reference_t<F>>
              && detail::gives<F, T, values_of<M>>
-    [[nodiscard]] constexpr std::expected<Root<T>, error>
+    [[nodiscard("holds the root or why there is none: check it")]]
+    constexpr std::expected<Root<T>, Failure<T>>
         solve(F &&fn, Bracket<T> const &bracket, Criteria<std::type_identity_t<T>> const &criteria = {})
     { return detail::on_bracket(M{}, fn, bracket, criteria); }
 
@@ -3406,7 +3512,8 @@ namespace nxx::roots {
     template<typename M, real T, typename F>
     requires(!detail::is_observer<M>)
             && bracketing_method<M, T, std::remove_reference_t<F>> && detail::gives<F, T, values_of<M>>
-    [[nodiscard]] constexpr std::expected<Root<T>, error>
+    [[nodiscard("holds the root or why there is none: check it")]]
+    constexpr std::expected<Root<T>, Failure<T>>
         solve(M const &m, F &&fn, Bracket<T> const &bracket, Criteria<std::type_identity_t<T>> const &criteria = {})
     { return detail::on_bracket(m, fn, bracket, criteria); }
 
@@ -3445,7 +3552,8 @@ namespace nxx::roots {
     template<typename M, typename O, real T, typename F>
     requires std::default_initializable<M> && bracketing_method<M, T, std::remove_reference_t<F>>
              && detail::gives<F, T, values_of<M>>
-    [[nodiscard]] constexpr std::expected<Root<T>, error>
+    [[nodiscard("holds the root or why there is none: check it")]]
+    constexpr std::expected<Root<T>, Failure<T>>
         solve(Observer<O> o, F &&fn, Bracket<T> const &bracket, Criteria<std::type_identity_t<T>> const &criteria = {})
     { return detail::on_bracket(detail::observed(M{}, std::move(o)), fn, bracket, criteria); }
 
@@ -3476,7 +3584,8 @@ namespace nxx::roots {
      */
     template<typename M, typename O, real T, typename F>
     requires bracketing_method<M, T, std::remove_reference_t<F>> && detail::gives<F, T, values_of<M>>
-    [[nodiscard]] constexpr std::expected<Root<T>, error> solve(M const &m,
+    [[nodiscard("holds the root or why there is none: check it")]]
+    constexpr std::expected<Root<T>, Failure<T>> solve(M const &m,
         Observer<O> o,
         F &&fn,
         Bracket<T> const &bracket,
@@ -3508,14 +3617,15 @@ namespace nxx::roots {
      * @param fn The function whose root you want.
      * @param guess The point to start from.
      * @param criteria When to stop. It converts to T, so `{.rel_tol = 1e-10}` works for any T.
-     * @return The root and a bound on its distance to a sign change of fn, or why there is none.
+     * @return The root and a bound on its distance to a sign change of fn; or a Failure, which holds why there is
+     *         none and, where the iterates had found a sign change, the best point solve() reached.
      *
      * @par Preconditions
      * - As for solve<M>(fn, bracket), wherever the iterates go.
      *
      * @par Errors
-     * - error::non_finite if the guess or a tolerance is not finite, or a tolerance is negative; fn is not called
-     *   then.
+     * - error::invalid_argument if the guess or a tolerance is not finite, or a tolerance is negative; fn is not
+     *   called then. A tolerance that is finite and not negative is never refused (see Criteria).
      * - error::non_finite if fn returns an infinite or NaN value at the guess or at an iterate. An iterate can leave
      *   fn's domain: a bracket inside the domain prevents that.
      * - error::not_converged if the iterates show no sign change within the cap, 4 times the bits of T steps (212 in
@@ -3542,7 +3652,8 @@ namespace nxx::roots {
     template<typename M, real T, typename F>
     requires std::default_initializable<M> && open_method<M, T, std::remove_reference_t<F>>
              && detail::gives<F, T, values_of<M>>
-    [[nodiscard]] constexpr std::expected<Root<T>, error>
+    [[nodiscard("holds the root or why there is none: check it")]]
+    constexpr std::expected<Root<T>, Failure<T>>
         solve(F &&fn, T const &guess, Criteria<std::type_identity_t<T>> const &criteria = {})
     { return detail::on_guess(M{}, fn, guess, criteria); }
 
@@ -3572,7 +3683,8 @@ namespace nxx::roots {
     template<typename M, real T, typename F>
     requires(!detail::is_observer<M>)
             && open_method<M, T, std::remove_reference_t<F>> && detail::gives<F, T, values_of<M>>
-    [[nodiscard]] constexpr std::expected<Root<T>, error>
+    [[nodiscard("holds the root or why there is none: check it")]]
+    constexpr std::expected<Root<T>, Failure<T>>
         solve(M const &m, F &&fn, T const &guess, Criteria<std::type_identity_t<T>> const &criteria = {})
     { return detail::on_guess(m, fn, guess, criteria); }
 
@@ -3606,7 +3718,8 @@ namespace nxx::roots {
     template<typename M, typename O, real T, typename F>
     requires std::default_initializable<M> && open_method<M, T, std::remove_reference_t<F>>
              && detail::gives<F, T, values_of<M>>
-    [[nodiscard]] constexpr std::expected<Root<T>, error>
+    [[nodiscard("holds the root or why there is none: check it")]]
+    constexpr std::expected<Root<T>, Failure<T>>
         solve(Observer<O> o, F &&fn, T const &guess, Criteria<std::type_identity_t<T>> const &criteria = {})
     { return detail::on_guess(detail::observed(M{}, std::move(o)), fn, guess, criteria); }
 
@@ -3637,7 +3750,8 @@ namespace nxx::roots {
      */
     template<typename M, typename O, real T, typename F>
     requires open_method<M, T, std::remove_reference_t<F>> && detail::gives<F, T, values_of<M>>
-    [[nodiscard]] constexpr std::expected<Root<T>, error>
+    [[nodiscard("holds the root or why there is none: check it")]]
+    constexpr std::expected<Root<T>, Failure<T>>
         solve(M const &m, Observer<O> o, F &&fn, T const &guess, Criteria<std::type_identity_t<T>> const &criteria = {})
     { return detail::on_guess(detail::observed(m, std::move(o)), fn, guess, criteria); }
 
@@ -3707,7 +3821,8 @@ namespace nxx::roots {
     requires(values_of<M> == 2)
             && detail::value_valued<F, T> && detail::derivative_valued<D, T> && std::default_initializable<M>
             && bracketing_method<M, T, detail::Joined<T, std::remove_reference_t<F>, std::remove_reference_t<D>> const>
-    [[nodiscard]] constexpr std::expected<Root<T>, error>
+    [[nodiscard("holds the root or why there is none: check it")]]
+    constexpr std::expected<Root<T>, Failure<T>>
         solve(F &&fn, D &&dfn, Bracket<T> const &bracket, Criteria<std::type_identity_t<T>> const &criteria = {})
     {
         detail::Joined<T, std::remove_reference_t<F>, std::remove_reference_t<D>> const joined{ std::addressof(fn),
@@ -3744,7 +3859,8 @@ namespace nxx::roots {
     requires(values_of<M> == 2)
             && detail::value_valued<F, T> && detail::derivative_valued<D, T> && std::default_initializable<M>
             && open_method<M, T, detail::Joined<T, std::remove_reference_t<F>, std::remove_reference_t<D>> const>
-    [[nodiscard]] constexpr std::expected<Root<T>, error>
+    [[nodiscard("holds the root or why there is none: check it")]]
+    constexpr std::expected<Root<T>, Failure<T>>
         solve(F &&fn, D &&dfn, T const &guess, Criteria<std::type_identity_t<T>> const &criteria = {})
     {
         detail::Joined<T, std::remove_reference_t<F>, std::remove_reference_t<D>> const joined{ std::addressof(fn),
@@ -3789,7 +3905,8 @@ namespace nxx::roots {
                     std::remove_reference_t<F>,
                     std::remove_reference_t<D>,
                     std::remove_reference_t<D2>> const>
-    [[nodiscard]] constexpr std::expected<Root<T>, error> solve(F &&fn,
+    [[nodiscard("holds the root or why there is none: check it")]]
+    constexpr std::expected<Root<T>, Failure<T>> solve(F &&fn,
         D &&dfn,
         D2 &&d2fn,
         Bracket<T> const &bracket,
@@ -3838,7 +3955,8 @@ namespace nxx::roots {
                     std::remove_reference_t<F>,
                     std::remove_reference_t<D>,
                     std::remove_reference_t<D2>> const>
-    [[nodiscard]] constexpr std::expected<Root<T>, error>
+    [[nodiscard("holds the root or why there is none: check it")]]
+    constexpr std::expected<Root<T>, Failure<T>>
         solve(F &&fn, D &&dfn, D2 &&d2fn, T const &guess, Criteria<std::type_identity_t<T>> const &criteria = {})
     {
         detail::Joined<T, std::remove_reference_t<F>, std::remove_reference_t<D>, std::remove_reference_t<D2>> const
@@ -3882,13 +4000,16 @@ namespace nxx::roots {
          *
          * @param fn The function.
          * @param x0 The start.
-         * @return The bracket, or error::non_finite or error::no_sign_change.
+         * @return The bracket; or error::invalid_argument for a start that is not finite, refused before fn is
+         *         called, error::non_finite where fn is not finite at the start, or error::no_sign_change.
          */
         template<real T, typename F>
         // NOLINTNEXTLINE(readability-function-cognitive-complexity): one algorithm; splitting it is in the backlog
         constexpr std::expected<Bracket<T>, error> outward(F &fn, T const &x0)
         {
-            if (!math::isfinite(x0)) return std::unexpected(error::non_finite);
+            // The caller's argument, refused before fn is called: invalid_argument. fn not finite at it has called
+            // fn: non_finite.
+            if (!math::isfinite(x0)) return std::unexpected(error::invalid_argument);
             T const f0 = detail::evaluate<1>(fn, x0)[0];
             if (!math::isfinite(f0)) return std::unexpected(error::non_finite);
             if (f0 == T(0)) return Bracket<T>{ x0, x0 };
@@ -3988,7 +4109,7 @@ namespace nxx::roots {
      *           std::tuple or std::array of exactly T, whose first element is used.
      * @param fn The function in which you look for a sign change.
      * @param x0 The point to start from, which also sets the size of the first step.
-     * @return The bracket, its ends in order, or why there is none.
+     * @return The bracket, its ends in order; or a Failure, which holds why there is none and no best.
      *
      * @par Preconditions
      * - If fn is finite outside its domain, you must make it return NaN there; otherwise the search crosses the
@@ -3996,7 +4117,8 @@ namespace nxx::roots {
      *   tells you so.
      *
      * @par Errors
-     * - error::non_finite if x0 or fn(x0) is not finite: start inside fn's domain.
+     * - error::invalid_argument if x0 is not finite; fn is not called then.
+     * - error::non_finite if fn(x0) is not finite: start inside fn's domain.
      * - error::no_sign_change if the search finds no sign change within its cap, or before both of its sides have
      *   ended, at max or at an edge of fn's domain: start nearer the root, at its scale.
      *
@@ -4009,8 +4131,15 @@ namespace nxx::roots {
      */
     template<real T, typename F>
     requires detail::gives<F, T, 1>
-    [[nodiscard]] constexpr std::expected<Bracket<T>, error> search(F &&fn, T const &x0)
-    { return detail::outward(fn, x0); }
+    [[nodiscard("holds the bracket or why none was found: check it")]]
+    constexpr std::expected<Bracket<T>, Failure<T>> search(F &&fn, T const &x0)
+    {
+        // search() never holds a checked bracket when it fails, so its Failure holds no best; it shares solve()'s
+        // error type so that search(fn, x0).and_then(...) composes with solve().
+        return detail::outward(fn, x0).transform_error([](error reason) {
+            return Failure<T>{ reason, std::nullopt };
+        });
+    }
 } // namespace nxx::roots
 
 /**
@@ -4018,7 +4147,7 @@ namespace nxx::roots {
  * with the format specification of a string.
  *
  * @code
- * if (!r) std::println("no root: {}", r.error());   // no root: no_sign_change
+ * if (!r) std::println("no root: {}", r.error().reason);   // no root: no_sign_change
  * @endcode
  *
  * @since 2.0
@@ -4037,23 +4166,37 @@ struct std::formatter<nxx::roots::error> : formatter<string_view>
      */
     template<typename FormatContext>
     auto format(nxx::roots::error e, FormatContext &ctx) const
-    {
-        // No default: a new enumerator makes the compilers warn here (-Wswitch) until its name is added.
-        string_view name = "unknown";
-        switch (e) {
-        case nxx::roots::error::non_finite:
-            name = "non_finite";
-            break;
-        case nxx::roots::error::no_sign_change:
-            name = "no_sign_change";
-            break;
-        case nxx::roots::error::not_converged:
-            name = "not_converged";
-            break;
-        case nxx::roots::error::invalid_step:
-            name = "invalid_step";
-            break;
-        }
-        return formatter<string_view>::format(name, ctx);
-    }
-}; // namespace std
+    { return formatter<string_view>::format(nxx::roots::detail::name(e), ctx); }
+};
+
+/**
+ * @brief The formatter of nxx::roots::Failure, which writes the name of its reason, such as `no_sign_change`, with
+ * the format specification of a string.
+ *
+ * The best point is not written: that would need a formatter for T, which Boost.Multiprecision's types do not have.
+ * Format `f.best->value` yourself where T has one.
+ *
+ * @code
+ * if (!r) std::println("no root: {}", r.error());   // no root: no_sign_change
+ * @endcode
+ *
+ * @tparam T The real type.
+ * @since 2.0
+ */
+template<nxx::real T>
+// NOLINTNEXTLINE(bugprone-std-namespace-modification): specialising std::formatter is allowed
+struct std::formatter<nxx::roots::Failure<T>> : formatter<string_view>
+{
+    /**
+     * @brief Writes the name of the reason of @p f.
+     *
+     * @tparam FormatContext The format context.
+     * @param f The failure to format.
+     * @param ctx The format context, which receives the name.
+     * @return The end of the output.
+     * @since 2.0
+     */
+    template<typename FormatContext>
+    auto format(nxx::roots::Failure<T> const &f, FormatContext &ctx) const
+    { return formatter<string_view>::format(nxx::roots::detail::name(f.reason), ctx); }
+};
