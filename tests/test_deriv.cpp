@@ -470,3 +470,55 @@ TEST_CASE("deriv: the step as an option")
     auto const square_bin = [](bin50 const &x) { return bin50(x * x); };
     CHECK(derivative(square_bin, bin50(3), { .step = 0.5 }) == bin50(6));
 }
+
+// The step is no longer the third argument (D-13): a call with a real number there does not compile, whatever the
+// number's type. The check is a concept, since a requires-expression outside a template is ill-formed rather than
+// false, and it holds a plain call: MSVC's concepts misreport a braced list inside a requires-expression. The same
+// concept accepts the options, so it does test the third argument.
+template<typename X>
+constexpr X same(X const &t) { return t; }
+
+template<typename M, int N, typename X, typename Third>
+concept third_argument = requires(X x, Third third) { derivative<M, N>(same<X>, x, third); };
+
+static_assert(!third_argument<dv::Central<2>, 1, double, double>);
+static_assert(!third_argument<dv::Central<2>, 1, double, float>);
+static_assert(!third_argument<dv::Central<2>, 1, double, int>);
+static_assert(!third_argument<dv::Central<2>, 1, float, float>);
+static_assert(!third_argument<dv::Forward<2>, 2, double, double>);
+static_assert(!third_argument<dv::Ridders, 1, long double, long double>);
+static_assert(!third_argument<dv::BackwardRidders, 4, double, double>);
+static_assert(!third_argument<dv::Central<2>, 1, bin50, bin50> && !third_argument<dv::Ridders, 1, bin50, double>);
+static_assert(!third_argument<dv::Central<2>, 1, dec50, dec50>);
+static_assert(third_argument<dv::Central<2>, 1, double, Options<double>>);
+static_assert(third_argument<dv::Ridders, 2, double, Options<double>>);
+static_assert(third_argument<dv::Ridders, 1, bin50, Options<bin50>>);
+// The options of another type are not the options of x: Options<float> does not convert to Options<double>.
+static_assert(!third_argument<dv::Central<2>, 1, double, Options<float>>);
+
+// An explicit empty list as the third argument is the empty options, the default step: the same result as the call
+// with two arguments, value and estimate. In constant evaluation on x^3, whose central difference at 2 is exact up
+// to the h^2 the default step adds, so the two calls are compared with each other.
+static_assert(derivative(cube, 2.0, {}) == derivative(cube, 2.0));
+static_assert(derivative(cube, 2.0, {}).has_value());
+static_assert(derivative<dv::Ridders>(cube, 2.0, {}) == derivative<dv::Ridders>(cube, 2.0));
+static_assert(derivative<dv::Ridders>(cube, 2.0, {}).has_value());
+
+TEST_CASE("deriv: an explicit empty list is the default step")
+{
+    // exp at 1 in double against e, the closed form (std::exp).
+    // - Central<2> with its default step h = eps^(1/3) = 6.1e-6: the difference is e (1 + h^2 / 6 + ...), 6.1e-12 e
+    //   above e. Each value of exp is within eps of the exact one, relatively (the function's last unit and the
+    //   rounding of the point), so the quotient by 2h is within eps e / h = 3.7e-11 e. Together 4.3e-11: 1e-10.
+    // - Ridders: within 6 times its estimate, the rule of test_ridders.cpp.
+    Exp const exp;
+    double const e = std::exp(1.0);
+    auto const central = derivative(exp, 1.0, {});
+    CHECK(central == derivative(exp, 1.0));
+    CHECK(close(central, e, 1e-10));
+    auto const ridders = derivative<dv::Ridders>(exp, 1.0, {});
+    CHECK(ridders == derivative<dv::Ridders>(exp, 1.0));
+    REQUIRE(ridders.has_value());
+    REQUIRE(ridders->abs_error.has_value());
+    CHECK(std::abs(ridders->value - e) <= 6 * *ridders->abs_error);
+}
