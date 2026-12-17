@@ -4,11 +4,15 @@
 
 #include <numerixx/deriv.hpp>
 
+#include "deriv_check.hpp"
+
 #include <boost/multiprecision/cpp_bin_float.hpp>
 
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <concepts>
+#include <expected>
 #include <functional>
 #include <limits>
 #include <string>
@@ -58,9 +62,17 @@ static_assert(derivative_of<Central<2>, nxx::deriv::order::second>(cube)(1.5)
 static_assert(derivative_of<Ridders>(cube)(1.5) == derivative<Ridders>(cube, 1.5));
 static_assert(derivative_of<Ridders>(cube)(1.5)->abs_error.has_value());
 static_assert(derivative_of(cube_free)(1.5) == derivative(cube_free, 1.5)); // a free function, stored as a pointer
-// A failure is the same error: x not finite.
+// A failure is the same Failure: x not finite is refused before fn is called, as invalid_argument with no best.
+static_assert(deriv_check::failed(derivative_of(cube)(std::numeric_limits<double>::infinity()),
+                                  nxx::deriv::error::invalid_argument));
 static_assert(derivative_of(cube)(std::numeric_limits<double>::infinity())
-              == std::unexpected(nxx::deriv::error::non_finite));
+              == derivative(cube, std::numeric_limits<double>::infinity()));
+static_assert(deriv_check::failed(derivative_of<Ridders>(deriv_check::uncallable<double>)(
+                                      std::numeric_limits<double>::quiet_NaN()),
+                                  nxx::deriv::error::invalid_argument));
+// The callable returns derivative()'s type, with the module's Failure as the error (D-01).
+static_assert(std::same_as<decltype(derivative_of<Ridders>(cube)(1.5)),
+                           std::expected<nxx::deriv::Estimate<double>, nxx::deriv::Failure<double>>>);
 
 // The copy: a struct changed after derivative_of does not change the callable's result; std::ref shares it.
 namespace {
@@ -138,8 +150,8 @@ TEST_CASE("deriv:of: the same result as derivative")
     auto const lg = [](double x) { return std::log(x); };
     CHECK(derivative_of<Ridders>(lg)(2.0) == derivative<Ridders>(lg, 2.0));
     // A failure: the stencil at 0 evaluates log(-h), NaN.
-    CHECK(derivative_of(lg)(0.0) == std::unexpected(nxx::deriv::error::non_finite));
-    CHECK(derivative(lg, 0.0) == std::unexpected(nxx::deriv::error::non_finite));
+    CHECK(deriv_check::failed(derivative_of(lg)(0.0), nxx::deriv::error::non_finite));
+    CHECK(deriv_check::failed(derivative(lg, 0.0), nxx::deriv::error::non_finite));
 
     using bin50 = boost::multiprecision::cpp_bin_float_50;
     auto const big = [](bin50 const &x) { return bin50(x * x * x); };

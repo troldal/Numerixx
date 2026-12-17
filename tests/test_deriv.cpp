@@ -1,19 +1,27 @@
 #include <numerixx/deriv.hpp>
 
+#include "deriv_check.hpp"
+
 #include <boost/multiprecision/cpp_bin_float.hpp>
 #include <boost/multiprecision/cpp_dec_float.hpp>
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <concepts>
+#include <expected>
 #include <format>
 #include <limits>
+#include <optional>
+#include <type_traits>
 
 namespace mp = boost::multiprecision;
+namespace dv = nxx::deriv;
 
 using bin50 = mp::cpp_bin_float_50;
 using bin50_et = mp::number<mp::cpp_bin_float<50>, mp::et_on>;
 using dec50 = mp::cpp_dec_float_50;
 
+using deriv_check::failed;
 using nxx::deriv::derivative;
 
 namespace {
@@ -23,7 +31,7 @@ namespace {
 
     // |a - b| <= tol * |b|
     template<typename T>
-    bool close(std::expected<nxx::deriv::Estimate<T>, nxx::deriv::error> const &a, T const &b, T const &tol)
+    bool close(std::expected<dv::Estimate<T>, dv::Failure<T>> const &a, T const &b, T const &tol)
     {
         using std::abs;
         return a.has_value() && abs(T(a->value - b)) <= tol * abs(b);
@@ -45,16 +53,19 @@ namespace {
     constexpr auto half = [](double x) { return x / 2; };
     constexpr auto infinite = [](double) { return std::numeric_limits<double>::infinity(); };
     constexpr auto not_a_number = [](double) { return std::numeric_limits<double>::quiet_NaN(); };
-    constexpr auto non_finite = std::unexpected(nxx::deriv::error::non_finite);
 
 } // namespace
 
-static_assert(derivative(infinite, 1.0, 0.5) == non_finite); // inf - inf is never formed
-static_assert(derivative(not_a_number, 1.0, 0.5) == non_finite);
-static_assert(derivative(cube, 1.0, 1e-300) == non_finite); // x + h == x - h == x: no division by zero
-static_assert(derivative(half, 0.0, dmax) == non_finite); // the distance between x +- h would overflow
-static_assert(derivative(half, dmax, 1.0) == non_finite); // x + h == x - h == max
-static_assert(derivative(half, -dmax * 0.9, dmax / 5) == non_finite); // x - h would overflow
+// What the computation produced is non_finite; what is refused before fn is called is invalid_argument
+// (docs/PHASE10.1_API.md, Behaviour A). Neither holds a best: failed() compares the whole Failure.
+static_assert(failed(derivative(infinite, 1.0, 0.5), dv::error::non_finite)); // inf - inf is never formed
+static_assert(failed(derivative(not_a_number, 1.0, 0.5), dv::error::non_finite));
+// x + h == x - h == x: no division by zero.
+static_assert(failed(derivative(cube, 1.0, 1e-300), dv::error::invalid_argument));
+// The distance between x +- h would overflow.
+static_assert(failed(derivative(half, 0.0, dmax), dv::error::invalid_argument));
+static_assert(failed(derivative(half, dmax, 1.0), dv::error::invalid_argument)); // x + h == x - h == max
+static_assert(failed(derivative(half, -dmax * 0.9, dmax / 5), dv::error::invalid_argument)); // x - h would overflow
 static_assert(derivative(half, 0.0, dmax / 8) == 0.5); // large but representable steps still work
 
 // Integer arguments are not real numbers.
@@ -118,18 +129,18 @@ TEST_CASE("deriv: fn is called twice")
 TEST_CASE("deriv: a non-finite estimate is an error")
 {
     auto const log = [](double x) { return std::log(x); }; // NaN to the left of 0
-    CHECK(derivative(log, 0.0) == std::unexpected(nxx::deriv::error::non_finite));
+    CHECK(failed(derivative(log, 0.0), dv::error::non_finite));
 
     auto const inf = [](double) { return std::numeric_limits<double>::infinity(); };
-    CHECK(derivative(inf, 1.0) == std::unexpected(nxx::deriv::error::non_finite));
+    CHECK(failed(derivative(inf, 1.0), dv::error::non_finite));
 
     auto const huge = [](double x) {
         return x < 0.0 ? -std::numeric_limits<double>::max() : std::numeric_limits<double>::max();
     };
-    CHECK(derivative(huge, 0.0, 0.5) == std::unexpected(nxx::deriv::error::non_finite)); // the difference overflows
+    CHECK(failed(derivative(huge, 0.0, 0.5), dv::error::non_finite)); // the difference overflows
 
     // Before the fix, the distance between the points overflowed to infinity and the result was a successful 0.
-    CHECK(derivative(half, 0.0, dmax) == std::unexpected(nxx::deriv::error::non_finite));
+    CHECK(failed(derivative(half, 0.0, dmax), dv::error::invalid_argument));
 
     // fn is not called at a point that would overflow, nor when h is below the resolution of x.
     int calls = 0;
@@ -137,8 +148,8 @@ TEST_CASE("deriv: a non-finite estimate is an error")
         ++calls;
         return x;
     };
-    CHECK(derivative(counted, dmax, 1.0) == std::unexpected(nxx::deriv::error::non_finite));
-    CHECK(derivative(counted, 1.0, 1e-300) == std::unexpected(nxx::deriv::error::non_finite));
+    CHECK(failed(derivative(counted, dmax, 1.0), dv::error::invalid_argument));
+    CHECK(failed(derivative(counted, 1.0, 1e-300), dv::error::invalid_argument));
     CHECK(calls == 0);
 }
 
@@ -234,7 +245,7 @@ namespace {
     constexpr bool rejects_bad_steps(F const &fn)
     {
         auto const rejected = [&fn](double h) {
-            return derivative<M, N>(fn, 1.0, h) == std::unexpected(nxx::deriv::error::non_finite);
+            return failed(derivative<M, N>(fn, 1.0, h), dv::error::invalid_argument);
         };
         return rejected(0.0) && rejected(-0.0) && rejected(-0.25) && rejected(nan_step) && rejected(inf_step)
                && rejected(-inf_step);
@@ -250,7 +261,9 @@ static_assert(
     rejects_bad_steps<nxx::deriv::ForwardRidders, 1>(cube) && rejects_bad_steps<nxx::deriv::BackwardRidders, 3>(cube));
 
 // default_step agrees with the default-step call at a non-finite x too: an infinite x gives an infinite step, and both
-// calls return non_finite. (A NaN x gives a NaN step, which Clang does not compute in a constant expression: below.)
+// calls return invalid_argument. (A NaN x gives a NaN step, which Clang does not compute in a constant expression:
+// below.)
+static_assert(failed(derivative(cube, inf_step), dv::error::invalid_argument));
 static_assert(derivative(cube, inf_step) == derivative(cube, inf_step, default_step(inf_step)));
 static_assert(derivative<nxx::deriv::Ridders>(cube, -inf_step)
               == derivative<nxx::deriv::Ridders>(cube, -inf_step, default_step<nxx::deriv::Ridders>(-inf_step)));
@@ -273,22 +286,81 @@ TEST_CASE("deriv: a step that is not positive and finite is an error, and fn is 
     CHECK(rejects_bad_steps<nxx::deriv::BackwardRidders, 2>(counted));
     CHECK(calls == 0);
 
-    // default_step at a NaN x: a NaN step, and non_finite from both calls.
+    // default_step at a NaN x: a NaN step, and invalid_argument from both calls.
+    CHECK(failed(derivative(cube, nan_step), dv::error::invalid_argument));
     CHECK(derivative(cube, nan_step) == derivative(cube, nan_step, default_step(nan_step)));
     CHECK(derivative<nxx::deriv::Ridders, 2>(cube, nan_step)
           == derivative<nxx::deriv::Ridders, 2>(cube, nan_step, default_step<nxx::deriv::Ridders, 2>(nan_step)));
 }
 
 
-// error is formattable: the enumerator's name, with the format specification of a string (U-11).
-static_assert(std::formattable<nxx::deriv::error, char>);
+// derivative() returns its module's Failure as the error type, for every method and for the default step (D-01).
+static_assert(std::same_as<decltype(derivative(cube, 1.0)), std::expected<dv::Estimate<double>, dv::Failure<double>>>);
+static_assert(
+    std::same_as<decltype(derivative(cube, 1.0, 0.5)), std::expected<dv::Estimate<double>, dv::Failure<double>>>);
+static_assert(std::same_as<decltype(derivative<dv::Ridders, 2>(cube, 1.0)),
+                           std::expected<dv::Estimate<double>, dv::Failure<double>>>);
+static_assert(std::same_as<decltype(derivative<dv::Forward<2>>([](bin50 const &x) { return x; }, bin50(1))),
+                           std::expected<dv::Estimate<bin50>, dv::Failure<bin50>>>);
 
-// The output in the example of the formatter's comment (deriv.hpp): "no estimate: non_finite".
-TEST_CASE("deriv: error formats as its name")
+// A Failure holds the reason and the best estimate, and compares both (D-02). A new one holds the first entry,
+// non_finite, and no best.
+namespace {
+    constexpr dv::Estimate<double> untrusted{ .value = 2.0, .abs_error = 1.0 };
+} // namespace
+static_assert(std::is_aggregate_v<dv::Failure<double>>);
+static_assert(dv::Failure<double>{} == dv::Failure<double>{ .reason = dv::error::non_finite, .best = std::nullopt });
+static_assert(dv::Failure<double>{ .reason = dv::error::not_converged, .best = untrusted }
+              == dv::Failure<double>{ .reason = dv::error::not_converged, .best = untrusted });
+static_assert(dv::Failure<double>{ .reason = dv::error::not_converged, .best = untrusted }
+              != dv::Failure<double>{ .reason = dv::error::non_finite, .best = untrusted }); // the reason is compared
+static_assert(dv::Failure<double>{ .reason = dv::error::not_converged, .best = untrusted }
+              != dv::Failure<double>{ .reason = dv::error::not_converged, .best = std::nullopt }); // and the best
+static_assert(dv::Failure<double>{ .reason = dv::error::not_converged, .best = untrusted }
+              != dv::Failure<double>{ .reason = dv::error::not_converged,
+                                      .best = dv::Estimate<double>{ .value = 2.0, .abs_error = 0.5 } });
+
+TEST_CASE("deriv: a Failure compares its reason and its best")
 {
-    CHECK(std::format("{}", nxx::deriv::error::non_finite) == "non_finite");
-    CHECK(std::format("[{:>12}]", nxx::deriv::error::non_finite) == "[  non_finite]");
-    auto const d = derivative(cube, std::numeric_limits<double>::infinity());
+    using Failure = dv::Failure<bin50>;
+    dv::Estimate<bin50> const best{ .value = bin50(2), .abs_error = bin50(1) };
+    CHECK(Failure{} == Failure{ .reason = dv::error::non_finite, .best = std::nullopt });
+    CHECK(Failure{ .reason = dv::error::not_converged, .best = best }
+          == Failure{ .reason = dv::error::not_converged, .best = best });
+    CHECK(Failure{ .reason = dv::error::not_converged, .best = best }
+          != Failure{ .reason = dv::error::invalid_argument, .best = best });
+    CHECK(Failure{ .reason = dv::error::not_converged, .best = best }
+          != Failure{ .reason = dv::error::not_converged, .best = std::nullopt });
+}
+
+// error and Failure are formattable: the name of the enumerator, or of the Failure's reason, with the format
+// specification of a string (U-11, D-05). The Failure's formatter does not need one for T: a multiprecision type has
+// none.
+static_assert(std::formattable<nxx::deriv::error, char>);
+static_assert(std::formattable<dv::Failure<double>, char> && std::formattable<dv::Failure<bin50>, char>);
+static_assert(std::formattable<dv::Failure<dec50>, char>);
+
+// The outputs in the examples of the two formatters' comments (deriv.hpp): "no estimate: non_finite".
+TEST_CASE("deriv: error and Failure format as the reason's name")
+{
+    CHECK(std::format("{}", dv::error::non_finite) == "non_finite");
+    CHECK(std::format("{}", dv::error::not_converged) == "not_converged");
+    CHECK(std::format("{}", dv::error::invalid_argument) == "invalid_argument");
+    CHECK(std::format("[{:>12}]", dv::error::non_finite) == "[  non_finite]");
+
+    // fn is infinite at both points: what the computation produced.
+    auto const d = derivative(infinite, 1.0, 0.5);
     REQUIRE(!d);
     CHECK(std::format("no estimate: {}", d.error()) == "no estimate: non_finite");
+    CHECK(std::format("no estimate: {}", d.error().reason) == "no estimate: non_finite");
+    // x is not finite: what was passed.
+    auto const refused = derivative(cube, std::numeric_limits<double>::infinity());
+    REQUIRE(!refused);
+    CHECK(std::format("{}", refused.error()) == "invalid_argument");
+    CHECK(std::format("[{:>18}]", refused.error()) == "[  invalid_argument]");
+    CHECK(std::format("[{:<18}]", refused.error()) == "[invalid_argument  ]");
+    // The best is not written, and T needs no formatter.
+    dv::Failure<bin50> const stalled{ .reason = dv::error::not_converged,
+                                      .best = dv::Estimate<bin50>{ .value = bin50(2), .abs_error = bin50(1) } };
+    CHECK(std::format("{}", stalled) == "not_converged");
 }

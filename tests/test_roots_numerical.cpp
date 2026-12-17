@@ -123,7 +123,7 @@ static_assert([] { // on a bracket every step is a bisection step, and the brack
 
 // What a separate derivative may return (P3): a value, or a std::expected whose value converts to T; fn itself not.
 using ExpectedValue = std::expected<double, int> (*)(double);
-using ExpectedEstimate = std::expected<dv::Estimate<double>, dv::error> (*)(double);
+using ExpectedEstimate = std::expected<dv::Estimate<double>, dv::Failure<double>> (*)(double);
 static_assert(solvable_with<rt::Newton, Value, ExpectedValue, double> && solvable_with<rt::Newton, Value, ExpectedValue, B>);
 static_assert(solvable_with<rt::Newton, Value, ExpectedEstimate, double>);
 static_assert(solvable_with_two<rt::Halley, Value, Value, ExpectedValue, double>); // mixed: a plain f', an expected f''
@@ -252,7 +252,7 @@ TEST_CASE("roots:numerical: documented failures of a numerical derivative from a
 TEST_CASE("roots:numerical: a failed derivative counts as one that is not finite")
 {
     auto const dsq_expected = [](double x) -> std::expected<double, int> { return 2.0 * x; };
-    auto const dsq_estimate = [](double x) -> std::expected<dv::Estimate<double>, dv::error> {
+    auto const dsq_estimate = [](double x) -> std::expected<dv::Estimate<double>, dv::Failure<double>> {
         return dv::Estimate<double>{ .value = 2.0 * x, .abs_error = std::nullopt };
     };
     auto const failed = [](double) -> std::expected<double, int> { return std::unexpected(0); };

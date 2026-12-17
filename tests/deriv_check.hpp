@@ -1,0 +1,97 @@
+// What the nxx::deriv tests share: the form a failure is compared in, an fn that a constant expression cannot call,
+// and the refusals of an argument, which the tests of every method run in the real types.
+//
+// The reference of a refusal is the rule of docs/PHASE10.1_API.md (Behaviour A): what is refused before fn is called
+// is invalid_argument, with an empty best. That fn was not called is shown at run time by an fn that counts its calls,
+// and in a static_assert by uncallable.
+
+#pragma once
+
+#include <numerixx/deriv.hpp>
+
+#include <cstdlib>
+#include <expected>
+#include <limits>
+#include <optional>
+
+namespace deriv_check {
+
+    namespace dv = nxx::deriv;
+
+    // True when r failed with this reason and an empty best: what every failure holds but not_converged, whose best
+    // is the estimate that was reached.
+    template<typename T>
+    constexpr bool failed(std::expected<dv::Estimate<T>, dv::Failure<T>> const &r, dv::error why)
+    { return !r && r.error() == dv::Failure<T>{ .reason = why, .best = std::nullopt }; }
+
+    // A refusal: invalid_argument, with an empty best.
+    template<typename T>
+    constexpr bool refused(std::expected<dv::Estimate<T>, dv::Failure<T>> const &r)
+    { return deriv_check::failed(r, dv::error::invalid_argument); }
+
+    // fn(x) = x, counting its calls. Without a counter a constant expression cannot call it, since std::abort is not
+    // constexpr: a static_assert on a call of derivative() with uncallable compiles only if fn is not called. It is
+    // how the constant-expression twin of a refusal proves "before fn is called", where the run-time case counts the
+    // calls.
+    template<typename T>
+    struct CountedIdentity
+    {
+        int *calls = nullptr;
+        constexpr T operator()(T const &x) const
+        {
+            if (calls == nullptr) std::abort();
+            ++*calls;
+            return x;
+        }
+    };
+    template<typename T>
+    constexpr CountedIdentity<T> uncallable{};
+
+    // What every method refuses, for the method M and the derivative order N in the type T: x that is not finite,
+    // with the default step and with a step, and a step that is zero (of either sign), negative, NaN or infinite.
+    // Not for float above f' (N >= 2): that call selects the overload that warns, and a template cannot silence it
+    // (silence.hpp), so those cases are spelled out where they are tested.
+    template<typename M, int N, typename T, typename F>
+    constexpr bool refuses_point_and_step(F const &fn)
+    {
+        T const nan = std::numeric_limits<T>::quiet_NaN();
+        T const inf = std::numeric_limits<T>::infinity();
+        T const quarter = T(T(1) / T(4));
+        auto const at = [&fn, &quarter](T const &x) {
+            return deriv_check::refused(dv::derivative<M, N>(fn, x))
+                   && deriv_check::refused(dv::derivative<M, N>(fn, x, quarter));
+        };
+        auto const with = [&fn](T const &h) { return deriv_check::refused(dv::derivative<M, N>(fn, T(1), h)); };
+        return at(nan) && at(inf) && at(T(-inf)) && with(T(0)) && with(T(-T(0))) && with(T(-quarter)) && with(nan)
+               && with(inf) && with(T(-inf));
+    }
+
+    // What a stencil M refuses beyond that, for the order N in the type T: a step whose points do not fit below the
+    // largest value, and a step below the resolution of x.
+    // - x = 0 with h = max: h is above max / 2q for every rule (q >= 2), so no point is formed.
+    // - x = max with h = max / 64: either h is above max / 2q, or q h is at most max / 2 and x exceeds max - q h.
+    // - x = 1 with h = min, the smallest positive normal number: 1 + h and 1 - h round to 1 in every type, far below
+    //   the threshold, so the outcome does not depend on a decimal type's guard digits.
+    template<typename M, int N, typename T, typename F>
+    constexpr bool stencil_refuses_step(F const &fn)
+    {
+        T const largest = (std::numeric_limits<T>::max)();
+        T const smallest = (std::numeric_limits<T>::min)();
+        return deriv_check::refused(dv::derivative<M, N>(fn, T(0), largest))
+               && deriv_check::refused(dv::derivative<M, N>(fn, largest, T(largest / T(64))))
+               && deriv_check::refused(dv::derivative<M, N>(fn, T(-largest), T(largest / T(64))))
+               && deriv_check::refused(dv::derivative<M, N>(fn, T(1), smallest));
+    }
+
+    // Two neighbouring points of a stencil coincide, where x + h and x - h still differ from x. For a binary type
+    // only, where the rounding is known exactly: with h = 5/8 eps, 1 + h rounds up to 1 + eps and 1 + 2h = 1 + 5/4 eps
+    // rounds down to it, while 1 - h = 1 - 5/4 (eps / 2) rounds to 1 - eps / 2; mirrored at -1. Pass x = 1 for a
+    // stencil with the nodes 1 and 2, and x = -1 for one with the nodes -2 and -1.
+    template<typename M, int N, typename T, typename F>
+    constexpr bool stencil_refuses_coinciding_points(F const &fn, int x)
+    {
+        T const h = T(T(5) * std::numeric_limits<T>::epsilon() / T(8));
+        return deriv_check::refused(dv::derivative<M, N>(fn, T(x), h));
+    }
+
+} // namespace deriv_check

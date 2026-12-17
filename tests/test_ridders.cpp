@@ -9,22 +9,29 @@
 
 #include <numerixx/deriv.hpp>
 
+#include "deriv_check.hpp"
+#include "silence.hpp"
+
 #include <boost/multiprecision/cpp_bin_float.hpp>
 #include <boost/multiprecision/cpp_dec_float.hpp>
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <concepts>
+#include <expected>
 #include <limits>
 #include <numbers>
 #include <optional>
 #include <type_traits>
 
 namespace mp = boost::multiprecision;
+namespace dv = nxx::deriv;
 
 using bin50 = mp::cpp_bin_float_50;
 using bin50_et = mp::number<mp::cpp_bin_float<50>, mp::et_on>;
 using dec50 = mp::cpp_dec_float_50;
 
+using deriv_check::failed;
 using nxx::deriv::Central;
 using nxx::deriv::derivative;
 using nxx::deriv::Estimate;
@@ -40,7 +47,6 @@ namespace {
     constexpr double dmax = std::numeric_limits<double>::max();
     constexpr double qnan = std::numeric_limits<double>::quiet_NaN();
     constexpr double inf = std::numeric_limits<double>::infinity();
-    constexpr auto non_finite = std::unexpected(nxx::deriv::error::non_finite);
 
     // Ridders' rounding floor at step h, by its definition: (eps |f(x - h)| + eps |f(x + h)|) / ((x + h) - (x - h)).
     template<typename T, typename F>
@@ -125,13 +131,60 @@ static_assert(*derivative<Ridders>(square, 2.0, 1.0 / 16)->abs_error == floor_at
 static_assert(derivative<Ridders>(cube, 0.5f, 0.25f)->value == 0.75f);
 static_assert(*derivative<Ridders>(cube, 0.5f, 0.25f)->abs_error == floor_at(cube, 0.5f, 1.0f / 16));
 
-// Failures, also in constant expressions.
-static_assert(derivative<Ridders>(identity, qnan) == non_finite);
-static_assert(derivative<Ridders>(identity, inf) == non_finite);
-static_assert(derivative<Ridders>(identity, -inf, 1.0) == non_finite);
-static_assert(derivative<Ridders>(not_a_number, 1.0) == non_finite); // never finite: 32 failing levels
-static_assert(derivative<Ridders>(identity, dmax) == non_finite); // every step fails the overflow check
-static_assert(derivative<Ridders>(identity, 1.0, 1e-300) == non_finite); // h below the resolution of x at once
+// Failures, also in constant expressions: invalid_argument for what is refused before fn is called, non_finite for
+// what the computation produced (docs/PHASE10.1_API.md, Behaviour A); failed() checks that the best is empty.
+static_assert(failed(derivative<Ridders>(identity, qnan), dv::error::invalid_argument));
+static_assert(failed(derivative<Ridders>(identity, inf), dv::error::invalid_argument));
+static_assert(failed(derivative<Ridders>(identity, -inf, 1.0), dv::error::invalid_argument));
+static_assert(failed(derivative<Ridders>(not_a_number, 1.0), dv::error::non_finite)); // never finite: 32 failing levels
+// Every step fails the overflow check.
+static_assert(failed(derivative<Ridders>(identity, dmax), dv::error::non_finite));
+// h below the resolution of x at once.
+static_assert(failed(derivative<Ridders>(identity, 1.0, 1e-300), dv::error::non_finite));
+
+// x that is not finite, and a step that is not positive and finite, are refused for every order, as invalid_argument
+// with an empty best and before fn is called: these compile only because fn is not called
+// (deriv_check::uncallable); the run-time twins below count the calls, in the six real types.
+namespace {
+
+    template<typename T, typename F>
+    constexpr bool refuses_first(F const &fn)
+    { return deriv_check::refuses_point_and_step<Ridders, 1, T>(fn); }
+
+    template<typename T, typename F>
+    constexpr bool refuses_above_first(F const &fn)
+    {
+        return deriv_check::refuses_point_and_step<Ridders, 2, T>(fn)
+               && deriv_check::refuses_point_and_step<Ridders, 3, T>(fn)
+               && deriv_check::refuses_point_and_step<Ridders, 4, T>(fn);
+    }
+
+    // float above f' selects the overload that warns, which a call inside a template cannot silence (silence.hpp):
+    // its refusals are spelled out here, for each order from 2 to 4.
+    NUMERIXX_SILENCE_BEGIN
+    constexpr bool float_refusals_above_first(deriv_check::CountedIdentity<float> const &fn)
+    {
+        using deriv_check::refused;
+        constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+        constexpr float infinite = std::numeric_limits<float>::infinity();
+        return refused(derivative<Ridders, 2>(fn, nan)) && refused(derivative<Ridders, 2>(fn, infinite, 0.25F))
+               && refused(derivative<Ridders, 2>(fn, 1.0F, 0.0F)) && refused(derivative<Ridders, 2>(fn, 1.0F, nan))
+               && refused(derivative<Ridders, 3>(fn, infinite)) && refused(derivative<Ridders, 3>(fn, nan, 0.25F))
+               && refused(derivative<Ridders, 3>(fn, 1.0F, -0.25F))
+               && refused(derivative<Ridders, 3>(fn, 1.0F, infinite))
+               && refused(derivative<Ridders, 4>(fn, -infinite)) && refused(derivative<Ridders, 4>(fn, nan, 0.25F))
+               && refused(derivative<Ridders, 4>(fn, 1.0F, -0.0F))
+               && refused(derivative<Ridders, 4>(fn, 1.0F, -infinite));
+    }
+    NUMERIXX_SILENCE_END
+
+} // namespace
+static_assert(refuses_first<float>(deriv_check::uncallable<float>));
+static_assert(refuses_first<double>(deriv_check::uncallable<double>));
+static_assert(refuses_first<long double>(deriv_check::uncallable<long double>));
+static_assert(refuses_above_first<double>(deriv_check::uncallable<double>));
+static_assert(refuses_above_first<long double>(deriv_check::uncallable<long double>));
+static_assert(float_refusals_above_first(deriv_check::uncallable<float>));
 
 // Regression: the rounding floor of a large fn over a tiny step, eps 2e300 / 2e-300, overflows; it saturates at max,
 // and is computed for Ridders only, so the stencil result is a constant expression again.
@@ -294,20 +347,20 @@ TEST_CASE("ridders: failures, untrusted results and the level cap")
     };
 
     // The constant-expression failures above.
-    CHECK(derivative<Ridders>(identity, qnan) == non_finite);
-    CHECK(derivative<Ridders>(identity, inf) == non_finite);
-    CHECK(derivative<Ridders>(identity, -inf, 1.0) == non_finite);
+    CHECK(failed(derivative<Ridders>(identity, qnan), dv::error::invalid_argument));
+    CHECK(failed(derivative<Ridders>(identity, inf), dv::error::invalid_argument));
+    CHECK(failed(derivative<Ridders>(identity, -inf, 1.0), dv::error::invalid_argument));
 
     // fn never finite: every level fails, and the cap ends it after 32 levels.
-    CHECK(derivative<Ridders>(counted(not_a_number), 1.0) == non_finite);
+    CHECK(failed(derivative<Ridders>(counted(not_a_number), 1.0), dv::error::non_finite));
     CHECK(calls == 64);
     // x = max: every step fails the overflow check, so fn is never called.
-    CHECK(derivative<Ridders>(counted(identity), dmax) == non_finite);
+    CHECK(failed(derivative<Ridders>(counted(identity), dmax), dv::error::non_finite));
     CHECK(calls == 0);
     // h below the resolution of x, and a non-finite x: no evaluation, no assert.
-    CHECK(derivative<Ridders>(counted(identity), 1.0, 1e-300) == non_finite);
+    CHECK(failed(derivative<Ridders>(counted(identity), 1.0, 1e-300), dv::error::non_finite));
     CHECK(calls == 0);
-    CHECK(derivative<Ridders>(counted(identity), qnan) == non_finite);
+    CHECK(failed(derivative<Ridders>(counted(identity), qnan), dv::error::invalid_argument));
     CHECK(calls == 0);
 
     // A step at the resolution of x: the Heaviside step at 1 with h = 2^-51 gives D_0 = 2^50, D_1 = 2^51, an untrusted
@@ -326,6 +379,27 @@ TEST_CASE("ridders: failures, untrusted results and the level cap")
     REQUIRE(capped.has_value());
     CHECK(4 * *capped->abs_error >= std::abs(capped->value));
     CHECK(calls == 64);
+}
+
+TEST_CASE("ridders: a bad argument is refused before fn is called, in six types")
+{
+    // The compile-time cases above at run time, with an fn that counts its calls: none.
+    auto const check = []<typename T>(T const &) {
+        int calls = 0;
+        deriv_check::CountedIdentity<T> const counted{ &calls };
+        CHECK(refuses_first<T>(counted));
+        if constexpr (!std::same_as<T, float>) CHECK(refuses_above_first<T>(counted));
+        CHECK(calls == 0);
+    };
+    check(float{});
+    check(double{});
+    check(static_cast<long double>(0));
+    check(bin50{});
+    check(bin50_et{});
+    check(dec50{});
+    int calls = 0;
+    CHECK(float_refusals_above_first(deriv_check::CountedIdentity<float>{ &calls }));
+    CHECK(calls == 0);
 }
 
 TEST_CASE("ridders: multiprecision types")

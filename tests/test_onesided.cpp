@@ -9,6 +9,7 @@
 
 #include <numerixx/deriv.hpp>
 
+#include "deriv_check.hpp"
 #include "silence.hpp"
 
 #include <boost/multiprecision/cpp_bin_float.hpp>
@@ -18,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <concepts>
 #include <expected>
 #include <functional>
 #include <limits>
@@ -27,11 +29,13 @@
 #include <type_traits>
 
 namespace mp = boost::multiprecision;
+namespace dv = nxx::deriv;
 
 using bin50 = mp::cpp_bin_float_50;
 using bin50_et = mp::number<mp::cpp_bin_float<50>, mp::et_on>;
 using dec50 = mp::cpp_dec_float_50;
 
+using deriv_check::failed;
 using nxx::deriv::BackwardRidders;
 using nxx::deriv::derivative;
 using nxx::deriv::Estimate;
@@ -54,8 +58,6 @@ namespace {
         auto const factors = std::views::iota(2, std::max(2, n + 1));
         return std::accumulate(factors.begin(), factors.end(), 1LL, std::multiplies<>{});
     }
-
-    constexpr auto non_finite = std::unexpected(nxx::deriv::error::non_finite);
 
     template<typename F>
     struct Counted
@@ -94,7 +96,7 @@ namespace {
     };
 
     template<typename T>
-    bool judged(std::expected<Estimate<T>, nxx::deriv::error> const &r, int calls, T exact, Reference ref)
+    bool judged(std::expected<Estimate<T>, dv::Failure<T>> const &r, int calls, T exact, Reference ref)
     {
         if (!r || !r->abs_error) return false;
         T const actual = std::abs(r->value - exact);
@@ -113,7 +115,7 @@ namespace {
     }
 
     template<typename T>
-    bool covered(std::expected<Estimate<T>, nxx::deriv::error> const &r, T exact)
+    bool covered(std::expected<Estimate<T>, dv::Failure<T>> const &r, T exact)
     { return r && r->abs_error && std::abs(r->value - exact) <= T(6) * *r->abs_error; }
 
     // Closed forms of the N-th derivative.
@@ -254,7 +256,7 @@ TEST_CASE("onesided: domain edges")
     auto const exp_above = [](double t) { return t < 1.0 ? std::numeric_limits<double>::quiet_NaN() : std::exp(t); };
     auto const exp_below = [](double t) { return t > 1.0 ? std::numeric_limits<double>::quiet_NaN() : std::exp(t); };
     double const e = std::numbers::e;
-    CHECK(derivative<Ridders>(exp_above, 1.0) == non_finite);
+    CHECK(failed(derivative<Ridders>(exp_above, 1.0), dv::error::non_finite));
     CHECK(accurate<1>(exp_above, 1.0, e, { 7.1e-14, 2.4e-12, 9 }));
     CHECK(accurate<2>(exp_above, 1.0, e, { 1.1e-11, 1.3e-9, 15 }));
     CHECK(accurate<3>(exp_above, 1.0, e, { 1.4e-7, 1.4e-6, 22 }));
@@ -265,7 +267,7 @@ TEST_CASE("onesided: domain edges")
     // gives 2 to about 1e-14 relative, with an estimate of about 2e-12 (4 * 9.4e-15 and 2 * 1.7e-12 here; the
     // prototype's run of this case gives the reference).
     auto const log_above = [](double t) { return t < 0.5 ? std::nan("") : std::log(t); };
-    CHECK(derivative<Ridders>(log_above, 0.5) == non_finite);
+    CHECK(failed(derivative<Ridders>(log_above, 0.5), dv::error::non_finite));
     CHECK(accurate<1>(log_above, 0.5, 2.0, { 9.4e-15, 1.7e-12, 10 }));
 
     // sqrt and log near 0, where fn varies on the scale x, far below the default step: after untrusted results the
@@ -385,6 +387,81 @@ TEST_CASE("onesided: BackwardRidders is ForwardRidders on the mirrored function"
     CHECK(same(std::integral_constant<int, 3>{}, runge, mirrored, -2.5));
 }
 
+// x that is not finite, and a step that is not positive and finite, are refused by both one-sided methods for every
+// order, as invalid_argument with an empty best and before fn is called (docs/PHASE10.1_API.md, Behaviour A): these
+// compile only because fn is not called (deriv_check::uncallable); the run-time twins below count the calls, in the
+// six real types.
+namespace {
+
+    template<typename T, typename F>
+    constexpr bool refuse_first(F const &fn)
+    {
+        return deriv_check::refuses_point_and_step<ForwardRidders, 1, T>(fn)
+               && deriv_check::refuses_point_and_step<BackwardRidders, 1, T>(fn);
+    }
+
+    template<typename T, typename F>
+    constexpr bool refuse_above_first(F const &fn)
+    {
+        return deriv_check::refuses_point_and_step<ForwardRidders, 2, T>(fn)
+               && deriv_check::refuses_point_and_step<ForwardRidders, 3, T>(fn)
+               && deriv_check::refuses_point_and_step<ForwardRidders, 4, T>(fn)
+               && deriv_check::refuses_point_and_step<BackwardRidders, 2, T>(fn)
+               && deriv_check::refuses_point_and_step<BackwardRidders, 3, T>(fn)
+               && deriv_check::refuses_point_and_step<BackwardRidders, 4, T>(fn);
+    }
+
+    // float above f' selects the overload that warns, which a call inside a template cannot silence (silence.hpp):
+    // its refusals are spelled out here, for both methods and each order from 2 to 4.
+    NUMERIXX_SILENCE_BEGIN
+    constexpr bool float_refusals_above_first(deriv_check::CountedIdentity<float> const &fn)
+    {
+        using deriv_check::refused;
+        constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+        constexpr float infinite = std::numeric_limits<float>::infinity();
+        return refused(derivative<ForwardRidders, 2>(fn, nan)) && refused(derivative<ForwardRidders, 2>(fn, 1.0F, 0.0F))
+               && refused(derivative<ForwardRidders, 3>(fn, infinite, 0.25F))
+               && refused(derivative<ForwardRidders, 3>(fn, 1.0F, nan))
+               && refused(derivative<ForwardRidders, 4>(fn, -infinite))
+               && refused(derivative<ForwardRidders, 4>(fn, 1.0F, -0.25F))
+               && refused(derivative<BackwardRidders, 2>(fn, infinite))
+               && refused(derivative<BackwardRidders, 2>(fn, 1.0F, infinite))
+               && refused(derivative<BackwardRidders, 3>(fn, nan, 0.25F))
+               && refused(derivative<BackwardRidders, 3>(fn, 1.0F, -0.0F))
+               && refused(derivative<BackwardRidders, 4>(fn, nan))
+               && refused(derivative<BackwardRidders, 4>(fn, 1.0F, -infinite));
+    }
+    NUMERIXX_SILENCE_END
+
+} // namespace
+static_assert(refuse_first<float>(deriv_check::uncallable<float>));
+static_assert(refuse_first<double>(deriv_check::uncallable<double>));
+static_assert(refuse_first<long double>(deriv_check::uncallable<long double>));
+static_assert(refuse_above_first<double>(deriv_check::uncallable<double>));
+static_assert(refuse_above_first<long double>(deriv_check::uncallable<long double>));
+static_assert(float_refusals_above_first(deriv_check::uncallable<float>));
+
+TEST_CASE("onesided: a bad argument is refused before fn is called, in six types")
+{
+    // The compile-time cases above at run time, with an fn that counts its calls: none.
+    auto const check = []<typename T>(T const &) {
+        int calls = 0;
+        deriv_check::CountedIdentity<T> const counted{ &calls };
+        CHECK(refuse_first<T>(counted));
+        if constexpr (!std::same_as<T, float>) CHECK(refuse_above_first<T>(counted));
+        CHECK(calls == 0);
+    };
+    check(float{});
+    check(double{});
+    check(static_cast<long double>(0));
+    check(bin50{});
+    check(bin50_et{});
+    check(dec50{});
+    int calls = 0;
+    CHECK(float_refusals_above_first(deriv_check::CountedIdentity<float>{ &calls }));
+    CHECK(calls == 0);
+}
+
 TEST_CASE("onesided: failures and cost")
 {
     int calls = 0;
@@ -398,33 +475,33 @@ TEST_CASE("onesided: failures and cost")
 
     // fn(x) is part of every level: if it is not finite, no step avoids it, after 1 evaluation.
     auto const hole = [qnan](double t) { return t == 0.0 ? qnan : t; };
-    CHECK(derivative<ForwardRidders>(counted(hole), 0.0) == non_finite);
+    CHECK(failed(derivative<ForwardRidders>(counted(hole), 0.0), dv::error::non_finite));
     CHECK(calls == 1);
-    CHECK(derivative<BackwardRidders, 4>(counted(hole), 0.0) == non_finite);
+    CHECK(failed(derivative<BackwardRidders, 4>(counted(hole), 0.0), dv::error::non_finite));
     CHECK(calls == 1);
 
     // fn finite at x only: every level fails, and the cap ends it after 32 levels, with fn(x) once. A level stops at
     // its first non-finite value, except the f'' level, which evaluates both of its points first. (The cap with every
     // evaluation made, 1 + 32 N, is the beyond-reach case above.)
     auto const only_at_1 = [qnan](double t) { return t == 1.0 ? 1.0 : qnan; };
-    CHECK(derivative<ForwardRidders, 1>(counted(only_at_1), 1.0) == non_finite);
+    CHECK(failed(derivative<ForwardRidders, 1>(counted(only_at_1), 1.0), dv::error::non_finite));
     CHECK(calls == 33);
-    CHECK(derivative<ForwardRidders, 2>(counted(only_at_1), 1.0) == non_finite);
+    CHECK(failed(derivative<ForwardRidders, 2>(counted(only_at_1), 1.0), dv::error::non_finite));
     CHECK(calls == 65);
-    CHECK(derivative<BackwardRidders, 3>(counted(only_at_1), 1.0) == non_finite);
+    CHECK(failed(derivative<BackwardRidders, 3>(counted(only_at_1), 1.0), dv::error::non_finite));
     CHECK(calls == 33);
-    CHECK(derivative<ForwardRidders, 4>(counted(only_at_1), 1.0) == non_finite);
+    CHECK(failed(derivative<ForwardRidders, 4>(counted(only_at_1), 1.0), dv::error::non_finite));
     CHECK(calls == 33);
 
     // x = max: every step fails the overflow check, so only fn(x) is evaluated. h below the resolution of x ends the
     // first tableau before its first level. A non-finite x: no evaluation.
-    CHECK(derivative<ForwardRidders>(counted(identity), dmax) == non_finite);
+    CHECK(failed(derivative<ForwardRidders>(counted(identity), dmax), dv::error::non_finite));
     CHECK(calls == 1);
-    CHECK(derivative<BackwardRidders>(counted(identity), dmax) == non_finite);
+    CHECK(failed(derivative<BackwardRidders>(counted(identity), dmax), dv::error::non_finite));
     CHECK(calls == 1);
-    CHECK(derivative<ForwardRidders>(counted(identity), 1.0, 1e-300) == non_finite);
+    CHECK(failed(derivative<ForwardRidders>(counted(identity), 1.0, 1e-300), dv::error::non_finite));
     CHECK(calls == 1);
-    CHECK(derivative<BackwardRidders>(counted(identity), qnan) == non_finite);
+    CHECK(failed(derivative<BackwardRidders>(counted(identity), qnan), dv::error::invalid_argument));
     CHECK(calls == 0);
 }
 
