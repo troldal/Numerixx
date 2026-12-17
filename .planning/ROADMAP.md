@@ -176,9 +176,12 @@ phase when the user chooses it.
 ### Derivatives (`nxx::deriv`)
 
 - Gradients and Jacobians, until a module needs them.
-- For `derivative_of` (`docs/roots/PHASE3_API.md`): a step or scale (a lambda around `derivative(fn, x, h)` does it
-  now), and a second call operator that takes fn(x) from the caller, so that Halley's numerical f'' need not evaluate
-  it again.
+- For `derivative_of` (`docs/roots/PHASE3_API.md`): a second call operator that takes fn(x) from the caller, so that
+  Halley's numerical f'' need not evaluate it again. It breaks no caller later, since the callable's type is
+  unspecified.
+- `derivative_of<M, N, T>`, the factory with T named (2026-12-16, from Phase 10.1's API, Q2 in
+  `docs/PHASE10.1_API.md`): it would take a braced multiprecision step, which `derivative_of(fn, {.step = h})`
+  stores as long double. Until a caller needs a stored step that long double does not hold.
 
 Customization (reviewed 2026-10-25 with a usage sketch and a simplicity review; every item can be added without
 breaking the API, so none needs a hook now). For `nxx::quadrature` the open method protocol is Phase 3a
@@ -204,6 +207,9 @@ breaking the API, so none needs a hook now). For `nxx::quadrature` the open meth
   untrusted test that a larger floor weakens, on the pole set).
 - Ridders' cost and tolerance (an evaluation cap, an early stop at a tolerance), returning the best estimate so far
   rather than an error. Until a measured need that a passed step cannot meet.
+- Further members of `nxx::deriv::Options` (2026-12-16, from Phase 10.1's API, D-10): the two items above, fn's
+  noise level and Ridders' cap, may come as members of the options beside `step`. The name leaves room, and filling
+  the options by name keeps an addition from breaking a caller. With whichever of the two comes first.
 - Stencils from arbitrary nodes (`Stencil<-1, 0, 1, 2>`), from the existing generator. Until a node set no built-in
   family gives; the accuracy order of symmetric sets is not nodes - N, which the default step must account for.
 - Not planned: a scale parameter (pass `default_step<M, N>(x) / max(|x|, 1) * w` for fn's scale w), exposing
@@ -226,11 +232,6 @@ Complex numbers (2026-10-25; `docs/deriv/DERIV_TECHNIQUES.md` 2.5 and 2.7):
 
 ### Errors (every module)
 
-- A bad argument reported as what it is (2026-12-13, from the C++ design guide's decision 4): a step that is not
-  positive and finite (deriv), a negative tolerance (roots, quadrature) and the like come back as `non_finite`, which
-  tells the caller less than an entry of their own would, such as `invalid_argument`. A change to the public API.
-  Until the next phase that touches an `error` enumeration; then for every module at once, so that the three
-  enumerations stay alike.
 - quadrature: a filter on the reason a method or rule of one's own returns (2026-12-16, from Phase 10.1's API, Q8
   in `docs/PHASE10.1_API.md`). `integrate` passes such a reason through unchanged, so a method of one's own can
   return `invalid_argument` after fn was called, and "`invalid_argument`: fn was not called" holds for the library's
@@ -241,26 +242,28 @@ Complex numbers (2026-10-25; `docs/deriv/DERIV_TECHNIQUES.md` 2.5 and 2.7):
 
 ### Design-guide conformance (2026-12-13)
 
-Promoted on 2026-12-13: the public API, the axioms of `nxx::real` (C3) and the versioning decision to Phase 10.1;
-the internals and the tests to Phase 10.2. The public documentation's thread safety and version added (G9) stay here
-with the Doxygen pass. From the review of `deriv.hpp` against the user's C++ design guide
+Promoted on 2026-12-13: the public API, the axioms of `nxx::real` (C3) and the versioning decision to Phase 10.1,
+which delivered them (2026-12-17, `docs/PHASE10.1_API.md`), so their entries left this list; the internals and the
+tests to Phase 10.2. The public documentation's thread safety and version added (G9) stay here with the Doxygen
+pass. From the review of `deriv.hpp` against the user's C++ design guide
 (`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`, numbered findings; rules cited by number):
-- Public API, for every module at once so that they stay alike (findings 1-4), with the bad-argument entry under
-  Errors above: a `deriv` options aggregate for the step instead of a positional `h` (F7, F8, F9; breaking); a stop
-  reason for Ridders' untrusted estimate, in the result or on the error track (A8, E4); `[[nodiscard]]` with reason
-  strings on every function returning `expected`, `DerivativeOf::operator()` included (B11); `requires` instead of a
-  message-less `static_assert` in `math::root_epsilon` (D11). A phase with an API document. Until the user chooses
-  it; before Release 2.0, since all but B11 break callers.
 - `deriv` internals (findings 5-10): `detail::ridders` in E4's form (a tableau state, a named step, the termination
   comment, no parallel arrays, no unused `floor_row` for central Ridders); returned locals not `const` (A12);
   designated initialisers (A5); run-time `assert`s on `detail` preconditions (B9); the raw loops and hand-written
   propagation (E1, B12). No API change; checked against the bit-for-bit tests. Until the user chooses it, or with the
   next phase that touches `detail::ridders`.
-- Tests and documentation (findings 11-14): seeded property-based tests (G7); `test_callables.cpp` split so that the
-  `deriv:` cases include only `deriv.hpp` (G8); the axioms `deriv` relies on documented beside `nxx::real` (C3);
-  thread safety and the version added in the public documentation (G9, with the Doxygen pass under Documentation).
-- Open decision, before Release 2.0 (finding 15): `v1.1.0-legacy` also defines `nxx::deriv`, so either a versioned
-  inline namespace or a stated rule that 1.x and 2 never meet in one program (F13, F16).
+- Tests and documentation (findings 11, 12 and 14): seeded property-based tests (G7); `test_callables.cpp` split so
+  that the `deriv:` cases include only `deriv.hpp` (G8); thread safety and the version added in the public
+  documentation (G9, with the Doxygen pass under Documentation).
+- A check that every public declaration returning `std::expected` carries a nodiscard reason, for example in
+  `cmake/lint.py` (2026-12-16, from Phase 10.1's API, Q9): each step of that phase counted the reasons in its header
+  by grep, and nothing keeps a later declaration from a bare `[[nodiscard]]`. Until a declaration is found without
+  its reason, or with the next change of `cmake/lint.py`.
+- Tests of the axioms of `nxx::real` for the multiprecision types (2026-12-16, from Phase 10.1's API, Q10 and N6):
+  the axioms are documented beside the concept and not tested. With references in the same radix,
+  `cpp_dec_float_100` for the decimal type and `cpp_bin_float_50` for the built-in types, and operands away from
+  min(). Until a user's type is suspected of breaking one, or with the next phase that adds a multiprecision type
+  to the tests.
 - `roots` reference pages (2026-12-14, from the Doxygen pass): `AndersonBjorck`, `RegulaFalsi`, `Illinois`, `Newton`
   and `Halley` show no `start` or `advance`, since those members come from `detail` base classes that the public
   documentation excludes. Fixing it changes code: members declared in the public types, or the protocol documented
