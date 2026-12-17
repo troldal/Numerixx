@@ -1508,8 +1508,10 @@ changes no line outside a comment (17 lines of `roots.hpp` and `math.hpp`).
   expected `Failure` is derived by hand from the rule of C, and the sign change from the closed form. 8280976 is the
   sentence, in `Failure`'s comment and in `solve`'s Errors (comments only), in `docs/roots/design.md` and in C: the
   bound saturates at max as a `Root`'s does, and for a checked bracket whose ends lie more than max apart
-  `abs_error` is max and no bound. Form (b) not adopted: it would change Q5's approved behaviour, which point `best`
-  holds, for a corner case.
+  `abs_error` is max and no bound. In `Failure`'s comment the sentence stands beside the bound it qualifies, so the
+  two sentences after it name their subjects where they said "It": "best is empty ..." and "A Failure is
+  formattable ...". Nothing else of the comment changed. Form (b) not adopted: it would change Q5's approved
+  behaviour, which point `best` holds, for a corner case.
 - **C2** (Codex's rank 2, low; a defect of the documentation). **The claim:** the second axiom beside `nxx::real`
   (math.hpp:70-71; this document's approved text, Public API, math.hpp; `docs/design.md`, Real types) says "the
   result of an operation on negated operands is the negated result". For a product or a quotient that is false:
