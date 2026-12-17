@@ -99,8 +99,15 @@ module (the library, real types, the general test rules) is in `docs/design.md`;
 - The one body rejects a non-finite x before it takes or computes the step, so that it is an error value in
   constant expressions too: the default step would be NaN or infinite, and Clang rejects arithmetic that produces a
   NaN at compile time.
-- The options parameter is `Options<std::type_identity_t<T>>`, so `T` is deduced from `x` alone and a braced `double`
-  step converts to a multiprecision `T`.
+- The options parameter is `std::type_identity_t<Options<T>> const &`, a non-deduced context, so `T` is deduced from
+  `x` alone and a braced `double` step converts to a multiprecision `T`.
+- **The trait is around the whole of `Options<T>`**, on the public overload and on its twin. It is the same type as
+  `Options<std::type_identity_t<T>>`, the form of quadrature's `Criteria` parameter and of the approved document,
+  and as much a non-deduced context; the constraints and the subsumption are unchanged. With the trait inside, MSVC
+  cl 19.52 does not order the overload and its twin once the options are given: every call above f' in float with a
+  third argument was an ambiguous call there (C2668). GCC 16, Clang 23 and clang-cl 22 accept both spellings (the
+  reduced case). A fallback for cl, by the user's decision of 2026-12-17; the reduced case and its five variants
+  are in `docs/PHASE10.1_API.md`, Step 4.
 - **A float step is given as a float** (`{.step = 1e-3f}`). A `double` literal for a float step narrows inside
   `<optional>`, which MSVC cl reports (C4244, an error under its warnings-as-errors) and the other four compilers
   do not, where the positional step warned on all five. A form that refused a `double` step for a float x would need

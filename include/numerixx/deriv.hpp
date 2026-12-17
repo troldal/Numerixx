@@ -2067,14 +2067,16 @@ namespace nxx::deriv {
      * @since 2.0
      */
     // The options are a non-deduced context (type_identity_t), so T comes from x alone and a braced double step
-    // converts to a multiprecision T instead of making deduction fail. N is auto, because the scoped order does not
-    // convert to int.
+    // converts to a multiprecision T instead of making deduction fail. The trait is around the whole of Options<T>,
+    // here and on the twin: the same type as Options<std::type_identity_t<T>>, which MSVC cl 19.52 does not order
+    // against the twin when the options are given (C2668, an ambiguous call, for float above f'). N is auto, because
+    // the scoped order does not convert to int.
     template<typename M = Central<2>, auto N = 1, real T, typename F>
     requires detail::method<M> && detail::valid_order<N> && nxx::detail::callable<F, T>
              && detail::exact_weights<M, N, T>
     [[nodiscard("holds the derivative or why there is none: check it")]]
     constexpr std::expected<Estimate<T>, Failure<T>>
-        derivative(F &&fn, T const &x, Options<std::type_identity_t<T>> const &options = {})
+        derivative(F &&fn, T const &x, std::type_identity_t<Options<T>> const &options = {})
     {
         // Qualified, so that argument-dependent lookup cannot pick a function from the namespace of T or F.
         return detail::derivative_with_options<M, static_cast<int>(N)>(fn, x, options);
@@ -2112,7 +2114,7 @@ namespace nxx::deriv {
         "use double, or silence this warning at the call or with NUMERIXX_NO_PRECISION_WARNING")]]
     [[nodiscard("holds the derivative or why there is none: check it")]]
     constexpr std::expected<Estimate<T>, Failure<T>>
-        derivative(F &&fn, T const &x, Options<std::type_identity_t<T>> const &options = {})
+        derivative(F &&fn, T const &x, std::type_identity_t<Options<T>> const &options = {})
     { return detail::derivative_with_options<M, static_cast<int>(N)>(fn, x, options); }
 
 
