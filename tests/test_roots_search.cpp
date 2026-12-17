@@ -272,8 +272,8 @@ TEST_CASE_TEMPLATE("roots:search: refusals", T, float, double, long double, bin5
 // std::expected<Root<T>, Failure<T>> and search() std::expected<Bracket<T>, Failure<T>>, in every form: a bracket, a
 // guess, an observer, a method as a value, fn giving its derivatives, and separate derivative callables, each with
 // and without a Criteria. The checks are on the declared return types (decltype, nothing is run), in double, float
-// and long double; the run-time case repeats them and runs each form once on x^2 - 2 (root sqrt 2, closed form),
-// checking only that it returns a value or a Failure<T>, never a value from Numerixx as a reference.
+// and long double. The run-time case repeats them and runs four calls on x^2 - 2 (root sqrt 2, closed form): a
+// solve() and a search() that succeed, and one refusal of each through the error channel.
 namespace {
 
     template<typename T>
@@ -410,6 +410,8 @@ TEST_CASE_TEMPLATE("roots: every solve and search overload has Failure<T> as its
 
     // Run each family once: a Failure<T> or a Root<T>, as the declared type says; sqrt 2 lies in [1, 2].
     rt::Bracket<T> const ends{ T(1), T(2) };
+    // The default criteria (rel_tol 2 eps) put the root within about 2 tol(x) = 6 eps of sqrt 2, so |r^2 - 2| is
+    // about 2.83 * 6 eps plus the rounding of r * r - 2, under 30 eps: 4e-6 in float. 1e-3 only checks the value.
     T const tol = T(1) / T(1000);
     Solved<T> const r = rt::solve<rt::Brent>(Poly<T>{}, ends);
     REQUIRE(r.has_value());
