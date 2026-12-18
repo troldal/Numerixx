@@ -9,6 +9,13 @@ difference works on `restricted-domain.md`, and when a `Failure` holds a `best` 
 repetition and wording. Findings that say the same thing are merged under one decision; each adopted finding says what
 the author changes and which program asserts it.
 
+**The user's decisions (2026-12-18): U1 to U7 all as recommended.** U1: the comment of `Failure` and the last
+sentence of solve's Errors on `Failure::best` reworded as proposed, the comment of `test_roots_protocol.cpp:493-522`
+reworded and N3's Bisection case added as a second pin. U2: "can change sign like a root, and is then returned as
+one", with U1. U3: (A), the `<one-sided>` block kept with the true explanation and five new checks. U4: (a) to (e).
+U5: (a) to (e) as decided. U6: the `\relax` in `conf.py`, made by the main session in stage 6. U7: to the backlog,
+after Phase 11.
+
 ## For the user
 
 **U1. The comments on `Failure::best`, `roots.hpp:176-181` and `roots.hpp:3504-3508` (N3, D-U1). A proposal only.**
