@@ -365,6 +365,54 @@ static_assert(heaviside(1.0, 0x1p-51, 0x1p50, 4));
 static_assert(heaviside(0.0, 0x1p32, 64));
 static_assert(heaviside_in<float>() && heaviside_in<double>() && heaviside_in<long double>());
 
+// A tableau that ends because the levels' budget is spent, with a result (docs/deriv/PHASE10.2_API.md, Tests, "A new
+// case"; Fact 2). No other case reaches this path with a result: the other budget cases end with exact agreement, a
+// stall or a non-finite level at the budget's last level. fn is finite only within 1.5 * 2^-35 of 1, NaN elsewhere.
+// From the default step at 1, 2^-5, the levels 0 to 29 (h = 2^-5 to 2^-34) each reach a NaN, so 30 tableaux of one
+// level are discarded, two calls each; the levels 30 and 31 (h = 2^-35 and 2^-36) form one tableau, whose scan
+// stores a best entry at its second level, and the budget of 32 levels is then spent, so the tableau ends there and
+// its trust test runs: 64 calls in all.
+// - On 1 / (1 + t + t^2), whose f'(1) is -1/3: a trusted result. The test distrusts a result whose estimate is at
+//   least a quarter of its value, and the rounding error at h = 2^-36 is about eps / h, near 1e-5, far below 1/12. It
+//   is within 6 times its estimate of -1/3, the existing tests' factor (this file's comment). The two levels differ
+//   (the case's run-time twin checks it from fn alone), so the scan cannot end the tableau on exact agreement. The
+//   document's 1 / (1 + t^2) does not serve: at 1 both of its levels are exactly -1/2, so its tableau ends on exact
+//   agreement at the same level as the budget.
+// - On the Heaviside step at 1: not_converged on the same path, with best 7/3 2^34, the first extrapolated entry of
+//   a tableau whose first level is 1 / (2 2^-35) = 2^34 (heaviside_best, above).
+namespace {
+    // fn restricted to |t - 1| <= 1.5 * 2^-35, NaN elsewhere. t - 1 is exact near 1 (Sterbenz's lemma).
+    template<typename F>
+    struct NearOne
+    {
+        F fn;
+        constexpr double operator()(double t) const
+        {
+            return nxx::math::abs(t - 1.0) <= 0x1.8p-35 ? fn(t) : qnan;
+        }
+    };
+
+    constexpr auto rational = [](double t) { return 1.0 / (1.0 + t + t * t); };
+
+    // The result on the rational and its count of calls: trusted, within 6 times its estimate of -1/3, after 64.
+    constexpr bool budget_spent_trusted()
+    {
+        int calls = 0;
+        auto const r = derivative<Ridders>(Counted{ .fn = NearOne{ rational }, .calls = &calls }, 1.0);
+        return r.has_value() && nxx::math::abs(r->value + 1.0 / 3) <= 6 * *r->abs_error && calls == 64; // cppcheck-suppress knownConditionTrueFalse ; false positive: Counted, which derivative calls, changes calls
+    }
+
+    // The same path on the Heaviside step: not_converged, best 7/3 2^34, after 64 calls.
+    constexpr bool budget_spent_untrusted()
+    {
+        int calls = 0;
+        auto const r = derivative<Ridders>(Counted{ .fn = NearOne{ Heaviside<double>{ 1.0 } }, .calls = &calls }, 1.0);
+        return heaviside_best(r, 0x1p34) && calls == 64; // cppcheck-suppress knownConditionTrueFalse ; false positive: Counted, which derivative calls, changes calls
+    }
+} // namespace
+static_assert(budget_spent_trusted());
+static_assert(budget_spent_untrusted());
+
 // The uniform return type: stencils leave the error estimate empty, Ridders fills it in (the claim of the example in
 // Estimate's comment, deriv.hpp).
 static_assert(!derivative(cube, 2.0, { .step = 0.25 })->abs_error.has_value());
@@ -533,6 +581,23 @@ TEST_CASE("ridders: failures, untrusted results and the level cap")
     // so the cap ends it after 32 levels, with the last result in best. Each restart starts below the smallest step
     // tried, so the steps never repeat.
     CHECK(heaviside(0.0, 0x1p32, 64));
+}
+
+TEST_CASE("ridders: a tableau that ends because the budget is spent")
+{
+    // The run-time twins of the static_asserts above, with the derivation there.
+    CHECK(budget_spent_trusted());
+    CHECK(budget_spent_untrusted());
+    // The two levels of the last tableau differ, from fn alone: (f(1 + h) - f(1 - h)) / (2 h) at h = 2^-35 and 2^-36,
+    // with 2 h the actual distance (both points exact). So the scan cannot end that tableau on exact agreement, and
+    // the budget ends it.
+    auto const level = [](double h) { return (rational(1.0 + h) - rational(1.0 - h)) / ((1.0 + h) - (1.0 - h)); };
+    CHECK(level(0x1p-35) != level(0x1p-36));
+    // The result in detail, for a failing run: trusted, and within 6 times its estimate of f'(1) = -1/3.
+    auto const r = derivative<Ridders>(NearOne{ rational }, 1.0);
+    REQUIRE(r.has_value());
+    CHECK(std::abs(r->value + 1.0 / 3) <= 6 * *r->abs_error);
+    CHECK(*r->abs_error < std::abs(r->value) / 4);
 }
 
 TEST_CASE("ridders: an untrusted result is not_converged with best, in six types")

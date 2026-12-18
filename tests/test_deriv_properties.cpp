@@ -16,6 +16,11 @@
 // user has seen the calibration run of Step 1, so for now these checks print, for each method, order and type, the
 // largest ratio of a draw's difference to its sum of estimates and every draw above 1, and check nothing on it.
 //
+// Coverage compares the Ridders methods' actual error, against a closed form evaluated in a wider type, with their
+// estimate, as a rate (Q2): the misses at factor 1 must stay within a binomial margin of the rate the prototype's
+// studies recorded (docs/deriv/PHASE3_API.md, PHASE4_API.md, PHASE5_API.md). Its per-draw cap waits for the
+// calibration run too, and its largest ratios are printed meanwhile.
+//
 // The draws come from the engine's raw 64-bit values, which the standard fixes, and never through a standard
 // distribution, whose algorithm differs between standard libraries (D-10): so the five toolchains see the same cases.
 // Every value is built from those bits by exact operations: x = k / 16, h = 2^-s, integer coefficients and
@@ -30,6 +35,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -748,6 +754,270 @@ namespace {
         CHECK(tally.failed == 0);
     }
 
+    // ---- 4. Coverage, as a rate ----
+
+    // The type of the reference value for T: a wider type, in which the closed forms are an independent
+    // high-precision value (docs/deriv/PHASE10.2_API.md, Tests, 4): its error is below 2^-50 of the value, far under
+    // any estimate of T.
+    template<typename T>
+    struct Wider
+    {
+        using type = mp::cpp_bin_float_100; // for the three 50-digit types
+    };
+
+    template<>
+    struct Wider<float>
+    {
+        using type = double;
+    };
+
+    template<>
+    struct Wider<double>
+    {
+        using type = bin50;
+    };
+
+    template<>
+    struct Wider<long double>
+    {
+        using type = bin50;
+    };
+
+    // One generated function of the coverage case, with closed-form derivatives (D-09): exp(a t), a = ka / 8 in
+    // [-3, 3]; sin(b t + c), b = kb / 8 in [1/2, 5], c = kc / 8 in [0, 3]; 1 / (t - p), with p = x -+ kd / 16. Every
+    // parameter is dyadic, so it is exact in T and in the reference type alike.
+    struct Generated
+    {
+        int family = 0; // 0 exp, 1 sin, 2 the pole
+        int ka = 0;
+        int kb = 0;
+        int kc = 0;
+        int kd = 0;      // the pole's distance from x in sixteenths
+        int side = 1;    // the pole's side: +1 ahead of x, -1 behind it
+    };
+
+    std::string text(Generated const &g, int kx)
+    {
+        if (g.family == 0) return "exp(" + std::to_string(g.ka) + "/8 t)";
+        if (g.family == 1) return "sin(" + std::to_string(g.kb) + "/8 t + " + std::to_string(g.kc) + "/8)";
+        return "1 / (t - p), p = " + std::to_string(kx) + "/16 " + (g.side > 0 ? "+ " : "- ")
+             + std::to_string(g.kd) + "/16";
+    }
+
+    // The pole as kx / 16 + side kd / 16, in type U.
+    template<typename U>
+    U pole(Generated const &g, int kx)
+    { return U(U(kx + g.side * g.kd) / U(16)); }
+
+    // fn in T, with T's own exp and sin (found by ADL for the multiprecision types).
+    template<typename T>
+    T generated_value(Generated const &g, int kx, T const &t)
+    {
+        using std::exp;
+        using std::sin;
+        if (g.family == 0) return T(exp(T(T(T(g.ka) / T(8)) * t)));
+        if (g.family == 1) return T(sin(T(T(T(T(g.kb) / T(8)) * t) + T(T(g.kc) / T(8)))));
+        return T(T(1) / T(t - pole<T>(g, kx)));
+    }
+
+    // The N-th derivative of the generated function at x = kx / 16 by its closed form, in the type W:
+    // a^N exp(a x); b^N sin(b x + c + N pi / 2), which is b cos, -b^2 sin, -b^3 cos and b^4 sin for N = 1 to 4;
+    // (-1)^N N! / (x - p)^(N + 1).
+    template<int N, typename W>
+    W closed_form(Generated const &g, int kx)
+    {
+        using std::cos;
+        using std::exp;
+        using std::sin;
+        W const x = W(W(kx) / W(16));
+        if (g.family == 0) {
+            W const a = W(W(g.ka) / W(8));
+            W power = W(1);
+            for (int i = 0; i < N; ++i) power = W(power * a);
+            return W(power * W(exp(W(a * x))));
+        }
+        if (g.family == 1) {
+            W const b = W(W(g.kb) / W(8));
+            W const u = W(W(b * x) + W(W(g.kc) / W(8)));
+            W power = W(1);
+            for (int i = 0; i < N; ++i) power = W(power * b);
+            W const wave = (N % 2 == 1) ? W(cos(u)) : W(sin(u));
+            int const sign = (N % 4 == 1 || N % 4 == 0) ? 1 : -1;
+            return W(W(sign) * power * wave);
+        }
+        W const distance = W(x - pole<W>(g, kx));
+        W power = distance;
+        for (int i = 0; i < N; ++i) power = W(power * distance);
+        int factorial = 1;
+        for (int i = 2; i <= N; ++i) factorial *= i;
+        return W(W(N % 2 == 0 ? factorial : -factorial) / power);
+    }
+
+    // The factor-1 coverage rate a study recorded for a method, order and type, the p of Q2's rule; 0 where no study
+    // recorded one (long double, the multiprecision types, the one-sided methods above f' and in float), where the
+    // per-draw cap alone applies (docs/deriv/PHASE10.2_API.md, Tests, 4). The places:
+    // - Ridders in double, 99.3, 99.7, 99.6 and 100% for f' to f'''' (PHASE3_API.md:194-195; PHASE4_API.md:250-254);
+    // - Ridders in float, 99.0, 99.4, 99.5 and 99.6% (PHASE3_API.md:194-195; PHASE4_API.md:257-260);
+    // - ForwardRidders and BackwardRidders f' in double, 99.4% (PHASE5_API.md:130-131; BackwardRidders is the forward
+    //   method on fn(-t) by construction, so the forward figure applies).
+    // A draw is covered when the actual error is at most abs_error, as the studies counted it.
+    template<typename M, int N, typename T>
+    constexpr double study_rate()
+    {
+        constexpr std::array<double, 4> ridders_double{ 0.993, 0.997, 0.996, 1.000 };
+        constexpr std::array<double, 4> ridders_float{ 0.990, 0.994, 0.995, 0.996 };
+        if constexpr (std::same_as<M, dv::Ridders> && std::same_as<T, double>) return ridders_double[N - 1];
+        if constexpr (std::same_as<M, dv::Ridders> && std::same_as<T, float>) return ridders_float[N - 1];
+        if constexpr (!std::same_as<M, dv::Ridders> && std::same_as<T, double> && N == 1) return 0.994;
+        return 0;
+    }
+
+    // Q2's rule: with n draws and the study's rate p, the case passes when the misses are at most
+    // n (1 - p) + 3 sqrt(n p (1 - p)) + 1, rounded down: three standard deviations of the binomial count, plus one,
+    // so that a correct method fails by chance about once in a thousand runs and a rate clearly below the study's
+    // fails. 15 of 1,000 for Ridders f' in double (7 + 7.91 + 1), 3 of 50 in float (0.5 + 2.11 + 1), 1 where p = 1.
+    // std::sqrt is correctly rounded, so every toolchain gets the same count.
+    int allowed_misses(int n, double p)
+    {
+        double const expected = n * (1 - p);
+        double const spread = 3 * std::sqrt(n * p * (1 - p));
+        return static_cast<int>(std::floor(expected + spread + 1));
+    }
+
+    // What the coverage case counts for one method and order in one type.
+    struct Coverage
+    {
+        int draws = 0;
+        int misses = 0;          // draws whose actual error is above the estimate
+        double worst = 0;        // the largest ratio of actual error to estimate, pole draws apart
+        int worst_draw = -1;
+        double worst_pole = 0;   // the same over the pole draws, which no recorded figure bounds
+        int worst_pole_draw = -1;
+    };
+
+    using CoverageTable = std::array<std::array<Coverage, 4>, 3>;
+
+    // The coverage of method M for the N-th derivative at one draw: the actual error against the estimate. A miss
+    // is printed with its draw, method, order, function and ratio (D-11).
+    template<typename M, int N, typename T>
+    void check_coverage(Generated const &g, int kx, int draw, std::string const &type, Tally &tally,
+        CoverageTable &table)
+    {
+        if constexpr (!left_out<M, N, T>) {
+            using W = Wider<T>::type;
+            Coverage &c = table[method_index(M{})][N - 1];
+            T const x = sixteenths<T>(kx);
+            auto const r =
+                dv::derivative_of<M, N>([g, kx](T const &t) { return generated_value(g, kx, t); }, dv::Options<T>{})(
+                    x);
+            ++tally.checked;
+            if (!r) {
+                ++tally.failed;
+                FAIL_CHECK("draw ", draw, ": ", name(M{}), " N = ", N, " in ", type, ", x = ", kx, "/16, fn = ",
+                    text(g, kx), ": the call failed, ", outcome(r));
+                return;
+            }
+            W const error = nxx::math::abs(W(static_cast<W>(r->value) - closed_form<N, W>(g, kx)));
+            W const estimate = static_cast<W>(*r->abs_error);
+            double ratio_now = 0;
+            if (error > W(0))
+                ratio_now = estimate > W(0) ? static_cast<double>(W(error / estimate))
+                                            : std::numeric_limits<double>::infinity();
+            ++c.draws;
+            if (error > estimate) {
+                ++c.misses;
+                MESSAGE("coverage miss: ", name(M{}), " N = ", N, " in ", type, ", draw ", draw, ", x = ", kx,
+                    "/16, fn = ", text(g, kx), ": ratio ", ratio_now);
+            }
+            bool const at_pole = g.family == 2;
+            double &worst = at_pole ? c.worst_pole : c.worst;
+            if (ratio_now > worst) {
+                worst = ratio_now;
+                (at_pole ? c.worst_pole_draw : c.worst_draw) = draw;
+            }
+        }
+    }
+
+    // The pole's distance in sixteenths for method M and order N, from one raw draw: kd / 16 in [1/16, 4] and at
+    // least twice the reach of the initial step, K h0 (initial_reach), so that the first level does not straddle the
+    // pole. With x = kx / 16 and s = max(|x|, 1) = s16 / 16, twice the reach in sixteenths is 2 K s16 / divisor.
+    template<typename M, int N>
+    int pole_distance(std::uint64_t bits, int kx)
+    {
+        int const s16 = kx > 16 ? kx : 16;
+        int const divisor = std::same_as<M, dv::Ridders> && N >= 2 ? 4 : 32;
+        int const twice_reach = 2 * initial_nodes<M, N>() * s16;
+        int const lowest = (twice_reach + divisor - 1) / divisor; // rounded up
+        return integer(bits, lowest < 1 ? 1 : lowest, 64);
+    }
+
+    // The coverage case in one type: per draw one x, one generated function and its parameters, and the twelve
+    // methods and orders (those of Q8's table that are not left out). For the pole, each method gets its own distance
+    // (pole_distance) and, for the one-sided methods, the side the rule does not sample: behind x for ForwardRidders,
+    // ahead of it for BackwardRidders; a pole ahead of x inside the span is the case PHASE5_API.md:280 records as
+    // uncovered, which this rate would not reproduce. For Ridders the side is drawn.
+    //
+    // The rule (Q2's answer): the misses at factor 1 within the binomial margin of the study's rate, where a study
+    // recorded one. The per-draw cap of Q2 (the larger of 4 and the study's worst ratio, 6 where no study exists; the
+    // pole draws not capped) is written only after the user has seen the calibration run of Step 1, so for now the
+    // largest ratios are printed, not checked.
+    template<typename T>
+    void coverage_in(std::string const &type, int draws)
+    {
+        std::mt19937_64 engine(seed); // NOLINT(bugprone-random-generator-seed): fixed, so that the case is repeatable
+        Tally tally;
+        CoverageTable table{};
+        for (int draw = 0; draw < draws; ++draw) {
+            int const kx = integer(engine(), 4, 48); // x in [1/4, 3], the studies' regime
+            Generated const g{ .family = integer(engine(), 0, 2),
+                .ka = integer(engine(), -24, 24),
+                .kb = integer(engine(), 4, 40),
+                .kc = integer(engine(), 0, 24) };
+            std::uint64_t const distance_bits = engine();
+            int const ridders_side = integer(engine(), 0, 1) == 1 ? 1 : -1;
+            auto visit = [&](auto method, auto order) {
+                using M = decltype(method);
+                constexpr int n = decltype(order)::value;
+                Generated h = g;
+                h.kd = pole_distance<M, n>(distance_bits, kx);
+                if constexpr (std::same_as<M, dv::ForwardRidders>) h.side = -1;
+                else if constexpr (std::same_as<M, dv::BackwardRidders>) h.side = 1;
+                else h.side = ridders_side;
+                check_coverage<M, n, T>(h, kx, draw, type, tally, table);
+            };
+            for_each_extrapolation(visit);
+        }
+        auto const report = [&]<typename M>(M /*method*/) {
+            for (std::size_t n = 0; n < 4; ++n) {
+                Coverage const &c = table[method_index(M{})][n];
+                if (c.draws == 0) continue; // left out in this type
+                MESSAGE("calibration: coverage, ", name(M{}), " N = ", n + 1, " in ", type, ": ", c.draws, " draws, ",
+                    c.misses, " above factor 1, the largest ratio ", c.worst, " at draw ", c.worst_draw,
+                    ", over the pole draws ", c.worst_pole, " at draw ", c.worst_pole_draw);
+            }
+        };
+        report(dv::Ridders{});
+        report(dv::ForwardRidders{});
+        report(dv::BackwardRidders{});
+        // The rate, where a study recorded one.
+        auto rate = [&](auto method, auto order) {
+            using M = decltype(method);
+            constexpr int n = decltype(order)::value;
+            constexpr double p = study_rate<M, n, T>();
+            if constexpr (p > 0) {
+                Coverage const &c = table[method_index(M{})][n - 1];
+                int const allowed = allowed_misses(c.draws, p);
+                INFO("coverage, ", name(M{}), " N = ", n, " in ", type, ": ", c.misses, " misses of ", c.draws,
+                    ", at most ", allowed, " by the study's rate ", p);
+                CHECK(c.misses <= allowed);
+            }
+        };
+        for_each_extrapolation(rate);
+        INFO("coverage in ", type, ": ", tally.failed, " of ", tally.checked, " calls failed");
+        CHECK(tally.checked > 0);
+        CHECK(tally.failed == 0);
+    }
+
     // The fixed instances (docs/deriv/PHASE10.2_API.md, Tests, "Fixed instances"), each value derived by hand.
     constexpr auto square = [](double const &t) { return t * t; };
     constexpr auto cube = [](double const &t) { return t * t * t; };
@@ -801,5 +1071,13 @@ TEST_CASE("deriv: property: rules are linear in fn")
     CHECK(dv::derivative(two_squares_less_cube, 1.0, { .step = 0.5 })->value == 2 * 2.0 - 3.25);
     for_each_type([](auto tag, std::string const &type, Draws draws) {
         linearity_in<typename decltype(tag)::type>(type, draws);
+    });
+}
+
+TEST_CASE("deriv: property: Ridders' estimate covers its error")
+{
+    MESSAGE("seed ", seed);
+    for_each_type([](auto tag, std::string const &type, Draws draws) {
+        coverage_in<typename decltype(tag)::type>(type, draws.ridders);
     });
 }

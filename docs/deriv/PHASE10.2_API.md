@@ -930,6 +930,13 @@ f'(1) = -1/2 (the existing tests' factor, test_ridders.cpp:3), and 64 calls of f
 That the scan does not also end the tableau at its second level (no exact agreement) is confirmed by a run of
 today's header before the case is committed; the expected values come from the derivation, not from that run. A
 Heaviside variant (the step function in place of the rational) gives `not_converged` on the same path.
+- **Corrected in Step 1 (2026-12-18), by that run.** For 1 / (1 + t * t) both levels are exactly -1/2 in double
+  ((f(1 + h) - f(1 - h)) / ((1 + h) - (1 - h)) at h = 2^-35 and 2^-36; the same in Python's IEEE doubles), so its
+  tableau ends on exact agreement at the level where the budget runs out, and the case would not reach the path it
+  is meant for. The case uses 1 / (1 + t + t * t) instead, with f'(1) = -1/3: its two levels are -0.33333301544...
+  and -0.33333396911..., which differ, and the rest of the derivation holds unchanged (30 discarded tableaux, one of
+  two levels, a trusted result within 6 times its estimate of -1/3, 64 calls). The test checks that the two levels
+  differ, from fn alone. Put to the user at Step 1's calibration checkpoint.
 
 ### The differential run (D-05)
 
