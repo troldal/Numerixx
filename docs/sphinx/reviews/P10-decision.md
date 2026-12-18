@@ -326,3 +326,32 @@ The second, targeted round: `numerics-reviewer`, whose N1 was major, reads `rest
 `docs-reviewer`, whose D1 was major, reads `handle-failures.md`, the `Failure` paragraph of `basics.md` and
 `roots_handle_failures.cpp` again, with the compared line of `roots_kepler.cpp` (G12). Both read the header's comments
 and the test again if you approve U1 and U2. The critic and the reader found nothing major and do not read again.
+
+## Second round
+
+`docs-editor`, 2026-12-18, on `P10-numerics-2.md` (N2) and `P10-docs-reviewer-2.md` (D2), both on the revision
+f60aa01 (`P10-response.md`). Both confirm that their major findings, N1 and D1, are fixed, and that every other
+decision of the first round is done as decided; neither found a new error of fact, and the main session's run of N2's
+probe held. Four findings are left, all low or editorial: three sentences that say a little more or a little less than
+is true, and one comment heading in a test. The plan's sentence of U3 ("whether a solve from a guess then works
+depends on the side of the root the guess lies on") does not change: it says that the outcome depends on the side, not
+that the side alone decides it, and N2-1 leaves that true (from below the root every guess works; from above it, only
+a guess very close to the root does). So this round changes nothing in `PHASE10_PLAN.md`.
+
+**For the user:** N2-2, a change under `tests/`, to a comment only. The heading at `tests/test_roots_protocol.cpp:493`,
+"best on a bracket wider than the largest value: its bound saturates", now stands over both pins, and the bound of the
+second pin, $10^{308}$, does not saturate. Proposed: "best on a bracket wider than the largest value: its bound can
+saturate". The two comments under the heading are right, and no test changes. I recommend it; the main session makes
+the change. Nothing else needs you: no finding is about the library's behaviour, none is contested, and none is major.
+
+| Id | Finding | Decision | Author |
+|---|---|---|---|
+| N2-1 | `restricted-domain.md:98`: "From a guess above the root the step goes down, out of the domain" does not hold for a guess just above the root: both functions converge from there (the main session's run of P1) | adopt, in N's second form ("can") | "From a guess above the root the step goes down, and can leave the domain: from $2 \times 10^{-12}$ this solve fails with `non_finite`, and so does the one on $\sqrt x - 10^{-6}$. In a bracket both converge." N's first form, "well above the root", is not taken: by N2-1's own derivation the logarithm fails from a guess a few parts in a million above its root, which no reader would call well above, and "well" hints that a guess just above converges, which no program asserts. "Can" claims only what checks 20 and 24 of `roots_restricted_domain.cpp` assert, so no check is added and none changes; a comment there that quotes the sentence quotes it as it now reads. 558 of 560. The plan's sentence stays (above) |
+| N2-2 | `tests/test_roots_protocol.cpp:493`: the heading "its bound saturates" now also covers the second pin, whose bound does not saturate | adopt, as a proposal | For the user, above |
+| D2-1 | `tolerances.md:43-44`: "Brent's method returns 0 there" does not say that it is with `abs_tol = 1e-12`, and the next sentence, on the defaults, then seems to contradict it | adapt: one word shorter | "... which for a root at $10^{-300}$ says only that it is near zero: with this `abs_tol`, Brent's method returns 0." D's "with the same `abs_tol`" counts 521 of 520; this form says the same and counts 520 of 520. Asserted already: check 21 of `roots_tolerances.cpp` |
+| D2-2 | `basics.md:107-108`: "a point of a bracket that the solve had checked before it failed" also fits a solve that failed with `no_sign_change`, whose `best` is empty | adapt | "in {cpp:struct}`nxx::roots::Failure`, a point of a bracket in which the solve had found a sign change before it failed ([Handle failures](roots/handle-failures.md#what-each-error-means))". These are the words of `handle-failures.md` ("where the solve had found one before it failed"), so the two pages say it one way; in D's "a bracket with a sign change that the solve had checked", "that" can be read with the sign change. The sentence only narrows, so no program changes. `basics.md` has no budget; it counts 1921 |
+
+Four items: N2-1 adopted, N2-2 adopted as a proposal for the user, D2-1 and D2-2 adapted, none rejected. The author's
+changes: `restricted-domain.md` (N2-1), `tolerances.md` (D2-1) and the `Failure` paragraph of `basics.md` (D2-2), with
+the comment of `roots_restricted_domain.cpp` that quotes the changed sentence. Wording only, within every budget, and
+no check of a program changes; no third round is needed beyond `docs-reviewer`'s read of the diff at release.

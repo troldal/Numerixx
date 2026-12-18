@@ -41,7 +41,7 @@ evaluations, almost all spent getting near zero. If a distance of $10^{-12}$ fro
 ```
 
 With `abs_tol = 1e-12` the same solve takes 41 evaluations. The result is within $2 \times 10^{-12}$ of the root, which
-for a root at $10^{-300}$ says only that it is near zero: Brent's method returns 0 there.
+for a root at $10^{-300}$ says only that it is near zero: with this `abs_tol`, Brent's method returns 0.
 
 How far a method walks depends on `fn`. Brent's method reaches the root of $x - 10^{-300}$ in 3 evaluations, but on a
 function that jumps from $-1$ to 1 at 0 it walks as bisection does: 1076 evaluations in $[-1, 2]$, where

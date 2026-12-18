@@ -150,7 +150,7 @@ Newton, forward difference, from 1e-13: 1.000000e-12
     // "From below the root the step goes up across it": Newton's first step, 1e-13 - g(1e-13) / slope = 1e-13 +
     // 2.3026 / 4.38e6 = 5.3e-7, lands far above the root 1e-12.
     if (!(1e-13 - g(1e-13) / forward_slope->value > 1e-12)) return 23;
-    // "From a guess above the root the step goes down, out of the domain: from 2e-12 this solve fails with
+    // "From a guess above the root the step goes down, and can leave the domain: from 2e-12 this solve fails with
     // non_finite": at 2e-12 the slope is (-3 ln 2 + 4 ln 6.06e6 - ln 1.21e7) / 1.211e-5 = 3.6e6, and the step
     // -0.693 / 3.6e6 = -1.9e-7 lands below 0, where std::log gives NaN.
     auto const g_above = rt::solve<rt::Newton>(g, nxx::deriv::derivative_of<nxx::deriv::Forward<2>>(g), 2e-12);

@@ -95,7 +95,7 @@ long. From below the root the step goes up across it, and the solve finishes bet
 :end-before: )";
 ```
 
-From a guess above the root the step goes down, out of the domain: from $2 \times 10^{-12}$ this solve fails with
+From a guess above the root the step goes down, and can leave the domain: from $2 \times 10^{-12}$ this solve fails with
 `non_finite`, and so does the one on $\sqrt x - 10^{-6}$. In a bracket both converge.
 
 The program needs:

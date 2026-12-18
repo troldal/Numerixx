@@ -103,11 +103,11 @@ Here the first bracket holds the root of $x^2 - 2$ and the second does not:
 
 After the test, read the result with `->` or `*`. In every module a failed call holds a `Failure`. Its `reason` is a
 value of the module's own error enumeration, listed in its reference. A `Failure` formats as its reason's name, so you
-can print or log it directly, as the second line shows. It may also hold a `best`: in
-{cpp:struct}`nxx::roots::Failure`, a point of a bracket that the solve had checked before it failed ([Handle
+can print or log it directly, as the second line shows. It may also hold a `best`: in {cpp:struct}`nxx::roots::Failure`,
+a point of a bracket in which the solve had found a sign change before it failed ([Handle
 failures](roots/handle-failures.md#what-each-error-means)); in {cpp:struct}`nxx::quadrature::Failure`, the best
-estimate, where a method with an error estimate ran out of work; in {cpp:struct}`nxx::deriv::Failure`, the estimate
-that a Ridders method reached but does not trust.
+estimate, where a method with an error estimate ran out of work; in {cpp:struct}`nxx::deriv::Failure`, the estimate that
+a Ridders method reached but does not trust.
 
 Numerixx itself never throws, with one exception: it allocates memory in a few places, and if the allocation fails,
 `std::bad_alloc` reaches you. In this version that is `nxx::quadrature`'s adaptive Gauss-Kronrod method, which keeps
