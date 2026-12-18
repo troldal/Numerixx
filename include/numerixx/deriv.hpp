@@ -798,8 +798,7 @@ namespace nxx::deriv {
         inline constexpr long long largest_weight_integer = [] {
             constexpr auto table = detail::make_table<N>(detail::base<M>{});
             // The largest of the denominator and the numerators' magnitudes.
-            return std::accumulate(table.numerators.begin(),
-                table.numerators.end(),
+            return std::ranges::fold_left(table.numerators,
                 static_cast<long long>(table.denominator),
                 [](long long v, int c) { return std::max<long long>(v, c < 0 ? -c : c); });
         }();
@@ -1405,13 +1404,15 @@ namespace nxx::deriv {
                     // spuriously (divide_by_powers). Node rounding adds about S / 2 * eps * |x f'| / h^N, the same
                     // order as fn's rounding. Neighbouring points must differ: at h near 0.6 ulp(x), x + h and x + 2h
                     // round to the same value, and the rule would return a finite but wrong value.
-                    for (std::size_t k = 1; k < size; ++k) {
-                        int const a = table.nodes[k - 1];
-                        int const b = table.nodes[k];
-                        T const x_a = a == 0 ? x : T(x + T(a) * h);
-                        T const x_b = b == 0 ? x : T(x + T(b) * h);
-                        if (!(x_a < x_b)) return std::unexpected(error::invalid_argument);
-                    }
+                    // The points as fn would receive them: x itself for node 0, x + k h otherwise. The predicate is
+                    // pure, and adjacent_find stops at the first pair of nodes whose points are not increasing.
+                    auto const point = [&x, &h](int k) -> T {
+                        if (k == 0) return x;
+                        return T(x + T(k) * h);
+                    };
+                    auto const not_increasing = [&point](int a, int b) { return !(point(a) < point(b)); };
+                    if (std::ranges::adjacent_find(table.nodes, not_increasing) != table.nodes.end())
+                        return std::unexpected(error::invalid_argument);
                     std::optional<T> const none;
                     auto const s = detail::weighted_sum<false>(fn, table, x, h, none);
                     if (!s) return std::unexpected(s.error());
@@ -1543,10 +1544,9 @@ namespace nxx::deriv {
                 std::optional<T> const cached = f0;
                 auto const s = detail::weighted_sum<true>(fn, table, x, h, cached);
                 if (!s) return std::unexpected(s.error());
+                // The sum of the weights' magnitudes, in units of 1 / denominator.
                 constexpr int weights =
-                    std::accumulate(table.numerators.begin(), table.numerators.end(), 0, [](int w, int c) {
-                        return w + (c < 0 ? -c : c);
-                    });
+                    std::ranges::fold_left(table.numerators, 0, [](int w, int c) { return w + (c < 0 ? -c : c); });
                 T const eps = std::numeric_limits<T>::epsilon();
                 T const slope = central
                                     ? detail::saturating_quotient(detail::distance(s->f_plus, s->f_minus), T(T(2) * h))
@@ -1622,6 +1622,9 @@ namespace nxx::deriv {
                 if (k == 0) return x;
                 return T(x + T(k) * h);
             };
+            // Every pair of neighbouring points before k differs. k runs once over the rule's nodes from lo to hi - 1,
+            // a fixed range of at most a few integers, so the loop ends. It stays a loop by the user's answer to Q5;
+            // adjacent_find over std::views::iota is deferred (docs/deriv/PHASE10.2_API.md, finding 9e).
             for (int k = lo; k < hi; ++k)
                 if (point(k) == point(k + 1)) return step_check::resolution;
             return step_check::passes;
