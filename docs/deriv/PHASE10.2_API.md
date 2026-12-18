@@ -255,7 +255,14 @@ constexpr bool allows_two_levels(T const &x, T const &h);
 ```
 
 `check_step<S, N>` opens with the four `constexpr` lines that `ridders()` has today (1699-1707: the table, its size,
-`q = reach(table)`, lo and hi), with the same expressions, and its body is unchanged. `allows_two_levels<S, N>` calls
+`q = reach(table)`, lo and hi), with the same expressions, and its body is unchanged. **Adopted in Step 3, a
+departure from this text (the user's choice A, 2026-12-18):** the five locals are `static constexpr`, with a comment
+saying why. MSVC cl evaluates a function's `constexpr` locals again on each call in constant evaluation, so the walk
+before fn, up to 32 calls of `check_step`, rebuilt the table on each and two static_asserts of
+`tests/test_onesided.cpp` (568, 569) exceeded cl's `/constexpr:steps` limit (C2131); `static constexpr` (C++23)
+evaluates them once. The values, and so every result, are unchanged (097adc6). The alternatives were a `detail`
+variable template for the table, a return to `check_step(x, h, q, lo, hi)`, which undoes S1 and Q10, and a
+`/constexpr:steps` flag, against the user's decision in Phase 10.1, Step 4. `allows_two_levels<S, N>` calls
 `check_step<S, N>` in its walk and is otherwise unchanged. `ridders()` keeps only the table, for `needs_f0` (1708),
 and the action has no `constexpr` block. So the constants cannot drift apart between the walk before fn and the
 loop, which share the one check (Phase 10.1, Q3). Both functions are in `detail`, and `check_step` and
@@ -674,7 +681,8 @@ list (Public API).
       restart_quarter 103143, trust_quarter8 (the divisor 4) 391, restart_same 104021.
 - [x] `Candidate<T>`, `RiddersState<T>`, the action and its helpers; `check_step<S, N>` and
       `allows_two_levels<S, N>` deriving the rule's constants (S1); `filled`'s constraint; `ridders()` as one loop
-      Evidence: 588e368, with the names, members and signatures of The internal design.
+      Evidence: 588e368, with the names, members and signatures of The internal design; 097adc6 makes the five
+      locals of `check_step<S, N>` `static constexpr` (the five toolchains, below; the user's choice A, 2026-12-18).
 - [x] The suppression on `ridders` gone (D-04); `grep -nE "floor_row|floor_prev|have_best|bool restart|bool
       resolution" include/numerixx/deriv.hpp` finds nothing
       Evidence: at 588e368 the grep finds nothing, and one `NOLINTNEXTLINE(readability-function-cognitive-complexity)`
@@ -684,15 +692,19 @@ list (Public API).
       headers. `mutants_new.sh` on copies of the new header: MUTANT no_end_at_budget FLAGGED 88, central_propagated
       63289, stall_one (one level of stall for two) 153304, best_le 14484; stall_at_first 0, an equivalent mutant
       (the second level of a tableau always stores an entry and resets the count, so counting the first level cannot
-      be seen, and no case can flag it).
+      be seen, and no case can flag it). Again at 097adc6's tree: COMPARED 560976 with the same counts, no line
+      differs; the new header's mutants flagged as above (88, 63289, 0, 153304, 14484).
 - [x] The lint on clang-cl, with no finding (no new suppression)
-      Evidence: `lint` before 588e368 (the header uncommitted) and `lint_full` after it: exit 0, no "lint:" line.
+      Evidence: `lint` before 588e368 and before 097adc6 (the header uncommitted) and `lint_full` after 588e368 and
+      in the five-toolchain check at 097adc6: exit 0, no "lint:" line.
 - [x] The GCC test gate
-      Evidence at 588e368: "100% tests passed out of 74".
+      Evidence at 588e368 and at 097adc6: "100% tests passed out of 74".
 - [x] The docs build, with no warning
-      Evidence at 588e368: "build succeeded.", no Doxygen or Sphinx warning.
-- [ ] The five toolchains
-      At 588e368: gcc, clang, emscripten and clang-cl "pass (100% tests passed out of 1)"; cl FAIL. Two static_asserts
+      Evidence at 588e368 and at 097adc6: "build succeeded.", no Doxygen or Sphinx warning.
+- [x] The five toolchains
+      Evidence at 097adc6: `sh .planning/scripts/check-toolchains.sh` (the full suite with the static analysis): gcc,
+      clang, emscripten, cl and clang-cl each "pass (100% tests passed out of 74)", and gcc-lint, clang-lint,
+      emscripten-lint, cl-lint and clang-cl-lint (`lint_full`) pass. Before the fix, at 588e368: gcc, clang, emscripten and clang-cl "pass (100% tests passed out of 1)"; cl FAIL. Two static_asserts
       of `tests/test_onesided.cpp` (568, 569: `refuse_step_above_first<double>` and `<long double>`, the walk before
       fn for the one-sided f'' to f'''') give C2131, "evaluation exceeding step limit of 1048576", noted at
       deriv.hpp:666 (inside the consteval `lagrange_table`). Reproduced with cl on that file alone: it compiles
@@ -700,7 +712,8 @@ list (Public API).
       constants itself (S1), and cl evaluates the function's `constexpr` locals, the table among them, again on each
       call in constant evaluation, so the walk's up to 32 calls rebuild the table each time. With the five locals
       `static constexpr` (C++23) the file compiles on cl, and with GCC 16 and Clang 23 (warnings as errors). A change
-      beyond this document: put to the user before it is made.
+      beyond this document, put to the user: option A, the `static constexpr` locals, the user's choice of
+      2026-12-18 (The action and its helpers), made in 097adc6.
 - [x] `docs/deriv/design.md`: the shape of `ridders` and the tests' files
       Evidence: the Ridders section's record of Step 3 (the state and the action, the one place that sets a floor,
       the differential run); the tests' files were recorded in Step 1.

@@ -285,7 +285,10 @@ answers Q1 and Q10):
   arguments of the action, since they do not change. The action tries one level with four helpers, one for each step
   of the method: `extrapolate_row` (the row), `scan_row` (the best entry and the stall), `end_tableau` (the
   disagreement with the diagonal and the trust test) and `start_tableau` (a new tableau below the last step tried,
-  for both ways to one). `check_step` and `allows_two_levels` derive the rule's constants from S and N. The idea is
+  for both ways to one). `check_step` and `allows_two_levels` derive the rule's constants from S and N, in
+  `static constexpr` locals of `check_step`: MSVC cl evaluates a function's `constexpr` locals again on each call in
+  constant evaluation, and the walk's up to 32 calls then exceeded its step limit (the user's choice, 2026-12-18;
+  `docs/deriv/PHASE10.2_API.md`, The action and its helpers). The idea is
   that of the Elm architecture as Lager uses it (https://sinusoid.es/lager/: a model changed only by an update
   applied to an action), written by hand, with no dependency, and updated in place through a reference;
   quadrature's Romberg method has the same form. The five flags that steered the old nested loops, the nested loops
