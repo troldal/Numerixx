@@ -285,17 +285,13 @@ Complex numbers (2026-10-25; `docs/deriv/DERIV_TECHNIQUES.md` 2.5 and 2.7):
 
 Promoted on 2026-12-13: the public API, the axioms of `nxx::real` (C3) and the versioning decision to Phase 10.1,
 which delivered them (2026-12-17, `docs/PHASE10.1_API.md`), so their entries left this list; the internals and the
-tests to Phase 10.2. The public documentation's thread safety and version added (G9) stay here with the Doxygen
-pass. From the review of `deriv.hpp` against the user's C++ design guide
+tests to Phase 10.2, which delivered them (2026-12-18, `docs/deriv/PHASE10.2_API.md`: `deriv`'s internals, findings
+5 to 10, in Steps 2 and 3; the property tests and the split of the test files, findings 11 and 12, in Step 1), so
+their entries left this list too. The public documentation's thread safety and version added (G9) stay here with the
+Doxygen pass. From the review of `deriv.hpp` against the user's C++ design guide
 (`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`, numbered findings; rules cited by number):
-- `deriv` internals (findings 5-10): `detail::ridders` in E4's form (a tableau state, a named step, the termination
-  comment, no parallel arrays, no unused `floor_row` for central Ridders); returned locals not `const` (A12);
-  designated initialisers (A5); run-time `assert`s on `detail` preconditions (B9); the raw loops and hand-written
-  propagation (E1, B12). No API change; checked against the bit-for-bit tests. Until the user chooses it, or with the
-  next phase that touches `detail::ridders`.
-- Tests and documentation (findings 11, 12 and 14): seeded property-based tests (G7); `test_callables.cpp` split so
-  that the `deriv:` cases include only `deriv.hpp` (G8); thread safety and the version added in the public
-  documentation (G9, with the Doxygen pass under Documentation).
+- Documentation (finding 14): thread safety and the version added in the public documentation (G9, with the Doxygen
+  pass under Documentation).
 - A check that every public declaration returning `std::expected` carries a nodiscard reason, for example in
   `cmake/lint.py` (2026-12-16, from Phase 10.1's API, Q9): each step of that phase counted the reasons in its header
   by grep, and nothing keeps a later declaration from a bare `[[nodiscard]]`. Until a declaration is found without
@@ -315,12 +311,14 @@ pass. From the review of `deriv.hpp` against the user's C++ design guide
   C3). The iterative quadrature methods' public members name `detail::*State<T>` types, and `Observer::callable` is
   a public member of type `detail::kept<O>`, so the reference shows types it does not document. TanhSinh's comment
   runs to about 70 lines because one type holds three maps. Until the user chooses them, or with Phase 10.1.
-- From the static-analysis cleanup (2026-12-14): 16 functions and lambdas exceed clang-tidy's cognitive complexity
-  of 25 and carry a `NOLINT(readability-function-cognitive-complexity)`: `deriv`'s `stencil_derivative` and `ridders`
-  (the latter in Phase 10.2); `roots`' `distance_bound`, `newton_quadratic`, `run` and `outward`; `quadrature`'s
-  tanh-sinh and exp-sinh start, advance and report functions with their level lambdas (`exp_sinh_start` scores
-  104). Split each into named steps (E4), checked against the bit-for-bit
-  tests, and drop its suppression. Until the user chooses it, or with the next phase that touches the function.
+- From the static-analysis cleanup (2026-12-14): 16 functions and lambdas exceeded clang-tidy's cognitive
+  complexity of 25 and carried a `NOLINT(readability-function-cognitive-complexity)`. One is gone:
+  `ridders`, whose suppression went in Phase 10.2 (Step 3, a state and one action). 15 remain: `deriv`'s
+  `stencil_derivative`, which keeps its suppression with its reason (one `if constexpr` branch per kind of rule;
+  splitting it gives functions with one caller each); `roots`' `distance_bound`, `newton_quadratic`, `run` and
+  `outward`; `quadrature`'s tanh-sinh and exp-sinh start, advance and report functions with their level lambdas
+  (`exp_sinh_start` scores 104). Split each into named steps (E4), checked against the bit-for-bit tests, and drop
+  its suppression. Until the user chooses it, or with the next phase that touches the function.
 
 ### Walkthroughs
 

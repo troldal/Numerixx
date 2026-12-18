@@ -217,8 +217,8 @@ In short (for every order N, `PHASE4_API.md`; the one-sided forms and the restar
   [1, 3] was covered in 96.3% of the prototype's cases, with it 99.0%). fn(x), part of the base for even N, is evaluated
   once and kept across restarts; if it is not finite, the result is `non_finite` after one evaluation.
 - Rules at `h_start / 2^i`, in a tableau in Burden's difference form (it cannot overflow below max and
-  is exact for equal parents), keeping only the previous row; the rows are filled from `T(0)`, so T need not be
-  default-constructible.
+  is exact for equal parents), keeping only the previous row. The two rows hold `Level<T>`, each entry's value with its
+  floor; they are filled from `T(0)`, so T need not be default-constructible.
 - Each extrapolated entry's estimate is its change from its diagonal parent, floored at the rounding floor; the result
   is the best entry, with `abs_error = max(its estimate, |best - latest diagonal|)`.
 - Stops on exact agreement with the diagonal parent, after two levels without improvement, at the resolution of x
@@ -272,6 +272,43 @@ differ follow from S's table. Two things are chosen by S:
   about 3.5 times rather than 1.4: with the level's floor the prototype's forward f' was covered in 97.5% of the cases
   (worst 8.9 times the estimate), with the propagated one in 99.4% (worst 2.6). For `Ridders` it would change nearly
   every estimate for a small gain, so it was not adopted there.
+
+The shape of the code (Phase 10.2, Step 3; `docs/deriv/PHASE10.2_API.md`, The internal design, with the user's
+answers Q1 and Q10):
+- **A state and one action.** After the refusal before fn and the one evaluation of fn(x), `detail::ridders` builds a
+  `RiddersState<T>` and runs one `while` loop that calls `detail::advance<S, N>(fn, x, f0, s)` until a tableau gives a
+  result that passes the trust test or the budget is spent. Each pass spends one of the 32 levels or, at the
+  resolution of x, sets the budget to 0, so the loop ends after at most 32 passes. The state holds what changes from
+  level to level: the two rows (`std::array<Level<T>, 32>`); the next step (every step is half the one tried before
+  it, so no first step of a tableau is kept); the budget; the tableau's best entry, a `Candidate<T>` with its value,
+  estimate and floor; the last diagonal entry; the stall count; and the last untrusted result. x and fn(x) are
+  arguments of the action, since they do not change. The action tries one level with four helpers, one for each step
+  of the method: `extrapolate_row` (the row), `scan_row` (the best entry and the stall), `end_tableau` (the
+  disagreement with the diagonal and the trust test) and `start_tableau` (a new tableau below the last step tried,
+  for both ways to one). `check_step` and `allows_two_levels` derive the rule's constants from S and N. The idea is
+  that of the Elm architecture as Lager uses it (https://sinusoid.es/lager/: a model changed only by an update
+  applied to an action), written by hand, with no dependency, and updated in place through a reference;
+  quadrature's Romberg method has the same form. The five flags that steered the old nested loops, the nested loops
+  themselves and the suppression of the cognitive-complexity check went.
+- **One place sets an entry's floor**: `extrapolate_row`, by `if constexpr` on the base, the newest level's floor
+  centrally and `propagated_floor` one-sided; the scan reads the row's own floor for both bases. Central Ridders no
+  longer computes the propagated floors it never read.
+- **Bit for bit.** Every floating-point expression moved as it stood. A differential run (2026-12-18, GCC 16, a Debug
+  build with the asserts on) compared the header of 4a12dc0, the header after Step 2 and the new one on 560,976
+  generated cases: the three methods at f' to f'''', the six real types, five regimes of x and h (any finite x and h,
+  h near the resolution of x, x in the highest binades, an ordinary x with the default step and with a given step)
+  and nine functions that reach every path, with fixed cases (the Heaviside step at 0, the tableau that the budget
+  ends, the two functions whose entries exceed max, and fn throwing at its k-th call). The outcome, the value and
+  `abs_error` (`best`'s for `not_converged`), the count of fn's calls and a hash of fn's arguments in order were
+  identical in every case: 371,824 successes, 4,453 `not_converged`, 34,561 `non_finite`, 148,104
+  `invalid_argument`, and 2,034 where fn threw and the exception passed through. Copies with one deliberate change
+  were each flagged: of the old header, a budget of 31 levels (14,242 cases), the trust test's divisor 32 for 64
+  (2,367) or 8 for 4 (391), and the restart after a non-finite level at a quarter of the step (103,143) or at the same
+  step (104,021); of the new one, no end of the tableau where the budget is spent (88), the propagated floor used
+  centrally (63,289), one level of stall for two (153,304), and `<=` for `<` in the best entry's comparison (14,484).
+  A copy that counts the stall at a tableau's first level is not flagged, and cannot be: the second level always
+  stores an entry and resets the count. The harness lived in the git-ignored `.scratch/phase10.2-ridders-diff/` and
+  is not in the repository; no expected value of a test comes from it.
 
 The one-sided methods:
 - The forward levels follow the central conventions: the actual distance for f', the second difference on the actual

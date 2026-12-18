@@ -662,19 +662,52 @@ list (Public API).
       at this checkpoint.
 
 **Step 3. `ridders()` in its new form** (D-01 to D-05)
-- [ ] The differential run built, and run against two copies of the old header, before the header changes (Tests,
+- [x] The differential run built, and run against two copies of the old header, before the header changes (Tests,
       The differential run)
-- [ ] `Candidate<T>`, `RiddersState<T>`, the action and its helpers; `check_step<S, N>` and
+      Evidence: `.scratch/phase10.2-ridders-diff/` (git-ignored, not committed), GCC 16 with `-std=gnu++23 -g
+      -DBOOST_MP_STANDALONE`, asserts on; `sh .scratch/phase10.2-ridders-diff/build.sh` at a99aa0a, the header of
+      4a12dc0 against the header after Step 2: COMPARED 560976 (OUTCOME ok 371824, not_converged 4453, non_finite
+      34561, invalid_argument 148104, threw 2034; TYPE float 108792, double 324816, long_double 108792, bin50,
+      bin50_et and dec50 6192 each; 46748 cases for each method and order), no line differs. The outcome, value,
+      abs_error (best's for not_converged), the count of fn's calls and a hash of fn's arguments are compared.
+      `mutants.sh` on copies of the old header: MUTANT budget31 FLAGGED 14242, trust32 (the divisor 64) 2367,
+      restart_quarter 103143, trust_quarter8 (the divisor 4) 391, restart_same 104021.
+- [x] `Candidate<T>`, `RiddersState<T>`, the action and its helpers; `check_step<S, N>` and
       `allows_two_levels<S, N>` deriving the rule's constants (S1); `filled`'s constraint; `ridders()` as one loop
-- [ ] The suppression on `ridders` gone (D-04); `grep -nE "floor_row|floor_prev|have_best|bool restart|bool
+      Evidence: 588e368, with the names, members and signatures of The internal design.
+- [x] The suppression on `ridders` gone (D-04); `grep -nE "floor_row|floor_prev|have_best|bool restart|bool
       resolution" include/numerixx/deriv.hpp` finds nothing
-- [ ] The differential run after the change: every case identical
-- [ ] The lint on clang-cl, with no finding (no new suppression)
-- [ ] The GCC test gate
-- [ ] The docs build, with no warning
+      Evidence: at 588e368 the grep finds nothing, and one `NOLINTNEXTLINE(readability-function-cognitive-complexity)`
+      is left, `stencil_derivative`'s.
+- [x] The differential run after the change: every case identical
+      Evidence: `build.sh` at 588e368's tree: COMPARED 560976 with the same counts, no line differs between the three
+      headers. `mutants_new.sh` on copies of the new header: MUTANT no_end_at_budget FLAGGED 88, central_propagated
+      63289, stall_one (one level of stall for two) 153304, best_le 14484; stall_at_first 0, an equivalent mutant
+      (the second level of a tableau always stores an entry and resets the count, so counting the first level cannot
+      be seen, and no case can flag it).
+- [x] The lint on clang-cl, with no finding (no new suppression)
+      Evidence: `lint` before 588e368 (the header uncommitted) and `lint_full` after it: exit 0, no "lint:" line.
+- [x] The GCC test gate
+      Evidence at 588e368: "100% tests passed out of 74".
+- [x] The docs build, with no warning
+      Evidence at 588e368: "build succeeded.", no Doxygen or Sphinx warning.
 - [ ] The five toolchains
-- [ ] `docs/deriv/design.md`: the shape of `ridders` and the tests' files
-- [ ] The backlog's entry on the suppressions (D-15) and the entries this phase closes (Deferred)
+      At 588e368: gcc, clang, emscripten and clang-cl "pass (100% tests passed out of 1)"; cl FAIL. Two static_asserts
+      of `tests/test_onesided.cpp` (568, 569: `refuse_step_above_first<double>` and `<long double>`, the walk before
+      fn for the one-sided f'' to f'''') give C2131, "evaluation exceeding step limit of 1048576", noted at
+      deriv.hpp:666 (inside the consteval `lagrange_table`). Reproduced with cl on that file alone: it compiles
+      against the header of a99aa0a and fails against 588e368's. The cause: `check_step<S, N>` now derives the rule's
+      constants itself (S1), and cl evaluates the function's `constexpr` locals, the table among them, again on each
+      call in constant evaluation, so the walk's up to 32 calls rebuild the table each time. With the five locals
+      `static constexpr` (C++23) the file compiles on cl, and with GCC 16 and Clang 23 (warnings as errors). A change
+      beyond this document: put to the user before it is made.
+- [x] `docs/deriv/design.md`: the shape of `ridders` and the tests' files
+      Evidence: the Ridders section's record of Step 3 (the state and the action, the one place that sets a floor,
+      the differential run); the tests' files were recorded in Step 1.
+- [x] The backlog's entry on the suppressions (D-15) and the entries this phase closes (Deferred)
+      Evidence: ROADMAP.md, Design-guide conformance: the entry on the suppressions says that `ridders`' went in Phase
+      10.2 and that 15 remain, `stencil_derivative`'s with its reason; the entries on `deriv`'s internals (findings 5
+      to 10) and on the tests (11 and 12) are closed, finding 14 stays.
 - [ ] The user's approval
 
 **Step 4. The Ridders part of `docs/deriv/WALKTHROUGH.md`** (D-17)
