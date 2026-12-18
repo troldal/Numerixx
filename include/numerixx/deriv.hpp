@@ -1640,13 +1640,15 @@ namespace nxx::deriv {
         template<typename S, int N, real T>
         constexpr step_check check_step(T const &x, T const &h)
         {
-            constexpr auto table = detail::make_table<N>(S{});
-            constexpr std::size_t size = table.nodes.size();
+            // static: MSVC cl evaluates a function's constexpr locals again on each call in constant evaluation, so
+            // the walk's up to 32 calls rebuilt the table and exceeded /constexpr:steps; static evaluates them once.
+            static constexpr auto table = detail::make_table<N>(S{});
+            static constexpr std::size_t size = table.nodes.size();
             // The points of a level reach x +- K h (K = 1 or 2 centrally, N forward).
-            constexpr int q = detail::reach(table);
+            static constexpr int q = detail::reach(table);
             // The nodes and 0 are the consecutive integers lo ... hi for both bases: these points must differ.
-            constexpr int lo = table.nodes[0] < 0 ? table.nodes[0] : 0;
-            constexpr int hi = table.nodes[size - 1] > 0 ? table.nodes[size - 1] : 0;
+            static constexpr int lo = table.nodes[0] < 0 ? table.nodes[0] : 0;
+            static constexpr int hi = table.nodes[size - 1] > 0 ? table.nodes[size - 1] : 0;
             if (!(h > T(0))) return step_check::resolution;
             if (!detail::fits(x, h, q)) return step_check::overflows;
             auto const point = [&x, &h](int k) -> T {
