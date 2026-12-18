@@ -4,17 +4,17 @@ milestone: v2.0
 milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: 10
 current_phase_name: The roots chapter of the manual
-status: executing
-stopped_at: Completed 10-03-PLAN.md
-last_updated: "2026-12-18T10:52:21.307Z"
+status: verifying
+stopped_at: Completed 10-04-PLAN.md
+last_updated: "2026-12-18T11:35:25.300Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 10 execution started
-state_head: 5a81e1bd2a7b7bd547168532d1428085f2d7867e
+state_head: 015c181c757e15df38e9440045c73a06d70d159c
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 14
-  completed_plans: 13
+  completed_plans: 14
   percent: 17
 ---
 
@@ -32,7 +32,7 @@ published mathematics.
 
 Phase: 10 (The roots chapter of the manual) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-18 — Phase 10 execution started
 
 Progress: [██░░░░░░░░] 17%
@@ -78,6 +78,7 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10]: Stage 4 (Plan 10-01) is approved by the user (2026-12-18): the amendment After Phase 10.1 with the budgets 610 and 675; the unshown check of a filled best (return 13, Root{0.5, 0.5} by hand); the chapter at 5,451 prose words, every page within budget but index.md, over by 10 with its reason line; Phase 10.1's sentences on basics.md and four deriv pages edited; the PDF's lost space after a colon (conf.py) left an open point for stage 5 — D-01: the amendment is approved with the edit at stage 4's checkpoint, with no separate critic review
 - [Phase 10]: Stage 5 of the roots chapter: the user approved the decision letter as recommended (U1, U2 header comments and a test pin; U3 option A; U4 plan changes; U5 as decided; U6 conf.py colon fix in stage 6; U7 to the backlog). — Two major findings (D1, N1); the letter decides all 54 findings; the user answered "I approve" on 2026-12-18.
 - [Phase 10]: Stage 6 of the roots chapter: the user approved the revision and N2-2 (the test heading "can saturate"). — All 67 decisions of the letter done; the second round found D1 and N1 fixed and no new error of fact; "I approve", 2026-12-18.
+- [Phase 10]: Stage 7 of the roots chapter: released on origin/dev (df24f79, CI 50286435197); all seven Codex findings adopted. — Five toolchains and lint pass twice; the user approved both pushes and adopted fixes 1-7; the roots row of CLAUDE.md is done.
 
 ### Pending Todos
 
@@ -98,8 +99,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-18T10:52:21.040Z
-**Stopped at:** Completed 10-03-PLAN.md
+**Last session:** 2026-12-18T11:35:24.903Z
+**Stopped at:** Completed 10-04-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -119,3 +120,4 @@ The backlog in ROADMAP.md.
 | Phase 10 P01 | 90min | 4 tasks | 19 files |
 | Phase 10 P02 | 75min | 3 tasks | 6 files |
 | Phase 10 P03 | 105min | 3 tasks | 30 files |
+| Phase 10 P04 | 120min | 4 tasks | 9 files |

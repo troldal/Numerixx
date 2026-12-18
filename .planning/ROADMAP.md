@@ -49,7 +49,7 @@ first part; the scope of the release itself is decided in Phase 13.
   1. Every page within its budget or with the editor's reason in the plan; `numerixx_docs` builds with no warning
   2. Review round, decision letter and revision done (`docs/sphinx/reviews/P10-*.md`)
   3. All five toolchains, the site and the PDF, CI; the Codex review and its adopted findings
-**Plans:** 3/4 plans executed, the manual's stages 4 to 7, each ending at a checkpoint with the user
+**Plans:** 4/4 plans executed, the manual's stages 4 to 7, each ending at a checkpoint with the user
 
 Plans:
 **Wave 1**
@@ -62,7 +62,7 @@ Plans:
 - [x] 10-03-PLAN.md: stage 6, the author's revision and the second, targeted round
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 10-04-PLAN.md: stage 7, the release: five toolchains, site and PDF, push, CI, the Codex review
+- [x] 10-04-PLAN.md: stage 7, the release: five toolchains, site and PDF, push, CI, the Codex review
 
 ### Phase 10.1: API conformance with the C++ design guide (INSERTED)
 **Goal**: The public API of deriv, roots and quadrature meets the C++ design guide where the review of `deriv.hpp`
@@ -162,7 +162,7 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 10. The roots chapter of the manual | v2.0 | 3/4 | In Progress | - |
+| 10. The roots chapter of the manual | v2.0 | 4/4 | In Progress | - |
 | 10.1. API conformance with the C++ design guide | v2.0 | 10/10 | Complete    | 2026-12-17 |
 | 10.2. deriv internals in the design guide's form | v2.0 | 0/0 | Not started | - |
 | 11. The quadrature chapter of the manual | v2.0 | 0/0 | Not started | - |
