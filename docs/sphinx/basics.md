@@ -101,12 +101,12 @@ Here the first bracket holds the root of $x^2 - 2$ and the second does not:
 :end-before: )";
 ```
 
-After the test, read the result with `->` or `*`. An error formats as its name, so you can print or log it directly, as
-the second line shows. Each module has its own error enumeration, listed in its reference. In every module the error
-side is a `Failure`, which holds the error as its `reason` and formats as the reason's name. A
-{cpp:struct}`nxx::roots::Failure` also holds the best point reached, where the solve had a bracket. A
-{cpp:struct}`nxx::quadrature::Failure` holds the best estimate, where a method with an error estimate ran out of work,
-and a {cpp:struct}`nxx::deriv::Failure` the estimate that a Ridders method reached but does not trust.
+After the test, read the result with `->` or `*`. In every module the error side is a `Failure`. It holds the error as
+its `reason`, a value of the module's own error enumeration, listed in its reference, and it formats as the reason's
+name, so you can print or log it directly, as the second line shows. A {cpp:struct}`nxx::roots::Failure` also holds
+the best point reached, where the solve had a bracket. A {cpp:struct}`nxx::quadrature::Failure` holds the best
+estimate, where a method with an error estimate ran out of work, and a {cpp:struct}`nxx::deriv::Failure` the estimate
+that a Ridders method reached but does not trust.
 
 Numerixx itself never throws, with one exception: it allocates memory in a few places, and if the allocation fails,
 `std::bad_alloc` reaches you. In this version that is `nxx::quadrature`'s adaptive Gauss-Kronrod method, which keeps
@@ -214,16 +214,16 @@ is ambiguous and does not compile. Qualify the names, or use namespace aliases, 
 
 ## Threads and units
 
-No function of Numerixx keeps state between calls, so you can call them from several threads at once. The tables of
-nodes that `nxx::quadrature` builds for a type without them at compile time, such as a multiprecision type, are built
-once, safely, at their first use, and never changed. What you pass must allow it too: `fn`, an observer, and the
-type's arithmetic. A lambda that only reads what it captures is safe; one that counts its calls in a shared variable
-is not.
+No function of Numerixx keeps state between calls, so you can call any of them from several threads at once. The
+tables of nodes that `nxx::quadrature` builds for a type that has none at compile time, such as a multiprecision type,
+are built once, safely, at their first use, and never changed. What you pass must allow it too: `fn`, an observer, and
+the type's arithmetic. A lambda that only reads what it captures is safe; one that counts its calls in a shared
+variable is not.
 
 Numerixx has no units of its own. A point, a step, a bracket, a root and its error bound are in the units of `fn`'s
-argument, and so is the absolute tolerance of `nxx::roots`. A derivative is in the units of `fn`'s value per unit of
-the argument, to the power of its order. An integral, and the absolute tolerance of `nxx::quadrature`, are in the
-units of the value times those of the argument. A relative tolerance has no units.
+argument, and so is the absolute tolerance of `nxx::roots`. A derivative of order $N$ is in the units of `fn`'s value
+divided by those of the argument to the power $N$. An integral, and the absolute tolerance of `nxx::quadrature`, are
+in the units of the value times those of the argument. A relative tolerance has no units.
 
 ## Compile time
 

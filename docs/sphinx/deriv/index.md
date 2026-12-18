@@ -3,7 +3,7 @@
 Sometimes you need the derivative of a function you can only evaluate: a simulation, interpolated data, or the root of
 an equation. `nxx::deriv` estimates its first to fourth derivative at a point $x$ from its values near $x$. You pass the
 function, `fn`, as any callable, and the point; you get back the derivative and, from some methods, an estimate of its
-error. This chapter assumes you know C++ and what a derivative is, and the conventions of [Working with
+error. This chapter assumes you know C++, what a derivative is, and the conventions of [Working with
 Numerixx](../basics.md); it explains the numerical analysis you need.
 
 ## The idea, and its catch

@@ -24,7 +24,7 @@ at $x$, it gives exactly what `derivative<Method, N>(fn, x)` gives, with the def
 The exact values are $1/(2\sqrt x)$: 0.5, 0.353553390593274 and 0.25. Each call returns a `std::expected`, so a caller
 can test it. [Give derivatives](../roots/derivatives.md#numerically) passes `derivative_of(fn)` to Newton's method.
 
-For a step of your own, give it in the options:
+For a step of your own, pass `{.step = h}` after `fn`:
 
 ```{literalinclude} ../examples/deriv_derivative_of.cpp
 :start-after: // <own-step>

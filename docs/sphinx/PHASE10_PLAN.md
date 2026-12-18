@@ -284,6 +284,64 @@ What follows:
   `handle-failures.md`, `step.md`, `index.md`, `derivative-of.md` and `reference.md` are edited in stage 4 and
   reviewed in stage 5, the diff from 41db947 only. `basics.md` gets no budget. Quadrature's go to Phase 11.
 
+## Stage 4: the edit
+
+The author's departures from the plan, checked: (1) figure 2 shows 31 sign changes and 35 zeros of the written-out cubic
+where the plan's probe said 41, and `roots_cancellation.cpp` asserts both; (2) the flat step of figure 1 is Brent's
+sixth evaluation, asserted by `roots_closing_in.cpp`; (3) `other-types.md` says how far a `float` `fn` on a `double`
+bracket lands from the root and that `abs_error` still reports a `double`'s bound, both asserted by
+`roots_other_types.cpp`; (4) `handle-failures.md` shows the cycle by an observed run, whose output its program compares;
+(5) `restricted-domain.md` makes the one-sided claim once, qualified, with the counter-case of $\sqrt x$, asserted; (6)
+`tolerances.md` states the stop test as the comment of `Criteria` does, so nothing changed; (7) the tutorial kept the
+sentence on platforms against the plan, now cut; (8) `tolerances.md` said that a larger `rel_tol` saves little for the
+interpolating methods, which no program asserts, now cut; (9) `tolerances.md` typed a whole `solve` call in the text,
+now the braced list that its block shows; (10) the overview's opening ran to about 100 words against the plan's 55, now
+tightened. Edits for wording: `index.md` defines evaluation and pole at first use, links the `Failure` to the failures,
+says "divided by $|f'|$" and drops the sentence on the shift in Kepler's equation; `tutorial.md` writes $f'(E)$ for "the
+slope" and says what the failed result holds; `choose-a-method.md` defines a bracketing method in its opening;
+`tolerances.md` merges the sentences of the stop test and limits the $x^3$ sentence to Newton's method, with a link to
+the multiple roots; `find-a-bracket.md` says what the chain prints; `restricted-domain.md` defines pole and open method
+and says "for $v < b$" and "on the lower side" where it said "below"; `derivatives.md` loses its repeats and has a
+shorter paragraph on the bound; `other-types.md` says what the open methods do before they give up; `handle-failures.md`
+reorders its opening and its list, defines pole and domain, groups the causes of `not_converged`, names `invalid_step`
+with a link to `method-of-your-own.md`, and says that the solve runs out of steps, without a count;
+`method-of-your-own.md` says "points" for "iterates" and merges its two pointers to the reference; `costs.md` is shorter
+and says "shows how to measure your own `fn`". The PDF read (pages 13 to 31 of the PDF built from a46e119): each figure
+stands between the paragraph that introduces it and the one that says what to see in it, no page is nearly empty and no
+heading stands at the foot of a page. It found three things: (a) the note of `choose-a-method.md` was set with wide gaps
+between its four linked names, and is reworded ("The other methods are for teaching: ..."), which a copy of the PDF's
+LaTeX sets evenly; (b) in the tutorial the PDF prints the quoted output `no root: no_sign_change` without the space
+after its colon, because the colon macro of `conf.py` (`\nxx@colon@`) lets TeX take that space as the end of the number
+of `\char`; a `\relax` after `` \char`\: `` restores it in a copy of the PDF's LaTeX, the page is right and stays as it
+is, and the change to `conf.py` is the main session's to make; (c) five sentences that introduce a block stand at the
+foot of a page with the block on the next (pages 13, 14, 15, 19 and 24), which no wording cures for long and which the
+PDF's writer could keep together. Outside the chapter (D-05, D-06), only the paragraphs that the diff from 41db947
+changed, each checked against the headers and found true: `basics.md` says once that a `Failure` formats as its reason's
+name, says "any of them" and "a type that has none at compile time" in "Threads and units", and gives the units of a
+derivative by its order $N$; deriv's `handle-failures.md` says "gives such a value" and puts the reasons of
+`invalid_argument` in the past tense, as the roots page does; deriv's `index.md` lists the assumed knowledge as the
+other two overviews do; `step.md` says "sets the step"; `derivative-of.md` says where the step goes ("pass `{.step = h}`
+after `fn`"). The four deriv pages stay within Phase 9's budgets (index 646 of 700, step 377 of 450, derivative-of 292
+of 300, handle-failures 498 of 500), and the formatter of `Failure<T>` renders on both built reference pages, which did
+not change. Q1 (D-12) is confirmed on the three overviews, `roots/index.md`, `deriv/index.md` and `quadrature/index.md`:
+Tutorial and Reference hold only their toctrees, and Guide holds its toctree and the one sentence "Start with [Choose a
+method](choose-a-method.md).". Open points for the review round: the output quoted on `handle-failures.md` says "213
+steps", which are the observer's reports (the guess and 212 steps), while `other-types.md` and `method-of-your-own.md`
+say 212 steps; no example asserts `invalid_step` (`method-of-your-own.md`, `handle-failures.md`, the reader's task 5);
+only the header and the tests carry, on `handle-failures.md`, "diverged", `non_finite` for a point exactly on a pole and
+`invalid_argument` for a bracket end or a guess that is not finite, and, on `find-a-bracket.md`, that a guess far
+smaller than the root's scale may run out of steps; `handle-failures.md` does not say how to use `best` (compare its
+`abs_error` with the accuracy needed), which needs a program; `reference.md` says "the concepts below", a position, and
+stage 4 does not change that page; `derivatives.md` types the call for the numerical $f''$ of Halley's method in the
+text, because its program holds that call outside a marker (and asserts its count); `costs.md` says "fused arithmetic"
+without explaining it, for want of 6 words; `tolerances.md` could say again what a larger `rel_tol` saves for the
+interpolating methods once a program asserts a count; `tutorial.md`, `restricted-domain.md` and `method-of-your-own.md`
+stand at their budgets, so an addition there needs a cut. Prose words by `count_words.py` (inline code and formulas as
+one word each): index 685 of 675, tutorial 620 of 620, choose-a-method 515 of 520, tolerances 519 of 520, find-a-bracket
+379 of 380, restricted-domain 560 of 560, derivatives 419 of 420, other-types 302 of 350, handle-failures 593 of 610,
+method-of-your-own 650 of 650, costs 209 of 210. The reason line of `index.md` stands in the plan (After Phase 10.1),
+and the rest are within budget.
+
 ## Steps
 
 As `docs/sphinx/CLAUDE.md`: the user's approval; evidence (the two figure programs and scripts, the three changed
@@ -294,7 +352,11 @@ Commits to `dev` at the end of each stage the user approves.
 ## Success criteria
 
 - [x] Plan approved, after the critic's review (2026-11-11)
-- [ ] Evidence: the two figures and the changed programs pass with GCC; the user has seen the figures
-- [ ] Draft and edit: every page within its budget or with the editor's reason here; `numerixx_docs` builds clean
+- [x] Evidence: the two figures and the changed programs pass with GCC; the user has seen the figures [be493fc; the 13
+  roots examples pass with GCC in the full suite at the commit of stage 4's Task 3 (74 of 74); the user saw the figures
+  on 2026-11-11]
+- [x] Draft and edit: every page within its budget or with the editor's reason here; `numerixx_docs` builds clean
+  [41db947, then stage 4: 2baffa6, a46e119 and the commit of its Task 3; counts by count_words.py in "Stage 4: the
+  edit", index.md over by 10 with its reason line; `numerixx_docs` and `numerixx_docs_pdf` with no warning]
 - [ ] Review round, decision letter and revision (`reviews/P10-*.md`)
 - [ ] Release: all five toolchains, site and PDF, CI; the Codex review and its adopted findings

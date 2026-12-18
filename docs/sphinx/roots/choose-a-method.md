@@ -29,9 +29,9 @@ to Newton's method with a numerical derivative, which costs several calls of `fn
 derivatives](derivatives.md#numerically)).
 
 ```{note}
-{cpp:struct}`nxx::roots::Ridders`, {cpp:struct}`nxx::roots::RegulaFalsi`, {cpp:struct}`nxx::roots::Illinois` and
-{cpp:struct}`nxx::roots::Steffensen` are teaching methods, each beaten on the [costs table](costs.md), except Ridders'
-method on $x^{20} - 1$: 18 evaluations, where Brent's method takes 19.
+The other methods are for teaching: {cpp:struct}`nxx::roots::Ridders`, {cpp:struct}`nxx::roots::RegulaFalsi`,
+{cpp:struct}`nxx::roots::Illinois` and {cpp:struct}`nxx::roots::Steffensen`. Each is beaten on the
+[costs table](costs.md), except Ridders' method on $x^{20} - 1$: 18 evaluations, where Brent's method takes 19.
 ```
 
 ## Multiple roots

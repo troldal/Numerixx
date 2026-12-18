@@ -48,7 +48,7 @@ The two curves have one shape, but the peak's lies about four decades to the rig
 depends on the function's scale, not on $x$ alone. The default step sits at the bottom of the square root's curve. On
 the peak it is far too large, high on the side where truncation error dominates. For this function, use
 $\varepsilon^{1/3}$ times its own scale, $a$, as the step. {cpp:func}`nxx::math::root_epsilon` gives
-$\varepsilon^{1/3}$, and the third argument of `derivative`, `{.step = h}`, gives the step:
+$\varepsilon^{1/3}$, and the third argument of `derivative`, `{.step = h}`, sets the step:
 
 ```{literalinclude} ../examples/deriv_step.cpp
 :start-after: // <scaled>

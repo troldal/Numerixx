@@ -12,11 +12,11 @@ to test for success rather than for a particular error. The failure's `reason` i
 
 - {cpp:enumerator}`nxx::deriv::error::non_finite`: `fn` returned NaN or an infinity where the method needed a value, or
   an intermediate value would overflow. A stencil, a fixed formula such as `Central<2>`, fails as soon as one of its
-  points gives one. The Ridders methods (`Ridders`, `ForwardRidders`, `BackwardRidders`) first restart with smaller
-  steps, and fail only when no step they try avoids the bad points. The usual cause is a point outside `fn`'s domain:
-  use a one-sided method there ([Near the edge of a domain](one-sided.md)).
-- {cpp:enumerator}`nxx::deriv::error::invalid_argument`: the call was refused before `fn` was called. `x` is not
-  finite, a step you gave is not positive and finite, or the step is below the resolution of `x`: the method's points
+  points gives such a value. The Ridders methods (`Ridders`, `ForwardRidders`, `BackwardRidders`) first restart with
+  smaller steps, and fail only when no step they try avoids the bad points. The usual cause is a point outside `fn`'s
+  domain: use a one-sided method there ([Near the edge of a domain](one-sided.md)).
+- {cpp:enumerator}`nxx::deriv::error::invalid_argument`: the call was refused before `fn` was called. `x` was not
+  finite, a step you gave was not positive and finite, or the step was below the resolution of `x`: the method's points
   round to the same number, as they do for $h = 10^{-300}$ at 1.
 - {cpp:enumerator}`nxx::deriv::error::not_converged`: a Ridders method reached only an estimate that it does not
   trust. The failure's `best` holds that estimate ([A result that is not accurate
