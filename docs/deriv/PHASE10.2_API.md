@@ -569,22 +569,45 @@ builds and passes at the end of every step. Each step's diff under `include/` is
 list (Public API).
 
 **Step 1. Tests against today's header** (D-16, D-09 to D-12)
-- [ ] The split of `tests/test_callables.cpp` into `tests/user_types.hpp`, `tests/test_deriv_callables.cpp` and
+- [x] The split of `tests/test_callables.cpp` into `tests/user_types.hpp`, `tests/test_deriv_callables.cpp` and
       `tests/test_roots_callables.cpp`, with the `value_of` checks in `tests/test_math.cpp` (Tests, The split; Q9);
       `tests/CMakeLists.txt` lists the new files; the list of test cases before and after
-- [ ] The calibration run, before any per-draw factor is committed: the coverage, symmetry and linearity checks of
+      Evidence: 6f375cd. At 164d463 the sorted list of 210 test cases equals the list before the split (Task 1's
+      build) apart from the four `deriv: property:` cases and `ridders: a tableau that ends because the budget is
+      spent`; the lines starting with `static_assert` are 60 (deriv), 12 (roots), 0 (`user_types.hpp`) and 45
+      (`test_math.cpp`), 117 in all, the old file's 78 and `test_math.cpp`'s 39.
+- [x] The calibration run, before any per-draw factor is committed: the coverage, symmetry and linearity checks of
       the Ridders methods run with their caps disabled on the five toolchains, printing for each method, order and
       type the largest ratio of actual error to estimate and the misses at factor 1; the figures go to the user
       with Q2's and Q8's factors before the caps are written (Q2, Q8)
-- [ ] `tests/test_deriv_properties.cpp`: the four invariants, their generator, their types and draws, each
+      Evidence: run at 2e5a1fa on gcc, clang, emscripten, cl and clang-cl, shown to the user on 2026-12-18 (Q8, the
+      decisions at the calibration checkpoint); the caps were written after it, in 164d463.
+- [x] `tests/test_deriv_properties.cpp`: the four invariants, their generator, their types and draws, each
       property shown able to fail (Tests, The property tests), with the run-time twins of the three fixed instances
-- [ ] The new case of a tableau that ends because the budget is spent, with a trusted result (Tests, The existing
+      Evidence: 46c8d7f, c50318c, 5ee70f0, 89bdf53, 164d463. Each property shown able to fail, not committed:
+      exactness (degree P + N), symmetry (the sign reversed) and linearity (a + 1) in Task 3's run, every case
+      failing; coverage (abs_error / 16) fails 9 of the 10 cases with a rate (the known limit: Tests, How each
+      property is shown able to fail). With the caps, on the five toolchains at 164d463, the largest ratio against
+      its cap is 1.57 of 4 (coverage, `BackwardRidders` f'''' in double, draw 188); linearity 1.00004 of 4,
+      symmetry 0.22 of 4; the two coverage misses at factor 1 are the same draws on all five.
+- [x] The new case of a tableau that ends because the budget is spent, with a trusted result (Tests, The existing
       tests), in `tests/test_ridders.cpp`
-- [ ] Nothing under `include/` changes (`git diff --quiet 4a12dc0 -- include`)
-- [ ] The lint on clang-cl for the new test code, with no finding
-- [ ] The GCC test gate (`sh .planning/scripts/test.sh`), and the property cases' time against the budget lines
+      Evidence: 5ee70f0 (`ridders: a tableau that ends because the budget is spent`, two static_asserts and their
+      run-time twins), on 1 / (1 + t + t^2) as corrected above; passes on the five toolchains.
+- [x] Nothing under `include/` changes (`git diff --quiet 4a12dc0 -- include`)
+      Evidence: exit 0 at 164d463.
+- [x] The lint on clang-cl for the new test code, with no finding
+      Evidence: `lint` before each task's commit, and `lint_full` at 164d463's tree before its commit: exit 0, no
+      finding; the five-toolchain check's `clang-cl-lint` (`lint_full`) and `lint_cppcheck` on the other four: pass.
+- [x] The GCC test gate (`sh .planning/scripts/test.sh`), and the property cases' time against the budget lines
       (GCC's Debug build, and node)
-- [ ] The five toolchains build and run `numerixx_tests`
+      Evidence at 164d463: "100% tests passed out of 74"; the property cases took 1.27, 1.18, 6.21 and 7.32 s in
+      GCC's Debug build (16 s by the wall clock, budget 20 s), and 2.33, 2.08, 10.92 and 11.07 s under node (26.4 s,
+      budget 60 s).
+- [x] The five toolchains build and run `numerixx_tests`
+      Evidence: `sh .planning/scripts/check-toolchains.sh` at 164d463: gcc, clang, emscripten, cl and clang-cl each
+      "pass (100% tests passed out of 74)", and gcc-lint, clang-lint, emscripten-lint, cl-lint and clang-cl-lint
+      pass.
 - [ ] The user's approval
 
 **Step 2. The small items** (D-13, D-14, D-15)
