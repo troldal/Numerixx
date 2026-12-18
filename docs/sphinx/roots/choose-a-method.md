@@ -2,7 +2,8 @@
 
 Brent's method is the one to start with, but another method can do better. Which one depends on three things: what you
 start from, whether you can compute the derivative, and how much one *evaluation*, one call of `fn`, costs. A *bracket*
-is an interval at whose ends `fn` has opposite signs; a *guess* is a starting point.
+is an interval at whose ends `fn` has opposite signs, and a *bracketing method* keeps one and shrinks it; a *guess* is
+a starting point.
 
 ## From what you have to a method
 

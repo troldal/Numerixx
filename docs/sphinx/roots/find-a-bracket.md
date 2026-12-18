@@ -27,8 +27,8 @@ that follows narrows it.
 
 ## Search, then solve
 
-`search` returns a `std::expected`, as `solve` does, so the two chain with `and_then`
-([Working with Numerixx](../basics.md#composing-steps)):
+`search` returns a `std::expected`, as `solve` does, so the two chain with `and_then` ([Working with
+Numerixx](../basics.md#composing-steps)). Here the chain prints the root and its bound:
 
 ```{literalinclude} ../examples/roots_find_a_bracket.cpp
 :start-after: // <chain>

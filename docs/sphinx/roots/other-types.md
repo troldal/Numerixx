@@ -47,8 +47,8 @@ Two things change in a multiprecision type:
 - **Set `abs_tol` when a root may lie near zero.** The type's exponent range is enormous, so with the default
   tolerances the walk to a sign change near zero can seem never to end ([Set
   tolerances](tolerances.md#a-root-near-zero-set-abs_tol)).
-- **The open methods try longer.** From a guess they give up with `not_converged` after 4 times the type's bits in
-  steps, 212 for a `double` ({cpp:struct}`nxx::roots::Newton`), so a failing solve takes longer to fail.
+- **The open methods try longer.** These step from a guess, and give up with `not_converged` after 4 times the type's
+  bits in steps, 212 for a `double` ({cpp:struct}`nxx::roots::Newton`), so a failing solve takes longer to fail.
 
 The program needs:
 

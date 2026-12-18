@@ -269,7 +269,10 @@ What follows:
 
 - **Budgets (D-07).** `handle-failures.md` from 560 to 610 and `index.md` from 650 to 675: the words Phase 10.1 and
   b30f213 added. Every other page keeps its target of 2026-11-11, and any other overrun needs the editor's one-line
-  reason here. The total is about 5,515.
+  reason here. The total is about 5,515. One overrun stands after the edit:
+
+  `index.md` over by 10: the overview defines pole and evaluation at first use and links to the failures, beside the
+  what-to-see sentences of its two figures.
 - **The program (D-02).** `roots_handle_failures.cpp` gains an unshown check of a bracketed failure whose `best` is
   filled, its point and its bound against an independent value. The page keeps its sentence and gets no new block.
 - **Claims no shown example makes (D-03).** `invalid_argument` for a start that is not finite, and `invalid_step` for

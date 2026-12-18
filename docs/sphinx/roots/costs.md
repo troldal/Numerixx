@@ -1,15 +1,14 @@
 # nxx::roots: evaluations per method
 
-How many times each method calls `fn` to reach full precision with the default tolerances, in `double`, on five test
-functions. [Choose a method](choose-a-method.md) turns these counts into advice, and shows how to measure them on your
-own function.
+How many times each method calls `fn` for full precision in `double`, with the default tolerances, on five functions.
+[Choose a method](choose-a-method.md) turns the counts into advice, and shows how to measure your own `fn`.
 
-One call gives `fn`'s value, together with $f'$ for Newton's method and $f'$ and $f''$ for Halley's. "Newton,
-numerical" is Newton's method with $f'$ from {cpp:func}`nxx::deriv::derivative_of`, counting every call of `fn`.
+For Newton's and Halley's methods, one call includes the derivatives. "Newton, numerical" takes $f'$ from
+{cpp:func}`nxx::deriv::derivative_of`, counting every call of `fn`.
 
-The counts come from independent implementations of the methods, and `docs/sphinx/examples/roots_costs.cpp` asserts
-each of them. Another form of the same function, arithmetic that fuses a multiplication and an addition, or a library
-function such as `std::sin` in `fn` can change them by a few ([Working with Numerixx](../basics.md#compile-time)).
+The counts are from independent implementations; `docs/sphinx/examples/roots_costs.cpp` asserts each. Another form of
+the function, fused arithmetic, or a library function in `fn` can change them by a few ([Working with
+Numerixx](../basics.md#compile-time)).
 
 ## From a bracket
 
