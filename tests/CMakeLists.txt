@@ -26,13 +26,13 @@ target_include_directories(boost_multiprecision SYSTEM INTERFACE
         ${boost_multiprecision_SOURCE_DIR}/include ${boost_config_SOURCE_DIR}/include)
 target_compile_definitions(boost_multiprecision INTERFACE BOOST_MP_STANDALONE)
 
-add_executable(numerixx_tests test_math.cpp test_deriv.cpp test_stencils.cpp test_callables.cpp test_ridders.cpp
-        test_orders.cpp test_onesided.cpp test_deriv_of.cpp test_deriv_properties.cpp test_roots_bracketing.cpp
-        test_roots_open.cpp test_roots_numerical.cpp test_roots_toms_anderson.cpp test_roots_search.cpp
-        test_roots_classic.cpp test_roots_examples.cpp test_roots_protocol.cpp test_quadrature_gauss.cpp
-        test_quadrature_romberg.cpp test_quadrature_kronrod.cpp test_quadrature_protocol.cpp
-        test_quadrature_tanh_sinh.cpp test_quadrature_exp_sinh.cpp test_quadrature_infinite.cpp
-        test_quadrature_infinite_capped.cpp test_quadrature_refusals.cpp
+add_executable(numerixx_tests test_math.cpp test_deriv.cpp test_stencils.cpp test_deriv_callables.cpp
+        test_ridders.cpp test_orders.cpp test_onesided.cpp test_deriv_of.cpp test_deriv_properties.cpp
+        test_roots_bracketing.cpp test_roots_open.cpp test_roots_numerical.cpp test_roots_toms_anderson.cpp
+        test_roots_search.cpp test_roots_callables.cpp test_roots_classic.cpp test_roots_examples.cpp
+        test_roots_protocol.cpp test_quadrature_gauss.cpp test_quadrature_romberg.cpp test_quadrature_kronrod.cpp
+        test_quadrature_protocol.cpp test_quadrature_tanh_sinh.cpp test_quadrature_exp_sinh.cpp
+        test_quadrature_infinite.cpp test_quadrature_infinite_capped.cpp test_quadrature_refusals.cpp
         test_quadrature_examples.cpp)
 target_link_libraries(numerixx_tests PRIVATE numerixx::numerixx doctest::doctest_with_main boost_multiprecision)
 if (MSVC)

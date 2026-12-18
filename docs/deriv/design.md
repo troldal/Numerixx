@@ -186,7 +186,7 @@ P1, P4, P5).
   keeps a narrowing one (a `long double` step at a float x) from warning inside the header.
 - The same constraint holds where no options were given, since S is `long double` then too: for a T that a
   `long double` does not convert to implicitly, the caller names the type, `derivative_of(fn, Options<T>{})`
-  (tests/test_callables.cpp).
+  (tests/test_deriv_callables.cpp).
 
 ## Ridders (`derivative<Ridders>`, `ForwardRidders`, `BackwardRidders`)
 
@@ -285,7 +285,7 @@ The one-sided methods:
 - `derivative_of` (`tests/test_deriv_of.cpp`, `deriv:of:*`): the same result as `derivative`, bit for bit, for
   `Central<2>` (f' and `order::second`) and `Ridders` (its error estimate passed through), in constant evaluation and
   at run time, one multiprecision case; the copy, `std::ref`, the constness and the constraint (also for the narrow
-  types of `test_callables.cpp`).
+  types of `test_deriv_callables.cpp`).
 
 - Failures (Phase 10.1): a refusal is checked as `invalid_argument` with an empty `best` and no call of fn, at run
   time with an fn that counts its calls and in a `static_assert` with one a constant expression cannot call

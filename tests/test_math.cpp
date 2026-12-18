@@ -6,7 +6,9 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <concepts>
 #include <limits>
+#include <utility>
 
 namespace mp = boost::multiprecision;
 
@@ -289,3 +291,14 @@ TEST_CASE("math: abs and isfinite on multiprecision types")
     CHECK(nxx::math::abs(dec50(-3)) == dec50(3));
     CHECK(!nxx::math::isfinite(std::numeric_limits<dec50>::infinity()));
 }
+
+// The rule on result types. For a class type T: T by value or reference, or a built-in type; never an expression or
+// another class type, even one that converts to T (nxx::deriv's Estimate<T> too: tests/test_deriv_callables.cpp).
+// For a built-in T: anything convertible to T.
+static_assert(nxx::detail::value_of<dec50, dec50> && nxx::detail::value_of<dec50 const &, dec50>);
+static_assert(nxx::detail::value_of<double, dec50> && nxx::detail::value_of<int, bin50_et>);
+// Lvalue operands: on rvalues, Boost's operators reuse an operand's storage and return a number.
+static_assert(!nxx::detail::value_of<decltype(std::declval<dec50 const &>() * std::declval<dec50 const &>()), dec50>);
+static_assert(!nxx::detail::value_of<decltype(std::declval<bin50_et const &>() - 2), bin50_et>);
+static_assert(std::convertible_to<bin50_et, bin50> && !nxx::detail::value_of<bin50_et, bin50>);
+static_assert(nxx::detail::value_of<double const &, double> && !nxx::detail::value_of<dec50, double>);

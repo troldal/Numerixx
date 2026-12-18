@@ -138,7 +138,8 @@ static_assert([] {
     return derivative_of(f)(3.0) == derivative(f, 3.0);
 }());
 
-// The constraint: a method and an order derivative accepts; a T fn accepts (the table's integers: test_callables).
+// The constraint: a method and an order derivative accepts; a T fn accepts (the table's integers:
+// test_deriv_callables).
 template<typename M, auto N>
 constexpr bool makes = requires { derivative_of<M, N>(cube); };
 static_assert(makes<Central<2>, 1> && makes<Ridders, 4> && makes<Central<2>, nxx::deriv::order::third>);
