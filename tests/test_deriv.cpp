@@ -75,6 +75,37 @@ template<typename X>
 concept differentiable_at = requires(X x) { derivative(square, x); };
 static_assert(differentiable_at<double> && !differentiable_at<int>);
 
+// The contracts of deriv's detail helpers (docs/deriv/PHASE10.2_API.md, Step 2).
+// - The integer-only functions call no fn and no operation of T, so they cannot throw and are noexcept (D-14, Q4).
+//   Nothing else fails if a later edit drops one of them, so each is pinned here.
+// - Three arithmetic helpers assert their documented preconditions (B9). An assert whose condition holds must still
+//   be a constant expression on every toolchain, so each is called in a static_assert with its condition holding;
+//   the expected values are exact in double:
+//   saturating_quotient(1, 2) = 1 / 2 = 0.5 (a >= 0, b > 0);
+//   product_fits(2, 3) is true, since 2 * 3 = 6 is far below max (b >= 1);
+//   divide_by_powers<2, false>(8, 2, 2) = 8 / (dh h) = 8 / (2 * 2) = 2 (dh > 0; dh and h are not on opposite
+//   sides of 1, so it divides by dh first: 8 / 2 = 4, then by h: 4 / 2 = 2).
+static_assert(noexcept(nxx::deriv::detail::name(dv::error::non_finite)));
+static_assert(noexcept(nxx::deriv::detail::valid_central(2)));
+static_assert(noexcept(nxx::deriv::detail::valid_one_sided(1)));
+static_assert(noexcept(nxx::deriv::detail::holds_integers<double>(1)));
+static_assert(noexcept(nxx::deriv::detail::coarse<double>()));
+static_assert(noexcept(nxx::deriv::detail::factorial(4)));
+static_assert(noexcept(nxx::deriv::detail::largest_node(nxx::deriv::detail::Table<3>{})));
+static_assert(noexcept(nxx::deriv::detail::reach(nxx::deriv::detail::Table<3>{})));
+static_assert(nxx::deriv::detail::saturating_quotient(1.0, 2.0) == 0.5);
+static_assert(nxx::deriv::detail::product_fits(2.0, 3.0));
+static_assert(nxx::deriv::detail::divide_by_powers<2, false>(8.0, 2.0, 2.0) == 2.0);
+
+TEST_CASE("deriv: the asserted helpers at run time, with their preconditions holding")
+{
+    // The run-time twins of the three static_asserts above, with the same values: in a Debug build the asserts run
+    // here as calls, not in constant evaluation.
+    CHECK(nxx::deriv::detail::saturating_quotient(1.0, 2.0) == 0.5);
+    CHECK(nxx::deriv::detail::product_fits(2.0, 3.0));
+    CHECK(nxx::deriv::detail::divide_by_powers<2, false>(8.0, 2.0, 2.0) == 2.0);
+}
+
 TEST_CASE("deriv: central difference with the default step")
 {
     // h = eps^(1/3) * max(|x|, 1): truncation (h^2 / 6 * f''') and rounding (eps * f / h) errors are both about

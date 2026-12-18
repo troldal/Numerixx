@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <concepts>
 #include <cstddef>
 #include <expected>
@@ -232,7 +233,7 @@ namespace nxx::deriv {
          * @param e The error.
          * @return The name, such as `non_finite`.
          */
-        constexpr std::string_view name(error e)
+        constexpr std::string_view name(error e) noexcept
         {
             // No default: a new enumerator makes the compilers warn here (-Wswitch) until its name is added.
             switch (e) {
@@ -255,7 +256,7 @@ namespace nxx::deriv {
          * @param p The accuracy order.
          * @return true if the order is accepted.
          */
-        constexpr bool valid_central(int p) { return p >= 2 && p <= 10 && p % 2 == 0; }
+        constexpr bool valid_central(int p) noexcept { return p >= 2 && p <= 10 && p % 2 == 0; }
 
         /**
          * @brief Whether `Forward<p>` and `Backward<p>` exist: 1 <= p <= 6.
@@ -267,7 +268,7 @@ namespace nxx::deriv {
          * @param p The accuracy order.
          * @return true if the order is accepted.
          */
-        constexpr bool valid_one_sided(int p) { return p >= 1 && p <= 6; }
+        constexpr bool valid_one_sided(int p) noexcept { return p >= 1 && p <= 6; }
 
         /**
          * @brief The derivative orders derivative() accepts: an integer (not bool) or an `order`, from 1 to 4.
@@ -288,12 +289,16 @@ namespace nxx::deriv {
          * The tables are integers, exact in every type with at least 24 significant bits; a narrower type (half
          * precision) would round the larger weights, and the rule would lose its order.
          *
+         * noexcept although the contract is narrow (v >= 0, and not so near the largest long long that the power
+         * overflows): it computes with integers only and cannot throw, and it runs only in constant evaluation (the
+         * concept exact_weights), where an overflow is a compile error (docs/deriv/PHASE10.2_API.md, Q4).
+         *
          * @tparam T The real type.
          * @param v The largest integer, >= 0.
          * @return true if T holds 0 ... v exactly.
          */
         template<typename T>
-        constexpr bool holds_integers(long long v)
+        constexpr bool holds_integers(long long v) noexcept
         {
             long long power = 1;
             for (int i = 0; i < std::numeric_limits<T>::digits; ++i) {
@@ -313,7 +318,7 @@ namespace nxx::deriv {
          * @return true for a coarse type.
          */
         template<typename T>
-        constexpr bool coarse()
+        constexpr bool coarse() noexcept
         {
             long long power = 1;
             for (int i = 1; i < std::numeric_limits<T>::digits; ++i) {
@@ -520,15 +525,15 @@ namespace nxx::deriv {
 
         /** @brief `Central<P>` is a stencil if P is accepted. @tparam P The accuracy order. */
         template<int P>
-        inline constexpr bool is_stencil<Central<P>> = valid_central(P);
+        inline constexpr bool is_stencil<Central<P>> = detail::valid_central(P);
 
         /** @brief `Forward<P>` is a stencil if P is accepted. @tparam P The accuracy order. */
         template<int P>
-        inline constexpr bool is_stencil<Forward<P>> = valid_one_sided(P);
+        inline constexpr bool is_stencil<Forward<P>> = detail::valid_one_sided(P);
 
         /** @brief `Backward<P>` is a stencil if P is accepted. @tparam P The accuracy order. */
         template<int P>
-        inline constexpr bool is_stencil<Backward<P>> = valid_one_sided(P);
+        inline constexpr bool is_stencil<Backward<P>> = detail::valid_one_sided(P);
 
         /**
          * @brief The stencils: `Central<P>`, `Forward<P>` and `Backward<P>` with an accepted order.
@@ -595,10 +600,14 @@ namespace nxx::deriv {
         /**
          * @brief n!, exact for n <= 20; the tables need at most 4!.
          *
+         * noexcept although the contract is narrow (beyond 20 the product overflows long long): it computes with
+         * integers only and cannot throw, and it runs only in constant evaluation (the consteval lagrange_table), where
+         * an overflow is a compile error (docs/deriv/PHASE10.2_API.md, Q4).
+         *
          * @param n The argument.
          * @return n!.
          */
-        constexpr long long factorial(std::size_t n)
+        constexpr long long factorial(std::size_t n) noexcept
         {
             long long f = 1;
             for (std::size_t i = 2; i <= n; ++i) f *= static_cast<long long>(i);
@@ -873,13 +882,17 @@ namespace nxx::deriv {
          * a tiny step), which constant evaluation would reject.
          *
          * @tparam T The real type.
-         * @param a The dividend, >= 0 and finite.
-         * @param b The divisor, > 0 and finite.
+         * @param a The dividend, >= 0 and finite (asserted: a >= 0).
+         * @param b The divisor, > 0 and finite (asserted: b > 0).
          * @return a / b, at most max.
          */
         template<real T>
         constexpr T saturating_quotient(T const &a, T const &b)
         {
+            // A precondition, not a check: every caller divides a non-negative bound (a rounding error, a distance, a
+            // magnitude) by a positive step or spacing, so no caller tests it, and only a mistake in this file can
+            // break it (docs/deriv/PHASE10.2_API.md, B9).
+            assert(a >= T(0) && b > T(0));
             T largest = (std::numeric_limits<T>::max)();
             if (T(a / largest) >= T(b / T(2))) return largest;
             return a / b;
@@ -930,12 +943,15 @@ namespace nxx::deriv {
          *
          * @tparam T The real type.
          * @param a A value, >= 0 and finite.
-         * @param b A value, >= 1 and finite.
+         * @param b A value, >= 1 and finite (asserted: b >= 1).
          * @return true if a * b is finite.
          */
         template<real T>
         constexpr bool product_fits(T const &a, T const &b)
         {
+            // A precondition, not a check: the callers pass a weight's magnitude, an integer >= 1, or call only where
+            // b > 1, so only a mistake in this file can break it (docs/deriv/PHASE10.2_API.md, B9).
+            assert(b >= T(1));
             T const radix = static_cast<T>(std::numeric_limits<T>::radix);
             T const largest = (std::numeric_limits<T>::max)();
             T const q = largest / b;
@@ -994,13 +1010,17 @@ namespace nxx::deriv {
          * @tparam Saturating Whether each division saturates at max (for the rounding floors).
          * @tparam T The real type.
          * @param a The dividend.
-         * @param dh denominator * h, > 0.
+         * @param dh denominator * h, > 0 (asserted).
          * @param h The step, > 0.
          * @return The quotient.
          */
         template<int N, bool Saturating, real T>
         constexpr T divide_by_powers(T const &a, T const &dh, T const &h)
         {
+            // A precondition, not a check: every caller has already refused a step h <= 0 (derivative_with_step, or
+            // check_step before a Ridders level), and dh is an integer >= 1 times h, so only a mistake in this file can
+            // break it (docs/deriv/PHASE10.2_API.md, B9).
+            assert(dh > T(0));
             auto const divide = [](T const &p, T const &q) -> T {
                 if constexpr (Saturating)
                     return detail::saturating_quotient(p, q);
@@ -1299,7 +1319,7 @@ namespace nxx::deriv {
          * @return K.
          */
         template<std::size_t Size>
-        constexpr int largest_node(Table<Size> const &t)
+        constexpr int largest_node(Table<Size> const &t) noexcept
         {
             int const lo = t.nodes[0];
             int const hi = t.nodes[Size - 1];
@@ -1315,7 +1335,7 @@ namespace nxx::deriv {
          * @return q.
          */
         template<std::size_t Size>
-        constexpr int reach(Table<Size> const &t)
+        constexpr int reach(Table<Size> const &t) noexcept
         {
             int const k = 2 * detail::largest_node(t);
             return k > t.denominator ? k : t.denominator;
