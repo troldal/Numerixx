@@ -166,5 +166,19 @@ not_converged after 213 steps
     auto const r3 = rt::solve<rt::Brent>(narrow, rt::Bracket{.lower = 0.0, .upper = 1.0});
     if (!r3 || !(std::abs(r3->value - 1.0 / 3.0) <= r3->abs_error)) return 11;
     if (looks_like_a_pole(narrow, *r3)) return 7;
+
+    // A failure inside a checked bracket holds the best point, worked out by hand. fn has a hole, NaN within 0.1 of
+    // 0.5, and is t - 0.5 elsewhere. Bisection's first point is the midpoint of [0, 1], 0.5, where fn is not finite,
+    // so the solve fails with non_finite while it holds the checked bracket [0, 1]. The best point is 0.5, and its
+    // bound is 0.5, its distance to either end. 0, 1 and 0.5 are exact in a double, so the comparison is exact and
+    // needs no tolerance. The sign change of fn as evaluated lies in the hole, between 0.4 and 0.6, within the bound.
+    auto const hole = [](double t) {
+        return std::abs(t - 0.5) < 0.1 ? std::numeric_limits<double>::quiet_NaN() : t - 0.5;
+    };
+    auto const held = rt::solve<rt::Bisection>(hole, rt::Bracket{.lower = 0.0, .upper = 1.0});
+    if (!(held
+          == std::unexpected(rt::Failure<double>{.reason = rt::error::non_finite,
+                                                 .best = rt::Root<double>{.value = 0.5, .abs_error = 0.5}})))
+        return 13;
     return 0;
 }

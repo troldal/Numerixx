@@ -25,7 +25,7 @@ reason here. "Holds" is the theory the page keeps; the rest is the book's.
 
 | Page | Job | Now | Budget | Holds | Leaves to the book |
 |---|---|---|---|---|---|
-| `index.md` | The problem; a bracket, and why it holds a root; two kinds of method and the call; what `abs_error` covers, and `fn` as computed; where to go | 981 | 650 | A bracket (continuity and a sign change); bisection halves, Brent's method interpolates and falls back; the open methods finish inside the first sign change they cross; `abs_error` bounds the distance to a sign change of `fn` as computed, which rounding in `fn` moves by about its rounding error over the slope | Brent's algorithm and its bound, convergence orders, Dekker's history, the bound's derivation |
+| `index.md` | The problem; a bracket, and why it holds a root; two kinds of method and the call; what `abs_error` covers, and `fn` as computed; where to go | 981 | 675 (was 650; After Phase 10.1) | A bracket (continuity and a sign change); bisection halves, Brent's method interpolates and falls back; the open methods finish inside the first sign change they cross; `abs_error` bounds the distance to a sign change of `fn` as computed, which rounding in `fn` moves by about its rounding error over the slope | Brent's algorithm and its bound, convergence orders, Dekker's history, the bound's derivation |
 | `tutorial.md` | Teach by doing: Kepler's equation from a bracket, checked; the wrong bracket; from a guess with Newton's method | 876 | 620 | Nothing new; the bracket $[M - e, M + e]$ from $\lvert \sin E \rvert \le 1$ | The rounding budget of the check (the program's comment) |
 | `choose-a-method.md` | From what you have to a method; measure on your own `fn` | 734 | 520 | Interpolation against halving in a sentence; the two worst cases in the table's rows; multiplicity, defined; a numerical derivative's cost | The orders of convergence, Toms748's algorithm, the teaching methods' stalls |
 | `tolerances.md` | When the defaults are wrong: a root near 0, fewer digits for less work | 771 | 520 | $\text{tol}(x)$ and the stop test; the defaults (full precision, no scale assumed); the walk to 0 and `abs_tol`; `rel_tol` | Brent's own tolerance; why interpolation lands on a line's root at once |
@@ -33,7 +33,7 @@ reason here. "Holds" is the theory the page keeps; the rest is the book's.
 | `restricted-domain.md` | Keep a solve inside `fn`'s domain | 772 | 560 | NaN as the signal; a bracketing method stays inside, an open one can step out; a failed numerical derivative is a bisection step in a bracket and `not_converged` from a guess; `Forward<2>` only where `fn` is tame near the edge | The stencil's error near an edge (the deriv chapter and the book) |
 | `derivatives.md` | Give $f'$ and $f''$ to Newton's and Halley's methods: from `fn`, separately, numerically, from a bracket or a guess | 568 | 420 | Halley's curvature in a clause; 3 and 6 calls per point for the numerical forms; the bound never depends on the derivative | Orders of convergence; why a failed derivative is stored as 0 |
 | `other-types.md` | `float`, `long double`, Boost.Multiprecision: the type comes from the start; what changes | 528 | 350 | The open methods' cap grows with the type's bits | Nothing |
-| `handle-failures.md` | What each error means and what to try; recover with `or_else`; watch the steps; tell a pole from a root | 697 | 560 | The three errors; the observer; the pole test and when it lies | Why Newton's method cycles |
+| `handle-failures.md` | What each error means and what to try; recover with `or_else`; watch the steps; tell a pole from a root | 697 | 610 (was 560; After Phase 10.1) | The three errors; the observer; the pole test and when it lies | Why Newton's method cycles |
 | `method-of-your-own.md` | Add a method: the protocol, what `solve` checks, the two convergence rules, a bracketing and an open example | 1065 | 650 | `start`, `advance`, `Step`; the checks and `invalid_step`; keep a point $\text{tol}$ inside the ends, and step at least $\text{tol}$ from a guess; `values` | Pegasus's and Chebyshev's theory and history; the overflow-safe arithmetic (the program's comments) |
 | `costs.md` | The reference table: evaluations per method on five functions | 293 | 210 | None | None |
 | `reference.md` | The API, generated | 27 | as is | | |
@@ -247,6 +247,39 @@ Settled by the critic's and the editor's agreement: Q2 (no split), Q4 (the MSVC 
 - `tolerances.md` states the stop test as `Criteria`'s comment does; since Phase 7 `solve` also stops where the point
   is within $\text{tol}$ of both ends (`bracketing_method`'s comment). The header's brief and the page agree; no
   change.
+
+## After Phase 10.1
+
+Phase 10.1 changed the roots API after stage 3 (`Failure<T>`, `invalid_argument`, the rule for a method's own
+reasons), and b30f213 added a sentence to each overview. This amendment of 2026-12-18 records what follows for the plan
+(`.planning/phases/10-roots-manual-chapter/10-CONTEXT.md`, D-01 to D-07). The user approves it with the edit, at
+stage 4's checkpoint, without a separate critic review.
+
+What the changed pages now hold:
+
+- `handle-failures.md`: a failed solve holds a `Failure` with `reason` and `best`; the entry `invalid_argument` for a
+  call refused before `fn` is called; `non_finite` no longer covers a bad start or tolerance.
+- `tolerances.md`: a negative tolerance, or one that is not finite, gives `invalid_argument`.
+- `method-of-your-own.md`: a method's own `non_finite` and `not_converged` pass through; any other reason it returns
+  gives `invalid_step`.
+- `index.md`: the sentence on assumed knowledge, from b30f213.
+- `reference.md`: the formatter of `Failure<T>`.
+
+What follows:
+
+- **Budgets (D-07).** `handle-failures.md` from 560 to 610 and `index.md` from 650 to 675: the words Phase 10.1 and
+  b30f213 added. Every other page keeps its target of 2026-11-11, and any other overrun needs the editor's one-line
+  reason here. The total is about 5,515.
+- **The program (D-02).** `roots_handle_failures.cpp` gains an unshown check of a bracketed failure whose `best` is
+  filled, its point and its bound against an independent value. The page keeps its sentence and gets no new block.
+- **Claims no shown example makes (D-03).** `invalid_argument` for a start that is not finite, and `invalid_step` for
+  any other reason a method of one's own returns, are checked by `docs-reviewer` in stage 5 against
+  `include/numerixx/roots.hpp` and `tests/test_roots_*.cpp`, with no program change.
+- **The reader's tasks (D-04).** In task 4 the reader also says what the failure holds and why its `best` is empty
+  (no bracket from a guess).
+- **Outside the chapter (D-05, D-06).** The paragraphs Phase 10.1 changed on `basics.md` and on deriv's
+  `handle-failures.md`, `step.md`, `index.md`, `derivative-of.md` and `reference.md` are edited in stage 4 and
+  reviewed in stage 5, the diff from 41db947 only. `basics.md` gets no budget. Quadrature's go to Phase 11.
 
 ## Steps
 
