@@ -281,8 +281,9 @@ namespace {
     template<typename M, int N>
     constexpr int initial_nodes()
     {
+        // An else branch, not a return after the if: cl's C4702 flags the return after a discarded branch.
         if constexpr (std::same_as<M, dv::Ridders>) return N <= 2 ? 1 : 2;
-        return N;
+        else return N;
     }
 
     template<typename M, int N, typename T>
@@ -867,9 +868,9 @@ namespace {
         constexpr std::array<double, 4> ridders_double{ 0.993, 0.997, 0.996, 1.000 };
         constexpr std::array<double, 4> ridders_float{ 0.990, 0.994, 0.995, 0.996 };
         if constexpr (std::same_as<M, dv::Ridders> && std::same_as<T, double>) return ridders_double[N - 1];
-        if constexpr (std::same_as<M, dv::Ridders> && std::same_as<T, float>) return ridders_float[N - 1];
-        if constexpr (!std::same_as<M, dv::Ridders> && std::same_as<T, double> && N == 1) return 0.994;
-        return 0;
+        else if constexpr (std::same_as<M, dv::Ridders> && std::same_as<T, float>) return ridders_float[N - 1];
+        else if constexpr (!std::same_as<M, dv::Ridders> && std::same_as<T, double> && N == 1) return 0.994;
+        else return 0;
     }
 
     // Q2's rule: with n draws and the study's rate p, the case passes when the misses are at most
