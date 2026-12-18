@@ -1,0 +1,966 @@
+# Phase 10.2 API proposal: deriv internals in the design guide's form
+
+Status: draft 1 (2026-12-18), for the review round (numerics, simplicity). Every line number below is of
+`include/numerixx/deriv.hpp` at commit 4a12dc0 (the header has not changed since c776eeb), unless another file or
+commit is named.
+
+It builds on:
+- **`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`**, findings 5 to 12: `detail::ridders` in E4's form (5),
+  returned `const` locals (6), designated initialisers (7), asserts (8), named algorithms and monadic propagation
+  (9), `noexcept` and qualified calls (10), property-based tests (11) and the tests' module boundaries (12). The
+  review's line numbers are those of 5a31b6d.
+- **`10.2-CONTEXT.md`** in the phase directory: the user's decisions D-01 to D-18. They are locked. This document
+  specifies them and cites each where it is implemented; where writing it showed that a decision does not hold as
+  written, the case is a question for the user (Q2, Q8, Q9), not a change.
+- **`docs/PHASE10.1_API.md`**: the public API of `nxx::deriv` and Behaviour B (the walk before fn, the reasons of a
+  Ridders failure), which this phase does not change.
+- **`.planning/decisions/2026-12-13.md`**: D9 (no throw, no catch; no `noexcept` on code that calls fn or T) and D10
+  (dependencies: none is added here).
+
+## Public API
+
+No public declaration changes. Public here means everything of `nxx::deriv` outside the four `detail` blocks of
+`deriv.hpp` (229-353, 512-1928, 1971-2000, 2132-2198), and the two `std::formatter` specialisations (2273 and 2305).
+`math.hpp`, `roots.hpp` and `quadrature.hpp` are not edited. The only lines outside `detail` that change are the
+include list (27-42): `<cassert>` is added for the asserts of B9, and `<ranges>` if Q5's answer brings
+`std::views::iota` in (The findings).
+
+Each step shows it the same way: its diff against 4a12dc0 (`git diff 4a12dc0 -- include/numerixx/deriv.hpp`)
+touches only lines inside the four `detail` blocks and the include list, and the step's SUMMARY says so with the
+hunks' line ranges. Every result of every method stays the same bit for bit, and every existing test passes
+unchanged (D-18).
+
+What the user's approval of this document covers (D-06, D-07; ROADMAP criterion 1): every change under `include/`
+that the document describes, and nothing beyond it. A change that a later step needs beyond the document goes to
+the user first, with the reason, before it is made.
+
+## The internal design
+
+This section specifies D-01 to D-05: `detail::ridders` (1691-1851) as one loop over an explicit state, the state's
+members, its one action and the action's helpers, the floors, and why the results stay bit for bit.
+
+### The idea and its source (D-02)
+
+A state and one named action that updates it: the idea of the Elm architecture as Lager uses it
+(https://sinusoid.es/lager/), where a model is changed only by an update function applied to an action. The idea is
+taken and the library is not: Lager needs Zug and is built for application state (stores, event loops, effects),
+and D10 allows only a small header-only library without dependencies. Unlike Lager's pure `update(model, action) ->
+model`, the state here is updated in place through a reference (E5): it holds two rows of 32 `Level<T>`, and a copy
+per level would cost 64 copies of T, each an allocation-free but long multiprecision copy. It is the form of
+quadrature's `RombergState` (quadrature.hpp:1222-1265) with `romberg_advance` (1413-1419), internal to `ridders()`
+and not a public protocol: no type or function of it is named outside `detail`.
+
+### The state (D-01, D-03)
+
+Two new `detail` types, placed after `allows_two_levels` (1634-1647) and before `ridders`. The names are working
+names, proposed here for the user's approval.
+
+```cpp
+// Proposal, not code of the repository.
+template<real T>
+struct Candidate
+{
+    T value; // the entry A[i][j]
+    T error; // max(change, floor): the estimate the scan compares
+    T floor; // the entry's floor, which the trust test compares
+};
+
+template<real T>
+struct RiddersState
+{
+    std::array<Level<T>, ridders_levels> previous; // A[i-1][0..i-1], each with its floor
+    std::array<Level<T>, ridders_levels> row;      // A[i][0..i], each with its floor
+    T h;                                           // the step of the next level
+    std::size_t i = 0;                             // the next level's index in the current tableau
+    int budget = ridders_levels;                   // the levels left to attempt
+    std::optional<Candidate<T>> best{};            // the current tableau's best entry, if any
+    T diagonal = T(0);                             // A[i][i] of the last level formed
+    int stall = 0;                                 // levels in a row that improved nothing
+    std::optional<Estimate<T>> untrusted{};        // the last result that failed the trust test
+};
+```
+
+| Member | Type | Replaces (lines of 4a12dc0) | Default member initialiser |
+|---|---|---|---|
+| `previous` | `std::array<Level<T>, ridders_levels>` | `prev` and `floor_prev` (1717, 1720) | none: named at construction |
+| `row` | `std::array<Level<T>, ridders_levels>` | `row` and `floor_row` (1718, 1721) | none: named at construction |
+| `h` | `T` | `h_i` (1736, halved at 1737) and `h_start` (1723, set at 1773 and 1843); Q1 | none: named at construction |
+| `i` | `std::size_t` | the inner loop's `i` (1737) | `0` |
+| `budget` | `int` | `budget` (1724) | `ridders_levels` |
+| `best` | `std::optional<Candidate<T>>` | `have_best`, `best`, `best_error`, `best_floor` (1728, 1731-1733) | `{}` (empty) |
+| `diagonal` | `T` | `diagonal` (1734) | `T(0)` |
+| `stall` | `int` | `stall` (1735) | `0` |
+| `untrusted` | `std::optional<Estimate<T>>` | `untrusted_result` (1722) | `{}` (empty) |
+
+- **Where it is built.** Once, in `ridders()`, by a designated initialiser that names `previous`, `row` and `h` and
+  omits the rest. Every omitted member carries a default member initialiser: GCC 16 and Clang 22 warn about an
+  omitted member without one (`-Wmissing-field-initializers`, `-Wmissing-designated-field-initializers`), which
+  `-Werror` makes an error, also for a `std::optional` member (the research's Pitfall 7, measured on both).
+- **x and fn(x) are not members.** A reference or `const` member is a clang-tidy finding
+  (`cppcoreguidelines-avoid-const-or-ref-data-members`, enabled by `cppcoreguidelines-*`), and a copy of x and f0 in
+  the state would be two more copies of T per run for no use. They are arguments of the action, as fn is.
+- **`h_start` is not a member (Q1).** D-01's list names it, but every step the loop tries is the halving of the step
+  tried before it (the research's Fact 1): a continuing level halves in the inner loop's increment
+  (`h_i = T(h_i / T(2))`, 1737); a non-finite level restarts at `h_start = T(h_i / T(2))` with h_i the failing step
+  (1773); an untrusted tableau restarts at `h_start = T(h_i / T(2))` with h_i the last step tried (1843; the inner
+  loop was left by `break`, before the increment). The one exception, an untrusted tableau that ends because the
+  budget ran out, sets h_start to a quarter of the last step, and is never read: the outer loop then ends (1726).
+  So the state needs only the next step, and `allows_two_levels` (1638-1639) already walks the steps this way. The
+  member `h` is that step.
+- **Five flags go.** `restart` (1729) becomes a `return` from the action, `resolution` (1730) becomes "the budget is
+  set to 0", `have_best` (1728) becomes `best.has_value()`, and `exact` and `improved` (1782, 1784) become the result
+  of the scan (below). The nested loops (1726, 1737) become one loop.
+- **The rows** are `std::array<Level<T>, ridders_levels>` (D-03), value and floor together, so that an entry's floor
+  sits beside its value as `Level<T>` (1456-1464) already holds them for column 0.
+
+### The action and its helpers (D-01, D-04)
+
+One action tries one level. Its working name is `ridders_advance<S, N>`, after quadrature's `romberg_advance`; the
+user may prefer `advance` as D-01 writes it, which is free in `nxx::deriv::detail`.
+
+```cpp
+// Proposal. Returns the trusted result where a tableau ends with one; otherwise nothing, and the state is updated.
+template<typename S, int N, real T, typename F>
+constexpr std::optional<Estimate<T>> ridders_advance(F &fn, T const &x, T const &f0, RiddersState<T> &s);
+```
+
+What one call does, in the order of today's code:
+1. `check_step(x, s.h, q, lo, hi)` (1741). At the resolution of x (1742-1745) no smaller step exists: the action
+   sets `s.budget = 0` and ends the tableau (step 7), whose trust test can still return a success; the step uses
+   none of the budget, as today.
+2. `--s.budget` (1746).
+3. `ridders_level<S, N>(fn, x, f0, s.h)` where the step passes, a `non_finite` level where its points do not fit
+   (1747-1749).
+4. The new row (`extrapolate_row`, below). A non-finite level, or an entry that would exceed max, discards the
+   tableau without a trust test and starts a new one below the failing step (`start_tableau`, below; today
+   1771-1775 and `continue` at 1815). The action returns nothing.
+5. The scan for the best entry, with the stops on exact agreement and on two stalls (`scan_row`, below; today
+   1782-1802 and 1806-1813).
+6. `s.diagonal = s.row[s.i].value` and `std::ranges::swap(s.previous, s.row)` (1803-1805). `std::ranges::swap` of
+   two `std::array`s swaps element by element, as `std::swap` does today: 32 swaps of `Level<T>`, 64 of T, as the
+   two swaps of today's arrays; no copy.
+7. If the scan stopped the tableau, or the budget is spent, the tableau ends (`end_tableau`, below). Otherwise
+   `s.h = T(s.h / T(2))` and `++s.i`: the next level.
+
+```cpp
+// Proposal: the action's body.
+constexpr auto table = detail::make_table<N>(S{});
+constexpr std::size_t size = table.nodes.size();
+constexpr int q = detail::reach(table);
+constexpr int lo = table.nodes[0] < 0 ? table.nodes[0] : 0;
+constexpr int hi = table.nodes[size - 1] > 0 ? table.nodes[size - 1] : 0;
+step_check const check = detail::check_step(x, s.h, q, lo, hi);
+if (check == step_check::resolution) {
+    s.budget = 0; // no smaller step exists, so the run ends after this tableau
+    return detail::end_tableau(s);
+}
+--s.budget;
+std::expected<Level<T>, error> const level =
+    check == step_check::passes ? detail::ridders_level<S, N>(fn, x, f0, s.h)
+                                : std::expected<Level<T>, error>(std::unexpect, error::non_finite);
+if (!level || !detail::extrapolate_row<S>(s, *level)) {
+    detail::start_tableau(s); // the tableau goes without a trust test; the next starts below this step
+    return std::nullopt;
+}
+bool const ends = detail::scan_row(s);
+s.diagonal = s.row[s.i].value;
+std::ranges::swap(s.previous, s.row);
+if (ends || s.budget == 0) return detail::end_tableau(s);
+s.h = T(s.h / T(2));
+++s.i;
+return std::nullopt;
+```
+
+How the action reports a finished run: it returns the trusted result, which `ridders()` returns at once; or nothing,
+and where no smaller step exists (the resolution of x, or a tableau that ended without a best entry) it sets
+`s.budget = 0`, which ends the loop. This is CONTEXT's discretion ("a result in the state, or a returned outcome"),
+taken as a returned outcome: the trusted result is returned once, and the state holds only what the next level
+needs.
+
+The four helpers, each with its signature and its one purpose:
+
+```cpp
+// Proposal. The new row A[i][0..i] from the level and the previous row, with each entry's floor; false where an
+// entry would exceed max (Burden's difference form, today 1752-1766).
+template<typename S, real T>
+constexpr bool extrapolate_row(RiddersState<T> &s, Level<T> const &level);
+
+// Proposal. The scan of the new row for the tableau's best entry (today 1782-1802), and the stall count
+// (1810-1813): true where the tableau ends, on exact agreement of an entry with its parent or after two levels in a
+// row that improved nothing.
+template<real T>
+constexpr bool scan_row(RiddersState<T> &s);
+
+// Proposal. The tableau's end (today 1816-1843): the result from the best entry, returned if it passes the trust
+// test; otherwise kept as the last untrusted one, and a new tableau starts below the last step tried. A tableau
+// without a best entry ends the run.
+template<real T>
+constexpr std::optional<Estimate<T>> end_tableau(RiddersState<T> &s);
+
+// Proposal. A new tableau below the last step tried (today 1773 and 1843, with the per-tableau resets of 1728-1735):
+// s.h = T(s.h / T(2)), s.i = 0, s.best emptied, s.stall = 0.
+template<real T>
+constexpr void start_tableau(RiddersState<T> &s);
+```
+
+- `extrapolate_row` holds today's inner loop (1757-1766) with each expression moved verbatim, the arrays' entries
+  read as `.value` and `.floor`, and a `return false` in place of each `finite = ...; if (!finite) break;`. Its loop
+  is the function's own algorithm (E1), with an obvious loop variable (E3). quadrature's `extrapolate`
+  (quadrature.hpp:1310-1323) writes the same kind of loop as `std::ranges::all_of` over `std::views::iota` with a
+  lambda that writes the row; that lambda mutates state, which E6 forbids in an algorithm's predicate, so it is not
+  copied.
+- `scan_row` holds today's scan with `entry_floor` read as `s.row[j].floor` for both bases (D-03), the comparison
+  `!s.best || estimate < s.best->error` in place of `!have_best || estimate < best_error` (1796), and then the stall
+  count for `s.i > 0` (1810-1813). It returns at exact agreement before the stall count, as today's `if (exact)
+  break;` (1806) comes before it.
+- `end_tableau` holds the result and the trust test (1820-1832) and keeps an untrusted result (1833); it calls
+  `start_tableau` for the next tableau, and sets `s.budget = 0` where the tableau has no best entry (today's
+  `if (!have_best) break;`, 1816, which leaves the outer loop).
+- `start_tableau` is the one place that says where a new tableau starts, so that both ways to it (a non-finite level
+  and an untrusted result) halve the last step tried: Fact 1 and the research's Pitfall 3.
+
+Why helpers at all, and why these (for simplicity-critic, F2 against E4). D-04 removes the
+`NOLINTNEXTLINE(readability-function-cognitive-complexity)` on `ridders` (1692), so every function of the new form
+must score below clang-tidy's threshold of 25 (`.clang-tidy` sets only `IgnoreMacros` for the check). One action
+that holds the row's loop with its two early exits, the scan's loop with its three branches and the stall count, and
+the trust test scores about 27 to 30 by the check's rules (counted by hand; Step 3 runs the lint), so at least one
+part must leave it. Three of the helpers have one caller each, which F2 alone would not justify; they are E4's named
+steps, and two are named by the finding itself ("a named scan for the best entry", review finding 5) or by the
+form's precedent (quadrature's `extrapolate`). `start_tableau` has two callers. The alternative with the fewest
+names keeps the row and the tableau's end inline and names only the scan, which by the same count scores near 20:
+one helper instead of four, at the price of an action of about 35 lines that mixes three of E4's steps. The
+recommendation is the four, for E4; simplicity-critic is asked to weigh it.
+
+The action derives the rule's constants q, lo and hi from `make_table<N>(S{})` with the same expressions as
+`ridders()` (1699-1707), which still needs them for the walk before fn (`allows_two_levels`, 1711). The two
+derivations are three `constexpr` lines from one table, and `check_step` stays the one check of a step that the walk
+and the loop share (Phase 10.1, Q3). The alternative, passing them to the action, gives it seven parameters.
+
+### The loop and its termination (D-01, E3)
+
+```cpp
+// Proposal: ridders() after the evaluation of f0 (1714-1715), which with everything above it is unchanged.
+RiddersState<T> s{ .previous = detail::filled<ridders_levels>(Level<T>{ .value = T(0), .floor = T(0) }),
+                   .row = detail::filled<ridders_levels>(Level<T>{ .value = T(0), .floor = T(0) }),
+                   .h = h };
+// Each pass spends one level of the budget (ridders_levels, 32) or, at the resolution of x or at a tableau's end
+// without a best entry, ends the run by setting the budget to 0: so the loop ends after at most 32 passes.
+while (s.budget > 0)
+    if (std::optional<Estimate<T>> r = detail::ridders_advance<S, N>(fn, x, f0, s)) return *std::move(r);
+// No result passed the trust test (as today, 1845-1850).
+if (s.untrusted) return std::unexpected(Failure<T>{ .reason = error::not_converged, .best = s.untrusted });
+return failure(error::non_finite);
+```
+
+The whole of the new `ridders()`: its comment (1649-1690) updated to the new shape; the signature (1693) unchanged;
+the `failure` lambda (1696-1698); the table's constants (1699-1708) without `one_sided` and `ratio`, which only
+`extrapolate_row` needs now; the refusal before fn (`allows_two_levels`, 1711); the one evaluation of fn(x) and its
+check (1714-1715); the state's construction; the loop; the two last returns. The termination argument: every pass
+either decrements `s.budget` (step 2) or sets it to 0 (step 1, and `end_tableau` without a best entry), and nothing
+increases it, so the loop runs at most `ridders_levels` = 32 passes.
+
+### The floors (D-03)
+
+One place sets an entry's floor: `extrapolate_row`, by `if constexpr` on the base.
+- `row[0]` is the level, value and floor (today 1752-1753).
+- Centrally (`Ridders`), `s.row[j].floor = level.floor` for j = 1 ... i: the newest level's floor, which the scan
+  reads today as `level->floor` for every j (1786). `propagated_floor` (1765) is no longer called centrally; it is a
+  pure function whose result the central scan never read, so not calling it changes no result.
+- One-sided, `s.row[j].floor = detail::propagated_floor(s.row[j - 1].floor, s.previous[j - 1].floor, factor)` with
+  the same `factor`, as today at 1765 with `floor_row` and `floor_prev`. After the swap, `s.previous[j - 1].floor` is
+  the floor that the last level wrote at `row[j - 1].floor`, as today's `floor_prev[j - 1]` after its swap (1805).
+- The scan reads `s.row[j].floor` for both bases, so the branch `one_sided ? floor_row[j] : level->floor` (1786)
+  goes.
+
+The scan therefore reads, for each j, the same value as today: centrally the level's floor, one-sided the propagated
+one, both computed by the same expressions from the same operands. The central rows' `previous[j].floor` now holds
+the level's floor instead of a propagated one; no central code reads it.
+
+`extrapolate_row` decides the base as `ridders_level` does (1497), `constexpr bool central =
+std::same_as<S, Central<2>>`, with `ratio = central ? 4 : 2`. For the two bases that `ridders` serves (`Central<2>`
+and `Forward<1>`, `derivative_with_step` 1914 and 1921) this is today's `one_sided = table.nodes[0] == 0` (1703) negated
+and today's `ratio` (1704).
+
+### `detail::filled` (1413-1418)
+
+`filled<N>(v)` returns `std::array<T, N>` with every element equal to v, so that T need not be default-constructible
+(`nxx::real` does not require it, and `NoDefault` in the tests checks it). It is constrained on `real T`, and the rows
+now hold `Level<T>`, which is not a `real`. The smallest change: the constraint becomes `std::copy_constructible T`,
+which is what the function needs (it copies v N times); the body is unchanged. After the change its uses are the two
+rows of the state, in `ridders()`; it has no other use in the header, the tests or the book's tool
+(`docs/deriv-book/tools/generate_data.cpp` reads `ridders_levels`, `ridders_divisors`, `make_table` and `Table`
+only). A change in `detail` only.
+
+### What the new form keeps (the research's seven facts)
+
+| Fact | Today (lines) | Where it holds in the new form |
+|---|---|---|
+| 1. Every step is the halving of the step before it | 1737, 1773, 1843 | `s.h = T(s.h / T(2))` in the action (step 7) and in `start_tableau`, which both ways to a new tableau call |
+| 2. A tableau that ends because the budget is spent runs the trust test, and may return a success | the inner loop's condition (1737) falls through to 1816-1832 | step 7: `ends \|\| s.budget == 0` calls `end_tableau` |
+| 3. A non-finite level (or an entry beyond max) discards the tableau without a trust test | 1771-1775, 1815 | step 4: `start_tableau` and `return std::nullopt`, no `end_tableau` |
+| 4. The resolution of x uses no budget and ends the run, after the trust test where the tableau has a best entry | 1742-1745, 1816, 1835 | step 1: `s.budget = 0`, then `end_tableau`; the decrement comes after the check |
+| 5. A tableau that ends without a best entry ends the run | 1816 | `end_tableau` sets `s.budget = 0` |
+| 6. The stall is counted only after the first level, and after the check of exact agreement | 1806, 1810-1813 | `scan_row` returns at exact agreement first, then counts for `s.i > 0` |
+| 7. Stale row entries are never read, so no row is reset between tableaux | level i reads `prev[0..i-1]` and writes `row[0..i]`; a restart starts at i = 0 | the same indices in `extrapolate_row` and `scan_row`; `start_tableau` resets no row |
+| 8. The order of fn's calls: fn(x) once where node 0 is in the table, then each level's points in `ridders_level`'s order | 1714, 1748 | unchanged: `ridders()` evaluates f0 before the loop, and the action calls `ridders_level`, which does not change |
+
+Fact 8 is the research's seventh; the table numbers it after the others because it concerns fn, not the tableau.
+Facts 4 and 5 hold together: at the resolution of x without a best entry, today's 1816 and the new `end_tableau`
+both end the run.
+
+### The expressions that move verbatim
+
+Each floating-point expression moves as it stands, every `T(...)` included (with expression templates on, Boost
+evaluates the expression it is given, so an extra or missing `T()` can change the rounding):
+
+| Expression | Line | In the new form |
+|---|---|---|
+| `h_i = T(h_i / T(2))`, `h_start = T(h_i / T(2))` | 1737, 1773, 1843 | `s.h = T(s.h / T(2))` (action, `start_tableau`) |
+| `T factor = T(1);` and `factor = T(factor * T(ratio));` | 1754, 1758 | `extrapolate_row` |
+| `detail::sum_fits(row[j - 1], T(T(0) - prev[j - 1]))` | 1759 | `extrapolate_row`, with `.value` |
+| `T const correction = T((row[j - 1] - prev[j - 1]) / (factor - T(1)));` | 1761 | `extrapolate_row`, with `.value` |
+| `detail::sum_fits(row[j - 1], correction)` | 1762 | `extrapolate_row` |
+| `row[j] = T(row[j - 1] + correction);` | 1764 | `extrapolate_row`, `s.row[j].value = ...` |
+| `detail::propagated_floor(floor_row[j - 1], floor_prev[j - 1], factor)` | 1765 | `extrapolate_row`, one-sided only |
+| `T const change = detail::distance(row[j], prev[j - 1]);` | 1787 | `scan_row` |
+| `T const estimate = change < entry_floor ? entry_floor : change;` | 1795 | `scan_row`, with `s.row[j].floor` |
+| `!have_best \|\| estimate < best_error` | 1796 | `scan_row`: `!s.best \|\| estimate < s.best->error` |
+| `T const disagreement = detail::distance(best, diagonal);` | 1820 | `end_tableau`, with `s.best->value`, `s.diagonal` |
+| `T const abs_error = best_error < disagreement ? disagreement : best_error;` | 1821 | `end_tableau`, with `s.best->error` |
+| `abs_error >= T(math::abs(best) / T(4)) && T(abs_error / T(64)) > best_floor` | 1830-1832 | `end_tableau`, with `s.best->value`, `s.best->floor` |
+
+Why `!s.best || estimate < s.best->error` is today's test: `have_best` is true exactly when a best entry was stored
+in this tableau (it is set at 1792 and 1800, together with `best_error`, and reset with the tableau at 1728), and
+`s.best` is engaged exactly then (set by `scan_row`, emptied by `start_tableau`), with `s.best->error` the value
+`best_error` holds. `||` evaluates its right side only where a best exists, so the dereference is safe. The strict
+`<` keeps the first of two equal estimates, as today. At exact agreement both store the entry with its floor as the
+estimate and as the floor (1789-1791).
+
+### Bit for bit (D-05)
+
+No floating-point operation changes: every expression above moves verbatim, with the same operands, and the floors
+the scan and the trust test read are the same values (The floors). The order of the operations is the same within
+a level (the row, then the scan, then the diagonal and the swap, then the stops), and so is the order of the levels,
+the steps (Fact 1) and fn's calls (Fact 8). What changes is control flow only: a flag and a `break` become a
+`return` from the action, and the copies of T into `best`, `best_error` and `best_floor` become one copy of a
+`Candidate<T>`. Central Ridders computes less (no `propagated_floor`), and computes nothing that it did not compute
+before.
+
+The evidence, in three layers: the existing tests, which pin many results bit for bit (`tests/test_ridders.cpp`
+compares `abs_error` with `==`, and the Heaviside cases count fn's calls exactly); the property tests of Step 1,
+written against today's header and run unchanged after Steps 2 and 3; and the differential run of Step 3 (Tests,
+The differential run), which compares the old and the new `ridders()` on 10,000 or more generated cases, bitwise.
+
+## The findings
+
+Each finding of the review, located again in the header at 4a12dc0, with the rule it meets, the change, and the step
+that makes it (D-13 to D-16). "Gone" means fixed since the review; the commit is named.
+
+| # | Rule | Review (5a31b6d) | Today (4a12dc0) | Applies | Change | Step |
+|---|---|---|---|---|---|---|
+| 5 | E4, E3, A13 | `ridders` 1423-1578; arrays 1449-1453; `floor_row` 1501, 1521 | `ridders` 1691-1851; arrays 1717-1721; `floor_row[j]` computed for both bases at 1765, read one-sided only at 1786; the NOLINT at 1692 | yes | The state, the action and its helpers (The internal design; D-01 to D-04) | 3 |
+| 6 | A12 | `Estimate<T> const result` 1557 (returned 1566); `T const d` 1217 (returned 1219) | `Estimate<T> result{ best, abs_error };` 1822 (returned 1832); `T d = ...` 1398 (returned 1400) | gone, 986f4b7 | Recorded as gone | 2 |
+| 7 | A5 | 903, 996, 1116, 1320, 1327, 1331, 1339, 1362, 1557, 1632, 1641 | 1081, 1176, 1291, 1500, 1507, 1511, 1519, 1541, 1822, 1909, 1924 | yes, all 11 | Designated initialisers (below) | 2 |
+| 8 | B9 | no assert | no assert, no `<cassert>` | yes | Asserts in `saturating_quotient` 881, `product_fits` 937, `divide_by_powers` 1002 (below) | 2 |
+| 9a | E1 (`ranges::max`) | 613-618, a loop | 789-796, `std::accumulate` (largest_weight_integer) | changed form; E9 | `std::ranges::fold_left` (below) | 2 |
+| 9b | E1 (`fold_left`) | 1346-1350, a loop | 1526-1529, `std::accumulate` (the sum of the weights' magnitudes) | changed form; E9 | `std::ranges::fold_left` | 2 |
+| 9c | E1 (`find`) | 1435-1439, a loop | 1708, `std::ranges::find` | gone, 986f4b7 | Recorded as gone | 2 |
+| 9d | E1 (`adjacent_find`) | 1207-1213, a loop | 1388-1394, the stencil's check of neighbouring points | yes | `std::ranges::adjacent_find` | 2 |
+| 9e | E1 | not in the review | 1605-1606, `check_step`'s loop over neighbouring points | Q5 | `std::ranges::adjacent_find` over `std::views::iota`, if Q5 says so | 2 |
+| 9f | B12 | 1183, 1196, 1216, 1319, 1326, 1330, 1338, 1345 | 1364, 1377, 1397 (`stencil_derivative`); 1499, 1506, 1510, 1518, 1525 (`ridders_level`) | yes, all 8 | `.transform` or `.and_then` (below) | 2 |
+| 10a | B4 | 123, 135, 161, 181, 427, 1127, 1143 | `valid_central` 258, `valid_one_sided` 270, `holds_integers` 296, `coarse` 316, `factorial` 601, `largest_node` 1302, `reach` 1318; also `name(error)` 235, not in the review | yes | `noexcept` (below; Q4) | 2 |
+| 10b | C13 | 349, 353, 357 | 523 `valid_central(P)`, 527 and 531 `valid_one_sided(P)` | yes | `detail::valid_central(P)`, `detail::valid_one_sided(P)` | 2 |
+| 11 | G7 | no property tests | none | yes | The property tests (Tests; D-09 to D-12) | 1 |
+| 12 | G8 | `tests/test_callables.cpp` | it includes `roots.hpp` (line 7) and holds `deriv:` cases; its name has no module prefix | yes | The split (Tests; D-16) | 1 |
+
+How finding 6 was found gone: `git log -S"Estimate<T> const result" -- include/numerixx/deriv.hpp` names 986f4b7
+("deriv.hpp: static-analysis cleanup"), and so does `git log -S"std::ranges::find(table.nodes, 0)"` for 9c. The whole
+header was then scanned for every statement of the form `return name;` (a script in the session's scratch folder):
+there are 14, and none returns a local declared `const`. Two return a captured parameter (`return x;` in the lambdas
+`point`, 1360 and 1602), two a lambda's by-value parameter (`e` 1912, `f` 1918), one a member (`value` 130), and the
+other nine non-`const` locals (605, 686, 884, 978, 979, 1017, 1400, 1563, 1832).
+
+### A5: the eleven sites
+
+Each names every member, in declaration order; the type's members are listed where they are declared.
+
+| Line | Today | Proposed |
+|---|---|---|
+| 1081 | `Difference<T>{ d, f_lo, f_hi, dx }` | `Difference<T>{ .value = d, .f_lo = f_lo, .f_hi = f_hi, .dx = dx }` |
+| 1176 | `SecondDifference<T>{ d, f_lo, f_hi, h_lo, h_hi }` | `SecondDifference<T>{ .value = d, .f_lo = f_lo, .f_hi = f_hi, .h_lo = h_lo, .h_hi = h_hi }` |
+| 1291 | `WeightedSum<T>{ sum, magnitude, f_minus, f_plus }` | `WeightedSum<T>{ .value = sum, .magnitude = magnitude, .f_minus = f_minus, .f_plus = f_plus }` |
+| 1500, 1507 | `Level<T>{ d->value, detail::rounding_floor(*d) }` | `Level<T>{ .value = d.value, .floor = detail::rounding_floor(d) }`, inside B12's lambda |
+| 1511 | `Level<T>{ d->value, detail::second_floor(*d, f0) }` | `Level<T>{ .value = d.value, .floor = detail::second_floor(d, f0) }`, inside the lambda |
+| 1519 | `Level<T>{ d->value, detail::second_floor(*d, f_1) }` | `Level<T>{ .value = d.value, .floor = detail::second_floor(d, f_1) }`, inside the lambda |
+| 1541 | `Level<T>{ value, detail::saturating_sum(rounding, points) }` | `Level<T>{ .value = value, .floor = detail::saturating_sum(rounding, points) }` |
+| 1822 | `Estimate<T> result{ best, abs_error };` | `Estimate<T> result{ .value = best, .abs_error = abs_error };` (in Step 3 it moves into `end_tableau`) |
+| 1909 | `Mirrored<F, T> mirrored{ std::addressof(fn) };` | `Mirrored<F, T> mirrored{ .fn = std::addressof(fn) };` |
+| 1924 | `Estimate<T>{ d, std::nullopt }` | `Estimate<T>{ .value = d, .abs_error = std::nullopt }` |
+
+`Estimate<T>::abs_error` (122) has no default member initialiser, so the empty optional is named. The riskiest site,
+`SecondDifference<T>` with five members of one type (the review's example), is the second row.
+
+### B9: the three asserts, and why each condition holds at every call site
+
+An assert states what only a programming mistake can break. A condition that data can break, fn's values included,
+is not asserted: in a Debug build it would end the user's program over their input (B10), and it is reported as a
+question against D-13 instead. For each of the three, every call site was read, and the condition holds for every
+input, a non-finite value of fn included, because every non-finite value of fn is rejected before the call. No
+caller checks what the function asserts (B9: never both); where a caller tests a value before the call, the test is
+the reason for the call (it chooses a path), not a check of the precondition with an error path.
+
+**`saturating_quotient(a, b)` (881): `assert(a >= T(0) && b > T(0))`.** Documented at 876-877 (a >= 0, b > 0, both
+finite).
+
+| Call site | a | b | Why the condition holds |
+|---|---|---|---|
+| 1006, in `divide_by_powers<N, true>` | the running quotient v, from the dividend at 1537 or 1539 | dh or h | v starts at `s->magnitude`, a sum of `size * value_rounding(f_k) >= 0` over finite f_k (1289), or at `saturating_product(spread, slope) >= 0`; each quotient of non-negative by positive is non-negative. dh and h > 0: see `divide_by_powers` below |
+| 1056, `rounding_floor` | `value_rounding(f_lo) + value_rounding(f_hi)` | `d.dx` | Reached only after `difference_of` succeeded (1500, 1507), so f_lo and f_hi are finite (1077) and each `value_rounding` is `eps |f|` or `denorm_min`, >= 0. The points are ordered (x - h <= x + h, and x <= x + h for the forward f'), so dx >= 0; dx = 0 would make the quotient at 1079 infinite or NaN, which `difference_of` rejects (1080). So dx > 0 |
+| 1221, `second_floor` | `value_rounding(d.f_hi) + e0` | `d.h_hi` | Reached only after `second_difference_of` succeeded (1511, 1519), so the values are finite (1163-1164) and a >= 0. Success also passed `quotient_fits(up, h_hi)` (1169), `|up| / max < h_hi / 2`, which fails for h_hi <= 0; so h_hi > 0. (In a type without subnormal numbers a positive offset can round to 0: this is where such a case is rejected, before the floor) |
+| 1222, `second_floor` | `e0 + value_rounding(d.f_lo)` | `d.h_lo` | As above, with `quotient_fits(down, h_lo)` (1169) |
+| 1223, `second_floor` | `saturating_sum(hi, lo)` | `T(T(d.h_hi + d.h_lo) / T(2))` | The sum of two non-negative values saturates at max, >= 0. h_hi and h_lo are positive, so each is at least the smallest positive value of T, and half their sum rounds to at least that value |
+| 1532, `ridders_level` (central) | `distance(s->f_plus, s->f_minus)` | `T(T(2) * h)` | `distance` is `|a - b|` or max, >= 0, of values that `weighted_sum` checked finite (1281). h > 0 because `ridders_level` is called only where `check_step` passed (1748), which requires `h > T(0)` (1599); 2h <= max / q by `fits`, so it is finite and positive |
+| 1533, `ridders_level` (forward) | `distance(s->f_plus, f0)` | `h` | As above; f0 is finite (1715) |
+
+**`product_fits(a, b)` (937): `assert(b >= T(1))`.** Documented at 932-933 (a >= 0, b >= 1, both finite).
+
+| Call site | b | Why the condition holds |
+|---|---|---|
+| 958, `saturating_product` | its b | Called only where `b > T(1)` (958): the test chooses whether the product can grow, and is not a check of the precondition with an error path |
+| 1285, `weighted_sum` | `size = T(|c|)` | Called only where `c != 0` (1285); c is an integer of the table, so |c| >= 1, and T holds it exactly (the constraint `exact_weights`, 811-812). a is `|f_k|` of a finite f_k (1281) |
+
+**`divide_by_powers(a, dh, h)` (1002): `assert(dh > T(0))`.** Documented at 997-998 (dh > 0, h > 0).
+
+| Call site | dh | Why the condition holds |
+|---|---|---|
+| 1398, `stencil_derivative` | `T(T(table.denominator) * h)` | h > 0 and finite: `derivative_with_step` returns `invalid_argument` otherwise (1903), before the stencil. The denominator is an integer >= 1, so the exact product is at least h and its rounding at least h, never 0; `fits` (1354) bounds it by max / 2 |
+| 1536, 1537, 1539, `ridders_level` | `divisor = T(table.denominator) * h` (1535) | h > 0 because `check_step` passed (1599, 1748); the same argument for the product |
+
+At every site h > 0 as well, so the second documented condition holds too; D-13 asserts dh > 0 only, and so does
+this proposal. In constant evaluation an assert whose condition fails is a compile error, which is what a bug in
+`detail` should be; the research's spike compiled a holding assert inside a `static_assert` on the five toolchains.
+
+### E1 and E9: the loops
+
+- **9a.** `largest_weight_integer` (789-796): `std::ranges::fold_left(table.numerators,
+  static_cast<long long>(table.denominator), <the same lambda>)`. The review named `std::ranges::max`; with a
+  projection it returns the element with its sign, so the magnitude would be taken twice and the denominator added
+  with a third call. `fold_left` replaces `std::accumulate` directly, as E9 asks, and keeps the lambda. Either meets
+  E1; this one changes less.
+- **9b.** The sum of the weights' magnitudes in `ridders_level` (1526-1529): `std::ranges::fold_left(table.numerators,
+  0, <the same lambda>)`.
+- **9d.** `stencil_derivative`'s check of neighbouring points (1388-1394): `std::ranges::adjacent_find(table.nodes,
+  [&point](int a, int b) { return !(point(a) < point(b)); }) != table.nodes.end()` returns `invalid_argument`, with
+  `point` the lambda of 1359-1362 (and of `check_step`, 1601-1604), which forms the same points as 1391-1392: x for
+  node 0, `T(x + T(k) * h)` otherwise. The predicate is pure (E6); `adjacent_find` tests the pairs in order and stops
+  at the first that fails, as the loop does. No fn is called there.
+- **9e (Q5).** `check_step`'s loop (1605-1606) is not in the review: `std::ranges::adjacent_find(ks,
+  std::ranges::equal_to{}, point) != ks.end()` with `ks = std::views::iota(lo, hi + 1)`, built and used in adjacent
+  statements (E8). The research compiled it in constant evaluation on the five toolchains. It needs `<ranges>`.
+- **The loops that stay**, each the algorithm of the function it is in (E1) with an obvious loop variable (E3):
+  `holds_integers` (296-305) and `coarse` (316-324), a power of the radix against a bound; `factorial` (601-606);
+  `lagrange_table` (641-687), the Lagrange formula; the three `make_table` (697-739), the nodes (Forward's and
+  Backward's could be `std::iota`, which the review did not list: Deferred); `divide_by_powers` (1011-1017), N - 1
+  divisions in an order; `weighted_sum` (1276-1290), a checked sum; `allows_two_levels` (1639-1645), the walk. And in
+  Step 3 the loops of `extrapolate_row` and `scan_row`.
+
+`fold_left` and `adjacent_find` over a `std::array` are in `<algorithm>`, already included. libc++ defines no
+`__cpp_lib_ranges_fold`, so `fold_left` is detected by compiling, not by the macro (CPP-FEATURE-SUPPORT.md); the
+research's spike built and ran it on all five toolchains.
+
+### B12: the eight sites
+
+| Line | Today | Proposed |
+|---|---|---|
+| 1363-1365 | `auto const d = detail::difference(...); if (!d) return ...; return d->value;` | `return detail::difference(fn, point(lo), point(hi)).transform([](Difference<T> const &d) { return d.value; });` |
+| 1376-1378 | the same with `second_difference` | `.transform([](SecondDifference<T> const &d) { return d.value; })` |
+| 1396-1400 | `weighted_sum`, then the quotient and its `isfinite` check | `.and_then` with a lambda that divides (1398), returns `non_finite` where the quotient is not finite (1399), and the value otherwise |
+| 1498-1500 | `difference`, then the `Level` | `.transform` to `Level<T>{ .value = d.value, .floor = detail::rounding_floor(d) }` |
+| 1505-1507 | `difference_of(f0, f_1, dx)`, then the `Level` | `.transform`, as above; f_1 is evaluated before the chain, as today (1504) |
+| 1509-1511 | `second_difference`, then the `Level` | `.transform`, the lambda capturing f0 by reference |
+| 1517-1519 | `second_difference_of`, then the `Level` | `.transform`, capturing f_1 |
+| 1524-1541 | `weighted_sum`, then the floor's parts, the value and its `isfinite` check (1540) | `.and_then`, capturing x, h and f0, with the `constexpr` locals `table`, `k_max` and `weights` read inside |
+
+`.transform` where the success path only wraps the value; `.and_then` where it can still fail (1399 and 1540, the
+quotient checked with `isfinite`). The lambdas capture data (`T const &`) and read `constexpr` locals, and never
+capture fn: fn is called before each chain, inside `difference`, `second_difference` or `weighted_sum`, so the order
+of fn's calls is unchanged. MSVC rejects a lambda that captures a function reference in constant evaluation, the
+reason `Mirrored` is a struct (1856-1858); the research's spike built the capture of `T const &` data in constant
+evaluation on the five toolchains. The model is in the same header: `derivative_with_step` (1914-1925).
+
+### D-14: `noexcept`, and the qualified calls
+
+`noexcept` on the integer-only `detail` functions. Each calls no fn and no operation of T: `coarse<T>()` and
+`holds_integers<T>(v)` read `std::numeric_limits<T>::digits` and `radix`, which are constants, and compute in
+`long long`. B4 (the Lakos rule) allows `noexcept` where a function cannot throw and its contract is wide; D9 forbids
+it only on code that calls fn or T.
+
+| Function | Line | Contract | Can it throw? |
+|---|---|---|---|
+| `name(error)` | 235 | wide: every value, "unknown" for one outside the enumeration (Q4: not in the review) | no: a switch and string literals |
+| `valid_central(int)` | 258 | wide | no |
+| `valid_one_sided(int)` | 270 | wide | no |
+| `holds_integers<T>(long long v)` | 296 | narrow: v >= 0 (292), and `power` overflows `long long` for a v near its maximum with a type of 63 or more digits; Q4 | no: integer arithmetic |
+| `coarse<T>()` | 316 | wide: the loop stops at 10^7 | no |
+| `factorial(std::size_t n)` | 601 | narrow: "exact for n <= 20" (596), beyond which `long long` overflows; Q4 | no |
+| `largest_node(Table<Size>)` | 1302 | wide for every table (Size >= 2 for each rule; Size is a template argument, not a run-time input) | no |
+| `reach(Table<Size>)` | 1318 | as `largest_node` | no |
+
+Both narrow ones run only in constant evaluation today (`factorial` from the `consteval` `lagrange_table`,
+`holds_integers` from the concept `exact_weights`), where undefined behaviour is a compile error. Q4 asks whether
+they get `noexcept` despite B4's letter.
+
+The three calls with `int` arguments become `detail::valid_central(P)` (523), `detail::valid_one_sided(P)` (527,
+531): there is no ADL risk with `int`, but the project qualifies every internal call (CLAUDE.md). A scan of every
+`detail` function's name found no other unqualified call (the research).
+
+### D-15: `stencil_derivative` keeps its suppression
+
+`stencil_derivative` (1346) keeps `NOLINTNEXTLINE(readability-function-cognitive-complexity)` (1345) with its
+reason, "one branch per kind of rule, at compile time": splitting it gives functions with one caller each (F2), one
+per branch of an `if constexpr`. Its loop over neighbouring points becomes `adjacent_find` (9d), which lowers its
+score but does not remove the reason. The backlog's entry on the header suppressions (ROADMAP.md, Design-guide
+conformance, "stencil_derivative and ridders") is updated in Step 3, when `ridders`' has gone.
+
+### The includes
+
+`<cassert>` is added (B9), in alphabetical order after `<array>`, as quadrature.hpp includes it (37). `<ranges>` is
+added only if Q5's answer brings `std::views::iota` in; `fold_left`, `adjacent_find` over an array and
+`std::ranges::swap` need `<algorithm>` and `<concepts>`, already included. `<numeric>` stays, for `std::gcd` (662,
+673).
+
+## The work, in steps
+
+Each step is one plan that ends at the user's approval (D-08): code, tests and comments together, so that the tree
+builds and passes at the end of every step. Each step's diff under `include/` is inside `detail` and the include
+list (Public API).
+
+**Step 1. Tests against today's header** (D-16, D-09 to D-12)
+- [ ] The split of `tests/test_callables.cpp` into `tests/user_types.hpp`, `tests/test_deriv_callables.cpp` and
+      `tests/test_roots_callables.cpp`, with the `value_of` checks in `tests/test_math.cpp` (Tests, The split; Q9);
+      `tests/CMakeLists.txt` lists the new files; the list of test cases before and after
+- [ ] `tests/test_deriv_properties.cpp`: the four invariants, their generator, their types and draws, each
+      property shown able to fail (Tests, The property tests)
+- [ ] Nothing under `include/` changes (`git diff --quiet 4a12dc0 -- include`)
+- [ ] The lint on clang-cl for the new test code, with no finding
+- [ ] The GCC test gate (`sh .planning/scripts/test.sh`), and the property cases' time against the budget line
+- [ ] The five toolchains build and run `numerixx_tests`
+- [ ] The user's approval
+
+**Step 2. The small items** (D-13, D-14, D-15)
+- [ ] A12 recorded as gone (986f4b7), with the scan above
+- [ ] A5: the eleven designated initialisers
+- [ ] B9: `<cassert>` and the three asserts, with static_asserts that the asserted functions are constant
+      expressions where their conditions hold
+- [ ] E1 and E9: `fold_left` (9a, 9b), `adjacent_find` (9d, and 9e by Q5)
+- [ ] B12: the eight sites
+- [ ] `noexcept` on the approved list (Q4) and the three qualified calls, with static_asserts on `noexcept`
+- [ ] The lint on clang-cl, with no finding
+- [ ] The GCC test gate
+- [ ] The docs build (`numerixx_docs`), with no warning
+- [ ] The five toolchains
+- [ ] The user's approval
+
+**Step 3. `ridders()` in its new form** (D-01 to D-05)
+- [ ] The differential run built, and run against two copies of the old header, before the header changes (Tests,
+      The differential run)
+- [ ] `Candidate<T>`, `RiddersState<T>`, the action and its helpers; `filled`'s constraint; `ridders()` as one loop
+- [ ] The suppression on `ridders` gone (D-04); `grep -nE "floor_row|floor_prev|have_best|bool restart|bool
+      resolution" include/numerixx/deriv.hpp` finds nothing
+- [ ] The differential run after the change: every case identical
+- [ ] The lint on clang-cl, with no finding (no new suppression)
+- [ ] The GCC test gate
+- [ ] The docs build, with no warning
+- [ ] The five toolchains
+- [ ] `docs/deriv/design.md`: the shape of `ridders` and the tests' files
+- [ ] The backlog's entry on the suppressions (D-15) and the entries this phase closes (Deferred)
+- [ ] The user's approval
+
+**Step 4. The Ridders part of `docs/deriv/WALKTHROUGH.md`** (D-17)
+- [ ] The rewrite of section 9's subsections on `Level<T>`, `propagated_floor` and `ridders<S, N>`, and the
+      sentences of Parts I and II on the changed shape, with line references into the new header
+- [ ] The independent Codex language review of the rewritten part
+- [ ] The voice pass on its findings, wording only
+- [ ] The fact check of the pass's diff
+- [ ] Deferred item 6 of Phase 10.1 narrowed (and item 9 by Q6's answer)
+- [ ] The user's approval
+
+**The close.** (D-18)
+- [ ] The five toolchains with the static analysis (`sh .planning/scripts/check-toolchains.sh`)
+- [ ] The push, with the user's approval
+- [ ] CI on the push
+- [ ] The independent Codex review of the phase's commits, each finding reproduced before it is acted on
+- [ ] The adopted findings, proposed to the user where they change `include/`, and recorded here
+- [ ] The backlog
+- [ ] The user's approval
+
+## Tests
+
+Every new test below names its file, its types, the source of its reference value (a closed form or an independent
+high-precision value, never Numerixx) and the justification of its tolerance. Two of the four invariants, symmetry
+and linearity, are metamorphic relations (D-09): they compare results of Numerixx with each other and have no
+reference value. They add to the closed-form checks (polynomial exactness here, and the existing tests) and replace
+none (G7).
+
+### The split (D-16)
+
+`tests/test_callables.cpp` (481 lines, 78 static_asserts, two test cases) is split by module (G8). The blocks move
+as they are; the cases keep their names and bodies.
+
+| From `test_callables.cpp` | To |
+|---|---|
+| `LvalueOnly` (29-34); `Real` (38-56) and its `std::numeric_limits` (58-63); `NoDefault` (67-83) and its limits (85-92); `Plain` (96-113) with `plain_square`, and its limits (117-131); `Narrow<D>` (146-160) with `narrow_square` (162-163) and its limits (176-188); the callables that do not name a module, `ExpressionOfLocal`, `ExpressionOfParameter`, `ValueOfT`, `BuiltIn`, `Member`, `Other`, `ExpectedValue`, `ExpectedExpression` (338-403) | `tests/user_types.hpp` |
+| The deriv static_asserts (131-139, 190-271); `accepted`, `accepted_with_step` (165-172); the two `deriv:` test cases (273-326); `EstimateOf` (379-383); `differentiable` (405-410); the two Boost facts on the expression callables' results (432-434); the two `value_of` checks that name `nxx::deriv::Estimate` (441, 446); the `differentiable` checks (451-461); the `derivative_of` invocability checks (464-465) | `tests/test_deriv_callables.cpp` |
+| `solvable`, `solvable_with` (412-423), `derivative_of_t` (425-426), the roots static_asserts (470-481) | `tests/test_roots_callables.cpp` |
+| The `value_of` checks 439, 440, 443-445 and 447 | `tests/test_math.cpp` |
+
+- `tests/user_types.hpp` includes `<numerixx/math.hpp>` only, with the standard headers the types need. Its
+  namespace is a named one, `user_types`, as `tests/deriv_check.hpp` uses `deriv_check`; the `std::numeric_limits`
+  specialisations follow the namespace and keep their suppression comments (`NOLINT(misc-explicit-constructor)`,
+  `cppcheck-suppress noExplicitConstructor`, `NOLINT(bugprone-std-namespace-modification)`, `cppcheck-suppress
+  unusedStructMember`). Its functions are templates, in-class friends or `constexpr`, so they are inline.
+- `tests/test_deriv_callables.cpp` includes `deriv.hpp` and not `roots.hpp`; `tests/test_roots_callables.cpp`
+  includes `roots.hpp`, which may use `deriv.hpp` below it (`derivative_of_t`); `tests/test_math.cpp` keeps
+  including no module above math (it has the Boost aliases already, test_math.cpp:1-12).
+- Every one of the old file's 78 static_asserts is in exactly one of the new places (a count per file in the
+  step's SUMMARY), and the list of test cases (`numerixx_tests --list-test-cases`) before and after differs only by
+  the new property cases. `git diff -M --color-moved=zebra` shows the moved blocks.
+- The book (`docs/deriv-book/chapters/10-guarantees.tex:314`) names the old file; it waits for Phase 12 (Deferred).
+  `docs/deriv/design.md` (189 and 288) names it too, and is updated in Step 1.
+
+### The property tests (D-09 to D-12)
+
+All in `tests/test_deriv_properties.cpp`, every case named with the prefix `deriv: property:` (the later plans'
+commands filter on it, for example `--test-case="deriv: property:*"`). The cases test through the public API
+(`derivative`, and `derivative_of` for float above f', which the precision warning would otherwise flag inside a
+template: the research's Pitfall 9), and read the stencils' weights from `nxx::deriv::detail::make_table` (G5) for
+the bounds only.
+
+**The generator (D-10).** `std::mt19937_64` with the fixed seed 20261218, printed with `MESSAGE("seed ", seed)`, and
+`// NOLINT(bugprone-random-generator-seed): fixed, so that the case is repeatable`, as the existing generated case
+(`tests/test_ridders.cpp:722-724`). Every value is built from the engine's raw 64-bit draws by exact operations,
+never through a standard distribution, which differs between standard libraries; so the five toolchains see the
+same cases:
+- x dyadic: `k / 16` with k from the bits (the ranges below), exact in every type, the decimal one included;
+- h a power of two, `2^-s` with s from the bits;
+- coefficients small integers, from the bits;
+- parameters (the rate of an exponential, a frequency, a phase, a pole's distance) dyadic, `k / 8` or `k / 16`.
+
+The functions of the three per-draw invariants use only `+ - * /`, so that their values are the same on every
+toolchain (the libm of MSVC, MinGW and Emscripten round exp and sin differently: the research's Pitfall 11). The
+coverage rate may use exp and sin.
+
+**1. Polynomial exactness** (`deriv: property: a stencil is exact on polynomials of its degree`). The 17 stencils
+(`Central<P>`, P = 2, 4, 6, 8, 10; `Forward<P>` and `Backward<P>`, P = 1 to 6) times the four orders: 68 rules. Per
+draw and rule: a polynomial p of degree d = P + N - 1 (the largest the rule is exact for), with integer coefficients
+in -3 ... 3 drawn for every power; x = k / 16 with |x| <= 2; h = 2^-s with s from 1 to 4. Every point x + n_k h is
+then exact in every type (at most 12 significant bits).
+- Why the rule is exact there: its weights solve the moment conditions M_j = 0 for every j != N up to N + P - 1 and
+  M_N = N! times the denominator (deriv.hpp:1327-1329, from the Lagrange formula of the generator, docs/deriv/design.md
+  with Burden et al.), so for deg p <= P + N - 1 the weighted sum is exactly den h^N p^(N)(x) (Taylor's theorem, which
+  has no remainder for a polynomial). The two branches that do not use the table are exact too with dyadic x and h:
+  `Central<2>` f' divides by the actual distance, which is 2h exactly, and f'' uses the actual offsets, both h
+  exactly.
+- The reference: p^(N)(x), the closed form, in exact rational arithmetic (`boost::multiprecision::cpp_rational`),
+  converted to T once (one rounding, covered by the bound's last term). Never Numerixx.
+- The bound. Let u = eps / 2, gamma_n = n u / (1 - n u), and for the rule's K nodes with numerators c_k and
+  denominator den, P~(t) = sum_i |a_i| |t|^i. (1) fn's value at t_k by Horner's rule: |p^(t_k) - p(t_k)| <= gamma_2d
+  P~(t_k) (`higham1996accuracy`, the chapter on polynomials; the place unread, Q7). (2) The weighted sum, term by
+  term in node order (1276-1290), is an inner product of exact integers and computed values: its error is at most
+  gamma_K sum_k |c_k| |p^(t_k)| (`higham1996accuracy`, the lemma that introduces gamma_n and the bound for an inner
+  product; unread, Q7). Together, with (1 + theta_a)(1 + theta_b) = 1 + theta_(a+b): |sum - den h^N p^(N)(x)| <=
+  gamma_(2d+K) sum_k |c_k| P~(t_k). (3) The divisions: by den h (exact: den h is exact, and the quotient rounds once),
+  then by h N - 1 times (exact in a binary type with h a power of two; one rounding each in a decimal type): at most
+  N roundings, so |D - p^(N)(x)| <= gamma_(2d+K+N) sum_k |c_k| P~(t_k) / (den h^N) + gamma_N |p^(N)(x)|. The test's
+  tolerance is `(2d + K + N + 6) eps (sum_k |c_k| P~(t_k) / (den h^N) + |p^(N)(x)|)`, at least twice the bound for
+  every n u << 1 (gamma_n <= 1.01 n u there), which also covers the second difference's few extra roundings and the
+  rounding of the tolerance itself. The weights for the bound come from `detail::make_table<N>(S{})`.
+
+**2. Symmetry** (`deriv: property: central rules are symmetric for even and odd functions`). The 20 central rules
+(`Central<P>` times the four orders) and `Ridders` f' to f''''. fn is built from t * t so that it is exactly even or
+odd in floating point: even g(t * t), odd t * g(t * t), with g(u) = (c0 + c1 u) / (1 + d u), c0, c1 integers in
+-3 ... 3 and d = k / 16 > 0 (no pole on the real line). (-t) * (-t) = t * t exactly, and negation is exact and
+rounding symmetric (the axioms beside `nxx::real`, docs/design.md, Real types, `muller2010handbook`), so
+fn(-t) = +-fn(t) bit for bit. x = k / 16 in [1/4, 3], and the check compares the result at -x with (-1)^N (even f)
+or (-1)^(N+1) (odd f) times the result at x. The steps: h = 2^-s with s from 2 to 6 for the stencils; the default
+step for `Ridders`, which depends on |x| only.
+- **Bit for bit** where every operation is mirrored, derived (the research; A3): `Central<2>` f' (the points
+  x +- h at -x are the negated points at x, the numerator is negated or kept exactly, and the actual distance is the
+  same) and f'' (the offsets h_lo and h_hi swap, the two first differences swap and change sign, and their difference
+  and the sum of the offsets are the same); and `Ridders` f' and f'', whose levels are those two rules, whose floors
+  add the same two terms in the other order (addition is commutative bit for bit), and whose tableau is odd in its
+  entries (`(r - p) / (f - 1)` negated is `(-r - (-p)) / (f - 1)` exactly, `distance` and `sum_fits` are symmetric),
+  so the same path is taken. The tolerance is 0.
+- **Within a rounding bound** for the other stencils: at -x the weighted sum adds the same terms in the reverse node
+  order. Each of the two sums is within gamma_K sum_k |c_k| |f_k| of the exact sum of the same computed values, and
+  the divisions add at most N roundings, so |D(-x) -+ D(x)| <= 2 gamma_(K+N) sum_k |c_k| |f_k| / (den h^N). The
+  tolerance is `(K + N + 2) eps sum_k |c_k| |f_k| / (den h^N)`, with the f_k the computed values (the same in both
+  runs) and the weights from `make_table`.
+- **`Ridders` f''' and f''''**: their levels use the five-point rules, whose sums at -x round differently, and a
+  difference of one rounding can flip a stall or a best-entry comparison, so the mirrored run can take another path
+  through the tableau, and the two results differ by the size of the estimates, not by rounding (the research's
+  Pitfall 6). D-09's rounding bound does not hold as written for them; their bound is the per-draw bound of Q8
+  (below), and they are checked by it only after Q8's answer.
+
+**3. Linearity** (`deriv: property: rules are linear in fn`). D(a f + b g) against a D(f) + b D(g), for the 68
+stencil rules and for `Ridders`, `ForwardRidders` and `BackwardRidders` at f' to f''''. f and g are rationals in
+`+ - * /`, (c0 + c1 t + c2 t^2) / (1 + d t^2) with integer c in -3 ... 3 and d = k / 16 > 0; a and b integers from
+1 to 3 with a drawn sign; fn = a f + b g computed in T. x = k / 16 in [1/4, 3]; the stencils' steps as for symmetry,
+the Ridders methods' default steps.
+- **Stencils, within a rounding bound.** fn's value at a point, H_k = fl(fl(a F_k) + fl(b G_k)), is within gamma_2
+  (|a F_k| + |b G_k|) of a F_k + b G_k, with F_k and G_k the values of f and g (the same computed values in the three
+  calls). Each of the three results is within gamma_(K+N) of its weighted sum's terms (as above), and the
+  combination a D(f) + b D(g) in T adds gamma_2 of its two terms. Together, |D(fn) - (a D(f) + b D(g))| <=
+  (2 gamma_(K+N) (1 + gamma_2) + gamma_2) sum_k |c_k| (|a| |F_k| + |b| |G_k|) / (den h^N) + gamma_2 (|a D(f)| +
+  |b D(g)|). The tolerance is `(K + N + 3) eps sum_k |c_k| (|a| |F_k| + |b| |G_k|) / (den h^N) + 2 eps (|a D(f)| +
+  |b D(g)|)`, which covers it for n u << 1.
+- **The Ridders methods, within the per-draw bound of Q8.** The three runs take different paths through the tableau
+  (the summed function's levels differ by rounding), so the results differ by the size of the estimates.
+
+**The per-draw bound of Q8, for Ridders' symmetry (f''', f'''') and linearity (every method and order).** Its form
+is derived; its factor is the user's (Q8). Let e1, e2, e3 be the three calls' estimates (`abs_error`), and suppose
+each call's actual error is within k times its estimate. The exact derivatives satisfy (a f + b g)^(N) = a f^(N) +
+b g^(N), so by the triangle inequality |D(fn) - (a D(f) + b D(g))| <= |D(fn) - (a f + b g)^(N)| + |a| |D(f) -
+f^(N)| + |b| |D(g) - g^(N)| <= k (e1 + |a| e2 + |b| e3), and the combination in T adds 2 eps (|a D(f)| + |b D(g)|).
+For symmetry, the two exact derivatives are equal or opposite, so |D(-x) -+ D(x)| <= k (e_x + e_-x). Conversely, a
+draw that fails the bound shows a call whose actual error is above k times its estimate: the event the coverage case
+counts. No published work gives k; the proposal (Q8) takes, for each method, order and type, the ratio above which
+the coverage case fails by Q2's answer:
+
+| Method | N | double | float | long double, the three multiprecision types |
+|---|---|---|---|---|
+| `Ridders` | 1 | 4 (study: worst 3.6, PHASE3_API.md:194-195) | 4 (3.1, same place) | 6 (no study; the existing tests' factor, test_ridders.cpp:3, :770) |
+| `Ridders` | 2 | 4 (1.5, PHASE4_API.md:252) | 4 (1.4, :258) | 6 |
+| `Ridders` | 3 | 4 (2.0, PHASE4_API.md:253) | 4 (2.0 with the points' rounding in the floor, PHASE4_API.md:390-391) | 6 |
+| `Ridders` | 4 | 4 (0.94, PHASE4_API.md:254) | 4 (1.2, :260) | 6 |
+| `ForwardRidders`, `BackwardRidders` | 1 | 4 (2.6, PHASE5_API.md:130-131) | 6 (no study for float f') | 6 |
+| `ForwardRidders`, `BackwardRidders` | 2 | 4 (2.6 over 10,800 cases for f' to f'''', test_onesided.cpp:5-6) | 4 (4.0, test_onesided.cpp:237, PHASE5_API.md:232) | 6 |
+| `ForwardRidders`, `BackwardRidders` | 3 | 4 (as N = 2) | left out (27, PHASE5_API.md:174) | 6 |
+| `ForwardRidders`, `BackwardRidders` | 4 | 4 (as N = 2; 1.8 at the default start s/32, PHASE5_API.md:64) | left out (no study; the precision warning's noise, median error 1.8) | 6 |
+
+`BackwardRidders` is the forward method on fn(-t) by construction (`Mirrored`), so the forward figures apply. No
+factor in this table is decided before the user's answer, and no test is written on it before then.
+
+**4. Coverage, as a rate** (`deriv: property: Ridders' estimate covers its error`; D-11). Generated functions with
+closed-form derivatives (D-09): exp(a t) with a = k / 8 in [-3, 3]; sin(b t + c) with b = k / 8 in [1/2, 5] and
+c = k / 8 in [0, 3]; 1 / (t - p) with the pole at a distance from x of at least twice the reach of the initial step
+(K h0: K = 1 for f' and f'' and 2 for f''' and f'''' centrally, N for the one-sided methods), and for the one-sided
+methods on the side the rule does not sample (a pole ahead of x inside the span is the case PHASE5_API.md:280
+records as uncovered, 2 of 400, which this rate would not reproduce). x = k / 16 in [1/4, 3], the studies' regime
+(x in [0.2, 3], PHASE3_API.md:194), and the default steps, as in the studies. Methods and orders: those of Q8's
+table that are not left out.
+- The reference: the closed-form derivative evaluated in a wider type, an independent high-precision value: in double
+  for float, in `cpp_bin_float_50` for double and long double, in `cpp_bin_float_100` for the three 50-digit types;
+  the parameters and x are exact in both types. The error of the reference is then below 2^-50 of the value, far
+  under any estimate.
+- The rule (Q2's recommendation): a draw is covered when the actual error is at most 4 times `abs_error`; the case
+  passes when the covered rate is at least the study's factor-1 rate for that method, order and type, and no draw's
+  ratio is above the larger of 4 and the study's worst ratio. Every draw above 4 is printed with its index. For long
+  double and the multiprecision types, which no study covers, no draw may be above 6. Where the study's worst is
+  below 4, the rule allows no draw above 4 at all, and the rate adds nothing; it binds only where the worst is 4 or
+  more (`ForwardRidders` f'' in float).
+- The figures and their places, which the test cites in its comment: the studies' rates within factor 1 (a draw
+  covered when the actual error is at most the estimate; `.scratch/onesided/study.cpp:148-151` counts `covered +=
+  a <= r.est;`) and worst ratios: `Ridders` double 99.3, 99.7, 99.6 and 100% for f' to f'''' (PHASE3_API.md:194-195;
+  PHASE4_API.md:250-254), float 99.0, 99.4, 99.5 and 99.6% (PHASE3_API.md:194-195; PHASE4_API.md:257-260); the
+  one-sided f' in double 99.4% (PHASE5_API.md:130-131). No study recorded a rate within factor 4, so D-11's "rate of
+  the prototype's studies within factor 4" has no figure to cite (Q2).
+
+**Fixed instances** (static_asserts in double, each value derived by hand):
+- Exactness: `Central<4>` f' of t^4 at 1 with h = 1/2 is 4. The values at 0, 1/2, 3/2, 2 are 0, 1/16, 81/16, 16,
+  exact; the sum in node order with the numerators {1, -8, 8, -1} is 0 - 1/2 + 81/2 - 16 = 24, exact at every step;
+  the divisor 12 times 1/2 is 6; 24 / 6 = 4.
+- Symmetry: `Central<2>` f'' of t^4 at 1 and at -1 with h = 1/2 are both 12.5. The values at 1/2, 1, 3/2 are 1/16, 1
+  and 81/16; the first differences 65/16 / (1/2) = 65/8 and 15/16 / (1/2) = 15/8; their difference 25/4 over
+  (1/2 + 1/2) / 2 = 1/2 is 25/2, every step exact (f''(1) = 12, and the rule's error h^2 f''''/12 = 1/2).
+- Linearity: `Central<2>` f' at 1 with h = 1/2 of t^2 is 2 and of t^3 is 3.25 ((27/8 - 1/8) / 1), and of
+  2 t^2 - t^3 it is (9/8 - 3/8) / 1 = 0.75 = 2 * 2 - 3.25, every step exact.
+
+**How each property is shown able to fail** (run once in Step 1, recorded in its SUMMARY, not committed): exactness
+with the degree one above P + N - 1, where the rule is not exact and most draws must fail; symmetry with the sign of
+the comparison reversed for the odd orders; linearity with a + 1 in place of a in the combination; coverage with
+`abs_error` divided by 16.
+
+**Draws and run time (D-12; Q3).** The draws per property and type, as Q3 recommends:
+
+| Property | double | float | long double | `cpp_bin_float_50` | the same, expression templates on | `cpp_dec_float_50` |
+|---|---|---|---|---|---|---|
+| Polynomial exactness (68 rules a draw) | 1,000 | 50 | 50 | 50 | 50 | 50 |
+| Symmetry, stencils (20 rules a draw) | 1,000 | 50 | 50 | 50 | 50 | 50 |
+| Symmetry, `Ridders` (4 orders a draw) | 1,000 | 50 | 50 | 10 | 10 | 10 |
+| Linearity, stencils (68 rules a draw) | 1,000 | 50 | 50 | 50 | 50 | 50 |
+| Linearity, the Ridders methods (12 a draw) | 1,000 | 50 | 50 | 10 | 10 | 10 |
+| Coverage (12 a draw, fewer in float) | 1,000 | 50 | 50 | 10 | 10 | 10 |
+
+The estimate of the time, from the research's measured cost per call in GCC's Debug build (`-O0 -g`): a stencil
+call costs about its number of nodes times the cost per node of `Central<10>` f'''' (0.003, 0.16, 0.27 and 0.45 ms
+for 13 nodes in double, `cpp_bin_float_50`, with expression templates and `cpp_dec_float_50`); a Ridders call the
+mean of the measured f' and f'''' of both bases (0.009, 1.6, 1.8 and 4.9 ms). A draw evaluates about 2,050 stencil
+nodes (68 + 40 + 204 calls) and 56 Ridders calls (8 for symmetry, 36 for linearity, 12 for coverage). That gives
+about 1 s for double, under 0.2 s for float and long double together, 2.1 s for `cpp_bin_float_50`, 3.2 s with
+expression templates and 6.3 s for `cpp_dec_float_50`, of which the stencil properties at 50 draws take 1.3, 2.2 and
+3.6 s; with the exact references, about 15 s in all. The research's statement that "all 68 stencils are cheap in
+every type" holds per call, not for 50 draws of 312 calls each in the multiprecision types. Step 1 measures it, also
+under Emscripten (node), and the case fails the step's gate if it takes longer than:
+
+**Property budget:** 20 s
+
+### The existing tests
+
+None of their assertions changes. Step 1 moves the cases of `test_callables.cpp` with their bodies unchanged (the
+list of test cases and the count of static_asserts above). Steps 2 and 3 add to `tests/test_deriv.cpp` (the
+static_asserts on `noexcept` and on the asserted functions) and change no other test file:
+`git diff <step's base> -- tests/` shows additions only, and the step's SUMMARY says so. The property tests, written
+in Step 1 against today's header, run unchanged after Steps 2 and 3.
+
+### The differential run (D-05)
+
+A scratch program in `.scratch/phase10.2-ridders-diff/` (git-ignored, `.gitignore:50`), never committed; no old code
+lives on in `tests/`. Its model is `.scratch/phase10.1-ridders-harness/` (Phase 10.1, Step 3): one harness built
+twice with GCC 16 (`-std=gnu++23 -g -DBOOST_MP_STANDALONE`, Boost from `C:/cpm`), once against a copy of the old
+header and once against the new one, each printing one line per case, and a script that compares the outputs.
+- **The old header** is taken from 4a12dc0 (`git show 4a12dc0:include/numerixx/deriv.hpp`), whole, since
+  `ridders()` needs most of it (`make_table`, `reach`, `check_step`, `allows_two_levels`, `ridders_level` and its
+  building blocks, `propagated_floor`, `filled`, `Level`, `Estimate`, `Failure`, `Mirrored`).
+- **The cases**, generated from a seeded `std::mt19937_64` as above: every extrapolation method and order (`Ridders`,
+  `ForwardRidders` and `BackwardRidders` at f' to f''''); the six types (float, double, long double,
+  `cpp_bin_float_50` with expression templates off and on, `cpp_dec_float_50`); the three regimes of x and h of the
+  walk test (test_ridders.cpp:741-752: any finite x and h; h within 2^-44 to 2^-63 of |x|, around the resolution of
+  x; x in the highest binades, around the largest value), with the steps near the resolution scaled by each type's
+  epsilon; and functions that reach every path: a smooth rational (no restart), log and sqrt with a NaN below 0 (a
+  restart after a non-finite level), 1 / (t - p) with p near x (a restart after an untrusted result), the Heaviside
+  step (`not_converged`, test_ridders.cpp:124-130), a constant and a line (exact agreement), `opposite_change` and
+  `opposite_levels` (entries that would exceed max, test_ridders.cpp:109-119), each counting its calls.
+- **What is compared:** the reason, `value`, `abs_error` and `best` with its `abs_error`, bitwise for the built-in
+  types (printed with `%La`, which also tells -0 from +0), every stored digit for the multiprecision types (scientific
+  with `max_digits10` digits, which for `cpp_dec_float` is every stored digit: cpp_dec_float.hpp:121, :3678), and
+  the count of fn's calls.
+- **The comparison is shown sensitive:** three deliberately changed copies of the old header must each be flagged:
+  the budget of levels (`ridders_levels` 31 for 32), the trust test's divisor (`T(8)` for `T(4)`), and the step after
+  a non-finite level (`h_start = h_i` for `T(h_i / T(2))`).
+- **The least number of cases:** 10,000 in all, among them each of the four outcomes (a success, `not_converged`,
+  `non_finite`, `invalid_argument`) and each of the six types.
+- **Two comparisons:** the header of 4a12dc0 against the header after Step 2, before `ridders` changes (the small
+  items change no result); and both against the new one, after Step 3. The case count and the result go in Step 3's
+  SUMMARY.
+
+### The walkthrough (D-17)
+
+In `docs/deriv/WALKTHROUGH.md`, section 9 (2251): the subsections `Level<T>` and `ridders_level<S, N>` (2309) where
+they describe the rows, `propagated_floor` (2415), and `ridders<S, N>(fn, x, h)` (2442) with its parts Setup (2609),
+the outer loop (2639), the inner loop (2648) and After a tableau (2764), which become the state, the action, its
+helpers and the tableau's end; the `filled` paragraphs of Part II (398, 443) and of section 9 (2285-2301); and any
+sentence of Parts I and II that describes the shape that changed. The worked examples (2830-2940) keep their traces,
+which stay true. Line references point into the new header. The review follows `docs/CLAUDE.md` (The voice of the
+walkthroughs): an independent Codex language review of the rewritten part, a voice pass on its findings that
+changes wording only, and a check of the pass's diff for changed facts. The rest of the walkthrough waits for
+deferred item 6 of Phase 10.1, which Step 4 narrows to say so.
+
+## Questions for the user
+
+Q1 to Q8 keep their numbers in every later draft; a new question is appended.
+
+- **Q1. The state without `h_start`.** D-01 lists `h_start` among the state's members. Every step the loop tries is
+  the halving of the step before it, on all three ways to the next level (1737, 1773, 1843; The state), so
+  `h_start` is never read once the state holds the next step. Recommended: drop it; the member `h` is the next step,
+  and `start_tableau` halves it for a new tableau. The alternative keeps `h_start` as D-01 writes it, a member that
+  is set and never read (a lint finding in waiting).
+- **Q2. The coverage measure** (D-09, D-11). D-09 calls factor 4 the factor of the current tests, and D-11 asks for
+  "at least the rate of the prototype's studies within factor 4". The tests use 6 for coverage (test_ridders.cpp:3,
+  test_orders.cpp:394-395, test_onesided.cpp:5-6) and 4 for another comparison, the actual error against the
+  prototype's actual error (test_ridders.cpp:4); the studies recorded rates within factor 1 and worst ratios, and no
+  rate within factor 4. Recommended: a draw is covered when the actual error is at most 4 times `abs_error`; the
+  rate must be at least the study's factor-1 rate for that method, order and type; every draw above factor 4 is
+  printed with its index; the case fails on a ratio above the larger of 4 and the study's worst ratio; for the
+  multiprecision types, and for long double, which no study covers either, the bound is 6, as the existing tests
+  use. Where a study's worst ratio is below 4, the rule allows no draw above 4 (Tests, Coverage). The alternatives:
+  factor 6 throughout, as the existing tests; or the rate within factor 1 compared with the studies' rates, which
+  the studies did record.
+- **Q3. The draws and the budget** (D-12). The research measured about 20 s for the Ridders invariants at 50 draws
+  in the three multiprecision types in GCC's Debug build, against D-12's "a few seconds". Recommended: 1,000 draws
+  in double and 50 in float and long double for every property; in the three multiprecision types 50 draws for the
+  stencil properties and 10 for the three Ridders properties (the table in Tests). By the estimate derived from the
+  research's costs this takes about 15 s, with the budget line at 20 s; Step 1 measures it, also under Emscripten.
+  The estimate shows that the stencil properties at 50 multiprecision draws take about 7 s of it, so 10 draws there
+  as well would bring the whole to about 8 s (a budget of 12 s). The other alternatives: 50 draws on a subset of the
+  orders (N = 1 and 4), or the full 50 draws with a longer suite.
+- **Q4. The `noexcept` list** (D-14). Recommended: `valid_central`, `valid_one_sided`, `holds_integers`, `coarse`,
+  `factorial`, `largest_node`, `reach`, and also `name(error)`, which is integer-only and which the review did not
+  list. `factorial` and `holds_integers` have narrow contracts (n <= 20; v >= 0 and not near the largest `long
+  long`), on which B4 allows no `noexcept`; they cannot throw, both run only in constant evaluation today, and a
+  library that throws nothing has no defensive throw to lose. The alternative: leave these two without it.
+- **Q5. `check_step`'s loop over neighbouring points** (1605-1606), an E1 candidate that the review did not list.
+  Recommended: `std::ranges::adjacent_find` over `std::views::iota(lo, hi + 1)` with `point` as the projection, the
+  same algorithm the stencil's check gets (9d), which the research compiled in constant evaluation on the five
+  toolchains; it adds `<ranges>` to the include list. The alternative: the loop stays, with a comment on why it ends.
+- **Q6. Deferred item 9 of Phase 10.1**: `derivative`'s "Constant evaluation" paragraph gets a sentence on MSVC cl
+  (a float x at the largest value is a compile error there in a constant expression) "with the next change of the
+  header's text". This phase changes `deriv.hpp`, but only `detail`. Recommended: the sentence stays deferred, since
+  it is public text and the phase's boundary is `detail`; the item's trigger is reworded to "the next change of the
+  header's public text" in Step 4. The alternative: Step 2 adds the one sentence, a change of public documentation
+  but of no declaration.
+- **Q7. The sources the property tests cite.** That a rule is exact up to degree P + N - 1 rests on the generator's
+  source in docs/deriv/design.md and the header (the Lagrange formula, Burden et al.), which has no key in
+  docs/references.bib yet; and the places of the two bounds in `higham1996accuracy` (Horner's rule, and the inner
+  product with gamma_n) were not read by the phase's research. Recommended: the tests cite docs/deriv/design.md and
+  `higham1996accuracy` with the places marked as to be confirmed; the source check at the phase's verification reads
+  them; the move of deriv's citations to docs/references.bib stays with the next phase that changes an algorithm
+  (Phase 10.1, Q10).
+- **Q8. The per-draw bound of Ridders' symmetry and linearity** (D-09, D-11). D-09 has symmetry "within a rounding
+  bound" and linearity "within the rounding or error-estimate bound", for stencils and Ridders, and D-11 checks both
+  per draw. For `Ridders` f''' and f'''' the mirrored run can take another path through the tableau, and under a sum
+  the three runs always can, so there the results differ by the size of the estimates and not by rounding (the
+  research's Pitfall 6): D-09's symmetry bound does not hold as written for those two orders, and its estimate bound
+  for linearity names no factor. A bound of k times the sum of the calls' estimates holds on a draw whenever each
+  call's error is within k times its estimate (Tests, the derivation), and no published work gives k. The research
+  takes 6, the factor of the existing coverage tests (tests/test_ridders.cpp:3-4), and holds it as an assumption that
+  may fail (its A4): the estimates do not cover the error in 0.3 to 1% of the studies' cases, and the recorded worst
+  ratios of error to estimate run from 0.94 to 27 by method, order and type. The research's own fallbacks each
+  change a locked decision. Recommended: keep both decisions, with k for each method, order and type the ratio above
+  which the coverage case fails by Q2's answer (the table in Tests names it for every case the two checks run, a
+  case without a study included), so that one recorded figure decides both, and a draw that fails here shows a call
+  whose error is above that ratio, the event the coverage case fails on; such a draw is reported to the user and
+  never tuned away. With Q2's recommendation k is 4 for every double and float case the checks run, and 6 for long
+  double and the multiprecision types; over 1,000 double draws of 12 methods and orders, three calls each, this
+  holds only if no call of 36,000 exceeds 4 times its estimate, where the studies saw a worst of 3.6 in 5,400
+  cases. The alternatives: a flat 6 as in the existing tests, which the record contradicts where a worst ratio is
+  above 6; `Ridders` in the two checks only where the document derives a rounding bound (f' and f'' under the
+  mirror), which narrows D-09; or a rate with every miss printed, as for coverage, which changes D-11. The last two
+  are the user's to choose, not the writer's.
+- **Q9. Where the two `value_of` checks that name `nxx::deriv::Estimate` go** (D-16). D-16 moves "the checks of
+  `nxx::detail::value_of` into `tests/test_math.cpp`". Two of the nine (test_callables.cpp:441 and 446) check
+  `value_of` against `nxx::deriv::Estimate<T>`; in test_math.cpp they would make math's tests include `deriv.hpp`, a
+  module above math, which is what G8 (the rule D-16 implements) forbids. Recommended: those two go to
+  `tests/test_deriv_callables.cpp`, the other seven to test_math.cpp (Tests, The split). The alternative: all nine
+  to test_math.cpp, with `deriv.hpp` included there.
+
+## Decisions from the reviews
+
+Filled after the review round.
+
+## The independent review
+
+Filled at the close.
+
+## Deferred
+
+What the phase leaves out, each with where it goes:
+- **Lager as a dependency** (D-02): its idea is used, written by hand; D10 allows no library with dependencies.
+- **RapidCheck** for the property tests (D-10): the generator is hand-written; no new test dependency.
+- **Refactoring `stencil_derivative`** (D-15): its suppression stays, with its reason.
+- **A committed differential test** that keeps the old `ridders()` in `tests/` (D-05): the differential run is
+  thrown away after Step 3.
+- **`make_table`'s loops for `Forward<P>` and `Backward<P>` as `std::iota`** (697-739): not in the review; the
+  backlog, if the user wants it.
+- **The deriv book's chapter 10**, which names `tests/test_callables.cpp` (`docs/deriv-book/chapters/
+  10-guarantees.tex:314`): Phase 12, with the book's other updates.
+- **The rest of `docs/deriv/WALKTHROUGH.md` and `docs/deriv/DERIV_TUTORIAL.md`**: deferred item 6 of Phase 10.1,
+  narrowed in Step 4 to what this phase leaves.
+- **The move of deriv's citations to `docs/references.bib`** (Q7): the next phase that changes an algorithm (Phase
+  10.1, Q10).
+- **The sentence on MSVC cl** in `derivative`'s "Constant evaluation" paragraph, by Q6's recommendation: the next
+  change of the header's public text.
+
+The backlog entries the phase closes (ROADMAP.md, Design-guide conformance): the `deriv` internals (findings 5 to
+10), and the tests (findings 11 and 12) of the entry "Tests and documentation", whose finding 14 (G9, the public
+documentation's thread safety and versions) stays open.
