@@ -493,9 +493,10 @@ namespace {
     // ---- best on a bracket wider than the largest value: its bound saturates ----------------------------------------
 
     // A pin of what solve()'s Errors document, not a bound on a result's quality: where a checked bracket's ends lie
-    // more than max apart, best's abs_error is max, as a Root's is (solve()'s Accuracy), and no number of T bounds
-    // the distance. The case is the independent review's (docs/PHASE10.1_API.md, The independent review, C1); the
-    // library's behaviour is that of Step 2, so the case passes before the sentence was added to the comments.
+    // more than max apart, best's abs_error can be max, as a Root's can (solve()'s Accuracy), and then need not
+    // bound the distance, as here. The case is the independent review's (docs/PHASE10.1_API.md, The independent
+    // review, C1); the library's behaviour is that of Step 2, so the case passes before the sentence was added to the
+    // comments.
     //
     // fn(x) = (z - 1/2) / (3 - 2 z) with z = x / M, M the largest double, and NaN at 0. Closed form: on [-M, M] z is
     // in [-1, 1], where the denominator 3 - 2 z is in [1, 5], so fn is finite, is 0 where z = 1/2 and nowhere else,
@@ -520,6 +521,20 @@ namespace {
                   && -hole_at_zero(-dmax) < hole_at_zero(dmax));
     static_assert(rt::solve<rt::Brent>(hole_at_zero, rt::Bracket{ .lower = -dmax, .upper = dmax })
                   == failed_at(rt::error::non_finite, -dmax, dmax));
+
+    // The second pin: the bound of a bracket wider than max is not always max. Bisection's first point is the
+    // midpoint, whose distance to either end T holds, so its bound is that distance (the review of the roots
+    // chapter, docs/sphinx/reviews/P10-numerics.md, N3). fn(x) = x - 1e307, with NaN at 0. The expected Failure, by
+    // hand:
+    // - the ends: fn(-1e308) = -1.1e308 and fn(1e308) = 9e307, finite and of opposite signs;
+    // - zero first: fn(0) is NaN, so the bracket stays [-1e308, 1e308];
+    // - the seed: the end with the smaller |fn| is 1e308, with the saturated bound max (the width is 2e308);
+    // - Bisection's start: the point is the midpoint 0, and its bound is min(max, the larger distance to an end),
+    //   1e308, exact. The sign change, at 1e307, lies within it;
+    // - advance evaluates fn(0), which is NaN, so the solve fails with non_finite and best is Root{0, 1e308}.
+    constexpr auto hole_at_zero_near = [](double x) { return x == 0.0 ? dnan : x - 1e307; };
+    static_assert(rt::solve<rt::Bisection>(hole_at_zero_near, rt::Bracket{ .lower = -1e308, .upper = 1e308 })
+                  == failed_at(rt::error::non_finite, 0.0, 1e308));
 
     // ---- Observing changes nothing, for every method on a bracket, named and as a value -----------------------------
 

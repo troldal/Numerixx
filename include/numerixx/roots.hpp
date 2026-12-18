@@ -173,12 +173,13 @@ namespace nxx::roots {
     /**
      * @brief Why solve() or search() returned no result, with the best point solve() reached.
      *
-     * solve() and search() return one in place of a result. best is filled only where solve() holds a checked
-     * bracket in which fn changes sign when it fails: its value is a point of that bracket and its abs_error bounds
-     * the distance from that point to the sign change, as in a Root, but the bracket is wider than the request. The
-     * bound saturates at max, as a Root's does (solve(), Accuracy): for a checked bracket whose ends lie more than
-     * max apart, abs_error is max, the largest value of T, and no bound. best is empty from a guess before a sign
-     * change was found, for error::invalid_argument and error::no_sign_change, and always from search(). A Failure
+     * solve() and search() return one in place of a result. best is filled only where solve() had checked a bracket
+     * in which fn changes sign before it failed: its value is a point of that bracket and its abs_error bounds the
+     * distance from that point to the sign change, as in a Root, but the bracket is wider than the request. The
+     * bound can saturate at max, the largest value of T, as a Root's does (solve(), Accuracy): where the ends of a
+     * checked bracket lie more than max apart, the distance may exceed what T holds, and an abs_error of max may
+     * then be no bound. best is empty from a guess before a sign change was found, for error::invalid_argument,
+     * error::no_sign_change and error::non_finite at an end of the bracket, and always from search(). A Failure
      * is formattable: std::format("{}", f) writes the reason's name, such as `no_sign_change`.
      *
      * @tparam T The real type.
@@ -3457,8 +3458,8 @@ namespace nxx::roots {
      *
      * Newton and Halley take their derivatives from fn, which then returns a std::pair, std::tuple or std::array of
      * exactly T (the value, f', f''), or from separate callables passed after fn (the overloads with dfn); the other
-     * methods accept such an fn too and use its first element. A pole inside the bracket changes sign like a root,
-     * and is returned as one (see Preconditions); a later version may report a pole as an error.
+     * methods accept such an fn too and use its first element. A pole inside the bracket can change sign like a root,
+     * and is then returned as one (see Preconditions); a later version may report a pole as an error.
      *
      * @code
      * namespace rt = nxx::roots;
@@ -3504,8 +3505,9 @@ namespace nxx::roots {
      * - Failure::best is empty after error::invalid_argument, error::no_sign_change and error::non_finite at an end
      *   of the bracket, which arise before a bracket is checked. After every other failure it holds the best point
      *   reached: the point of the last step that solve() checked, or an end of the bracket where no step was, with
-     *   a bound on its distance to the sign change. That bound saturates at max as a Root's does (Accuracy): for a
-     *   checked bracket whose ends lie more than max apart it is max, the largest value of T, and no bound.
+     *   a bound on its distance to the sign change. That bound can saturate at max, the largest value of T, as a
+     *   Root's does (Accuracy): where the ends of a checked bracket lie more than max apart, the distance may exceed
+     *   what T holds, and a bound of max may then be no bound.
      *
      * @par Complexity
      * 2 evaluations of fn at the ends, 1 at 0 for a bracket around 0, then the method's own: see the method's
