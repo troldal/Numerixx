@@ -5,16 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.2"
 current_phase_name: deriv internals in the design guide's form
 status: executing
-stopped_at: "10.2-03 Task 5 checkpoint (second): explicit captures 89c0991 (option B), evidence 91e50ff; awaiting the user's approval of Step 2"
-last_updated: "2026-12-18T19:37:46.520Z"
+stopped_at: Completed 10.2-03-PLAN.md (Step 2 approved 2026-12-18)
+last_updated: "2026-12-18T19:41:52.293Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 10.2 execution started
-state_head: 91e50ffe013e17818bb5e1c57f3cee62972bd3e0
+state_head: b106f5a89a22845f8c3bd7f9efd02ec857b9dbfb
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 20
-  completed_plans: 16
+  completed_plans: 17
   percent: 33
 ---
 
@@ -31,8 +31,8 @@ published mathematics.
 ## Current Position
 
 Phase: 10.2 (deriv internals in the design guide's form) — EXECUTING
-Plan: 3 of 6
-Status: Executing Phase 10.2
+Plan: 4 of 6
+Status: Ready to execute
 Last activity: 2026-12-18 — Phase 10.2 execution started
 
 Progress: [███░░░░░░░] 33%
@@ -86,6 +86,7 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.2]: Step 1's budget case uses 1 / (1 + t + t^2): the document's 1 / (1 + t^2) has both last levels exactly -1/2 at x = 1, so its tableau ends on exact agreement, not on the budget (corrected in the document, put to the user at the calibration checkpoint)
 - [Phase 10.2]: At Step 1's calibration checkpoint (2026-12-18) the user approved the caps of Q8's table (4 in double, and in float for Ridders and the one-sided f''; 6 for the one-sided f' in float, long double and the 50-digit types; poles uncapped), chose Option A (coverage's fn computes exp and sin in the wider type: under Emscripten std::exp(long double) is the double result widened) and accepted the budget case on 1 / (1 + t + t^2); the coverage fault that float Ridders f'''' does not catch is a known limit
 - [Phase 10.2]: Step 1 (Plan 10.2-02) is approved by the user (2026-12-18): four seeded property cases (deriv: property:*) with the approved caps, the test split by module, the budget case; five toolchains, lint_full and the GCC gate pass at 164d463; include/ unchanged
+- [Phase 10.2]: At Step 2's Task 5 checkpoint (2026-12-18) the user chose explicit init-captures (option B) for the two and_then continuations in place of [&]: runtime locals by reference, the constexpr integers copied as denominator, largest_k, weight_sum (distinct names: Clang -Wshadow-uncaptured-local); Step 2 approved
 
 ### Pending Todos
 
@@ -106,9 +107,9 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-18T19:37:46.079Z
-**Stopped at:** 10.2-03 Task 5 checkpoint (second): explicit captures 89c0991 (option B), evidence 91e50ff; awaiting the user's approval of Step 2
-**Resume file:** .planning/phases/10.2-deriv-internals-in-the-design-guide-s-form/10.2-03-PLAN.md
+**Last session:** 2026-12-18T19:41:51.920Z
+**Stopped at:** Completed 10.2-03-PLAN.md (Step 2 approved 2026-12-18)
+**Resume file:** None
 
 ## Performance Metrics
 
@@ -130,3 +131,4 @@ The backlog in ROADMAP.md.
 | Phase 10 P04 | 120min | 4 tasks | 9 files |
 | Phase 10.2 P01 | 37 min | 5 tasks | 3 files |
 | Phase 10.2 P02 | 2h 20m | 5 tasks | 11 files |
+| Phase 10.2 P03 | 95min | 5 tasks | 4 files |

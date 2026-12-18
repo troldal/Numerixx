@@ -657,7 +657,9 @@ list (Public API).
       clang, emscripten, cl and clang-cl each "pass (100% tests passed out of 1)", Debug builds with the asserts on.
       The boundary check of the header's diff against 4a12dc0 passed at both: its 40 hunks lie in the include list
       and the `detail` blocks.
-- [ ] The user's approval
+- [x] The user's approval: "approve", 2026-12-18 (Plan 10.2-03, Task 5)
+      The capture form of the two `and_then` continuations (explicit init-captures, option B) was the user's choice
+      at this checkpoint.
 
 **Step 3. `ridders()` in its new form** (D-01 to D-05)
 - [ ] The differential run built, and run against two copies of the old header, before the header changes (Tests,
