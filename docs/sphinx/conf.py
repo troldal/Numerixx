@@ -71,13 +71,15 @@ latex_elements = {
     # . , ; ? ! /, and in Plex's wider text a line or a table cell with nxx::deriv::BackwardRidders ran into the margin.
     # The colon joins Sphinx's list, which makes it active in inline code and turns it off where it must (URLs), and
     # its active meaning offers a break only after the second colon of a pair, at a penalty that makes it a last resort.
+    # The \relax ends the colon's character code: without it TeX reads on through the \ifx for the code's end, and
+    # takes the space after the colon as that end, so "no root: no_sign_change" printed as "no root:no_sign_change".
     # Table cells are set ragged right: a justified narrow column spread a line such as "or nxx::deriv::" across its
     # width. Sphinx wraps every cell in varwidth, a minipage that restores justified text and then calls this hook.
     "preamble": r"""
 \makeatletter
 \newif\ifnxx@colonpair
 \def\nxx@colon{\futurelet\nxx@next\nxx@colon@}
-\def\nxx@colon@{\char`\:\ifx\nxx@next\nxx@colon\global\nxx@colonpairtrue
+\def\nxx@colon@{\char`\:\relax\ifx\nxx@next\nxx@colon\global\nxx@colonpairtrue
   \else\ifnxx@colonpair\global\nxx@colonpairfalse\penalty5000\relax\fi\fi}
 \g@addto@macro\sphinxbreaksafteractivelist{\do\:}
 \g@addto@macro\sphinxbreaksviaactive{\lccode`\~=`\:\lowercase{\let~}\nxx@colon\lccode`\~=`\~}
