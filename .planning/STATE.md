@@ -5,8 +5,8 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.2"
 current_phase_name: deriv internals in the design guide's form
 status: executing
-stopped_at: 10.2-02 Task 3 stopped on two findings (linearity filter rejects 17%; float Ridders f'''' not_converged); WIP in .scratch/phase10.2-split/wip-task3-test_deriv_properties.cpp
-last_updated: "2026-12-18T15:52:13.151Z"
+stopped_at: 10.2-02 Task 4 at the calibration checkpoint (caps not written); Tasks 3 and 4's cases committed
+last_updated: "2026-12-18T18:30:00.000Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 10.2 execution started
 state_head: 6f375cdcf63f148e01aaa36c3e8235890ccf84c4
@@ -82,6 +82,8 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.2]: Phase 10.2 proposal (docs/deriv/PHASE10.2_API.md, draft 2) approved by the user 2026-12-18, Q1 to Q10 as recommended
 - [Phase 10.2]: Coverage property: factor-1 rate with binomial margin; per-draw cap max(4, study worst), 6 without a study; Ridders symmetry/linearity k = that cap, written after Step 1's calibration run (Q2, Q8)
 - [Phase 10.2]: check_step<S, N> and allows_two_levels<S, N> derive q, lo, hi; action advance<S, N>(fn, x, f0, s); RiddersState without h_start; check_step's loop stays (S1, Q10, Q1, Q5)
+- [Phase 10.2]: At Step 1's Task 3 checkpoint (2026-12-18) the user decided: linearity's cancellation filter applies to the Ridders methods only, each with its own initial reach, guarded at a fifth per method, order and type (factor 8 kept; the stencils keep every draw); Ridders f'''' in float is left out of linearity (not_converged on draw 5). Recorded in docs/deriv/PHASE10.2_API.md (Tests, Linearity; Q8)
+- [Phase 10.2]: Step 1's budget case uses 1 / (1 + t + t^2): the document's 1 / (1 + t^2) has both last levels exactly -1/2 at x = 1, so its tableau ends on exact agreement, not on the budget (corrected in the document, put to the user at the calibration checkpoint)
 
 ### Pending Todos
 
@@ -95,7 +97,7 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 
 - Phase 10, stage 3 left every page 10 to 30% over its budget (5,637 prose words against about 5,440); stage 4
   settles it.
-- 10.2-02 Task 3: linearity case fails on the approved parameters (cancellation filter rejects 172 of 1000 draws in double against the 1/10 guard; Ridders f'''' in float not_converged at draw 5). Awaiting the user's decision.
+- 10.2-02 Task 4: the calibration checkpoint awaits the user (Q2, Q8 caps); under Emscripten long double's exp is only double-accurate (musl), so coverage in long double reaches ratio 316 there: a decision for the user.
 
 ## Deferred Items
 
@@ -103,9 +105,9 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-18T15:52:11.849Z
-**Stopped at:** 10.2-02 Task 3 stopped on two findings (linearity filter rejects 17%; float Ridders f'''' not_converged); WIP in .scratch/phase10.2-split/wip-task3-test_deriv_properties.cpp
-**Resume file:** .scratch/phase10.2-split/wip-task3-test_deriv_properties.cpp
+**Last session:** 2026-12-18T18:30:00.000Z
+**Stopped at:** 10.2-02 Task 4 at the calibration checkpoint (caps not written)
+**Resume file:** None (calibration figures in .scratch/phase10.2-split/calib-*.txt and notes-continuation.md)
 
 ## Performance Metrics
 
