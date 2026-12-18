@@ -126,11 +126,11 @@ floors for central Ridders; returned locals not `const` (A12); designated initia
   1. No public declaration changes; every change under `include/` proposed to and approved by the user
   2. Every existing test passes unchanged, the bit-for-bit Ridders results included
   3. All five toolchains, CI; the Codex review and its adopted findings
-**Plans:** 6 plans, in sequence, each ending at a checkpoint with the user
+**Plans:** 1/6 plans executed, in sequence, each ending at a checkpoint with the user
 
 Plans:
 **Wave 1**
-- [ ] 10.2-01-PLAN.md: the proposal `docs/deriv/PHASE10.2_API.md`, its two reviews, the user's approval and answers
+- [x] 10.2-01-PLAN.md: the proposal `docs/deriv/PHASE10.2_API.md`, its two reviews, the user's approval and answers
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 10.2-02-PLAN.md: Step 1: the seeded property tests (the tracer) and the split of `test_callables.cpp`
@@ -184,7 +184,7 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 |-------|-----------|----------------|--------|-----------|
 | 10. The roots chapter of the manual | v2.0 | 4/4 | Complete    | 2026-12-18 |
 | 10.1. API conformance with the C++ design guide | v2.0 | 10/10 | Complete    | 2026-12-17 |
-| 10.2. deriv internals in the design guide's form | v2.0 | 0/0 | Not started | - |
+| 10.2. deriv internals in the design guide's form | v2.0 | 1/6 | In Progress | - |
 | 11. The quadrature chapter of the manual | v2.0 | 0/0 | Not started | - |
 | 12. From the deriv book to the general book | v2.0 | 0/0 | Not started | - |
 | 13. Release 2.0 | v2.0 | 0/0 | Not started | - |

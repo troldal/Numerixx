@@ -5,16 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.2"
 current_phase_name: deriv internals in the design guide's form
 status: executing
-stopped_at: Phase 10.2 context gathered
-last_updated: "2026-12-18T13:49:27.937Z"
+stopped_at: Completed 10.2-01-PLAN.md
+last_updated: "2026-12-18T15:19:50.608Z"
 last_activity: 2026-12-18
-last_activity_desc: Phase 10 complete, transitioned to Phase 10.2
-state_head: a59440e74d3d3f5d9515605bc850a5a1d973f126
+last_activity_desc: Phase 10.2 execution started
+state_head: 7cf53cff347ace2f8b50e5b6923506fff387fb3f
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 20
-  completed_plans: 14
+  completed_plans: 15
   percent: 33
 ---
 
@@ -26,14 +26,14 @@ See: .planning/PROJECT.md (updated 2026-12-17)
 
 **Core value:** Correct numerical results with honest error estimates, on any real type, from algorithms traced to
 published mathematics.
-**Current focus:** Phase 10 — The roots chapter of the manual
+**Current focus:** Phase 10.2 — deriv internals in the design guide's form
 
 ## Current Position
 
-Phase: 10.2 (deriv internals in the design guide's form) — READY TO EXECUTE
-Plan: Not started
+Phase: 10.2 (deriv internals in the design guide's form) — EXECUTING
+Plan: 2 of 6
 Status: Ready to execute
-Last activity: 2026-12-18 — Phase 10 complete, transitioned to Phase 10.2
+Last activity: 2026-12-18 — Phase 10.2 execution started
 
 Progress: [███░░░░░░░] 33%
 
@@ -79,6 +79,9 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10]: Stage 5 of the roots chapter: the user approved the decision letter as recommended (U1, U2 header comments and a test pin; U3 option A; U4 plan changes; U5 as decided; U6 conf.py colon fix in stage 6; U7 to the backlog). — Two major findings (D1, N1); the letter decides all 54 findings; the user answered "I approve" on 2026-12-18.
 - [Phase 10]: Stage 6 of the roots chapter: the user approved the revision and N2-2 (the test heading "can saturate"). — All 67 decisions of the letter done; the second round found D1 and N1 fixed and no new error of fact; "I approve", 2026-12-18.
 - [Phase 10]: Stage 7 of the roots chapter: released on origin/dev (df24f79, CI 50286435197); all seven Codex findings adopted. — Five toolchains and lint pass twice; the user approved both pushes and adopted fixes 1-7; the roots row of CLAUDE.md is done.
+- [Phase 10.2]: Phase 10.2 proposal (docs/deriv/PHASE10.2_API.md, draft 2) approved by the user 2026-12-18, Q1 to Q10 as recommended
+- [Phase 10.2]: Coverage property: factor-1 rate with binomial margin; per-draw cap max(4, study worst), 6 without a study; Ridders symmetry/linearity k = that cap, written after Step 1's calibration run (Q2, Q8)
+- [Phase 10.2]: check_step<S, N> and allows_two_levels<S, N> derive q, lo, hi; action advance<S, N>(fn, x, f0, s); RiddersState without h_start; check_step's loop stays (S1, Q10, Q1, Q5)
 
 ### Pending Todos
 
@@ -99,9 +102,9 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-18T12:04:23.960Z
-**Stopped at:** Phase 10.2 context gathered
-**Resume file:** .planning/phases/10.2-deriv-internals-in-the-design-guide-s-form/10.2-CONTEXT.md
+**Last session:** 2026-12-18T15:19:50.100Z
+**Stopped at:** Completed 10.2-01-PLAN.md
+**Resume file:** None
 
 ## Performance Metrics
 
@@ -121,3 +124,4 @@ The backlog in ROADMAP.md.
 | Phase 10 P02 | 75min | 3 tasks | 6 files |
 | Phase 10 P03 | 105min | 3 tasks | 30 files |
 | Phase 10 P04 | 120min | 4 tasks | 9 files |
+| Phase 10.2 P01 | 37 min | 5 tasks | 3 files |
