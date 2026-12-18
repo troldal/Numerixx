@@ -5,11 +5,11 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.2"
 current_phase_name: deriv internals in the design guide's form
 status: executing
-stopped_at: Completed 10.2-01-PLAN.md
-last_updated: "2026-12-18T15:19:50.608Z"
+stopped_at: 10.2-02 Task 3 stopped on two findings (linearity filter rejects 17%; float Ridders f'''' not_converged); WIP in .scratch/phase10.2-split/wip-task3-test_deriv_properties.cpp
+last_updated: "2026-12-18T15:52:13.151Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 10.2 execution started
-state_head: 7cf53cff347ace2f8b50e5b6923506fff387fb3f
+state_head: 6f375cdcf63f148e01aaa36c3e8235890ccf84c4
 progress:
   total_phases: 6
   completed_phases: 2
@@ -32,7 +32,7 @@ published mathematics.
 
 Phase: 10.2 (deriv internals in the design guide's form) — EXECUTING
 Plan: 2 of 6
-Status: Ready to execute
+Status: Executing Phase 10.2
 Last activity: 2026-12-18 — Phase 10.2 execution started
 
 Progress: [███░░░░░░░] 33%
@@ -95,6 +95,7 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 
 - Phase 10, stage 3 left every page 10 to 30% over its budget (5,637 prose words against about 5,440); stage 4
   settles it.
+- 10.2-02 Task 3: linearity case fails on the approved parameters (cancellation filter rejects 172 of 1000 draws in double against the 1/10 guard; Ridders f'''' in float not_converged at draw 5). Awaiting the user's decision.
 
 ## Deferred Items
 
@@ -102,9 +103,9 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-18T15:19:50.100Z
-**Stopped at:** Completed 10.2-01-PLAN.md
-**Resume file:** None
+**Last session:** 2026-12-18T15:52:11.849Z
+**Stopped at:** 10.2-02 Task 3 stopped on two findings (linearity filter rejects 17%; float Ridders f'''' not_converged); WIP in .scratch/phase10.2-split/wip-task3-test_deriv_properties.cpp
+**Resume file:** .scratch/phase10.2-split/wip-task3-test_deriv_properties.cpp
 
 ## Performance Metrics
 
