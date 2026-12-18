@@ -55,10 +55,13 @@ evidence in `PHASE<n>_API.md`.
     calls `advance`, since a failed `advance` may leave the state changed. From a guess it starts empty, and a step
     without a sign change does not reset it: the bracket found earlier still holds a sign change, which is why it is
     its own value and not the loop's `previous`. So `abs_error` stays a bound, on a bracket wider than the request.
-    The bound saturates at max, as a `Root`'s does (`detail::distance_bound`): for a checked bracket whose ends lie
-    more than max apart, `abs_error` is max, the largest value of T, and no bound, since no number of T bounds such a
-    distance. From the library's methods that takes a bracket around 0 wider than max where fn(0) is not finite,
-    failing before the bracket has narrowed (zero first halves any other). Documented and not changed (the
+    The bound can saturate at max, as a `Root`'s does (`detail::distance_bound`): where a checked bracket's ends lie
+    more than max apart, the distance may exceed what T holds, and an `abs_error` of max may then be no bound. A point
+    whose distance to the farther end T holds keeps a true bound: Bisection's midpoint 0 on [-1e308, 1e308] gives
+    `Root{0, 1e308}` (the review of the roots chapter, `docs/sphinx/reviews/P10-numerics.md`, N3; the second pin in
+    `tests/test_roots_protocol.cpp`). A bound of max that is no bound, from the library's methods, takes a bracket
+    around 0 wider than max where fn(0) is not finite, failing before the bracket has narrowed (zero first halves any
+    other). Documented and not changed (the
     independent review of Phase 10.1, C1; the user's decision of 2026-12-17): holding the point 0 there instead would
     change which point `best` holds (Q5) for this corner alone. `tests/test_roots_protocol.cpp` pins the case,
     `Root{-M, M}` for fn with its sign change at M / 2.
@@ -81,9 +84,9 @@ evidence in `PHASE<n>_API.md`.
 
 ## Behaviour
 
-- **Validation, in order:** tolerances (negative or not finite: `non_finite`), then clamped to [denorm_min, max / 4]
-  and [2 eps, 1]; the ends (not finite: `non_finite`), put in order; fn at the ends (not finite: `non_finite`; 0: that
-  end is the root; the same sign: `no_sign_change`).
+- **Validation, in order:** tolerances (negative or not finite: `invalid_argument`, since Phase 10.1), then clamped
+  to [denorm_min, max / 4] and [2 eps, 1]; the ends (not finite: `invalid_argument`), put in order; fn at the ends
+  (not finite: `non_finite`; 0: that end is the root; the same sign: `no_sign_change`).
 - **Zero first:** a bracket containing 0 in its interior is split at 0 after evaluating fn(0), so a root at 0 costs
   one evaluation and the rest sees one sign; skipped where fn(0) is not finite (removable singularities: sin(x)/x,
   x/(e^x - 1)). User decision P2.

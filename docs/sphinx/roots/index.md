@@ -51,19 +51,19 @@ which also needs $f'$. Near a root it is very fast; far from one it can wander. 
 the first bracket their points form, so a root they return carries the same guarantee. They can fail to converge, and
 may find a sign change far from your guess.
 
-With neither a bracket nor a good guess, `search` looks outward from a rough guess until $f$ changes sign, and returns
-that bracket ([Find a bracket](find-a-bracket.md)).
+Without a bracket or a good guess, `search` looks outward from a rough guess until $f$ changes sign, and returns that
+bracket ([Find a bracket](find-a-bracket.md)).
 
-Every method is called the same way, `solve<Method>(fn, start)`, with a `Bracket` or a guess as the start, in any real
-type ([Working with Numerixx](../basics.md#real-types)).
+Every method is called as `solve<Method>(fn, start)`, where `start` is a `Bracket` or a guess, in any real type
+([Working with Numerixx](../basics.md#real-types)).
 
 ## What you get back
 
 A solve returns a `std::expected`: a root, or a `Failure` that says why there is none ([Handle
-failures](handle-failures.md)). The root has two members: `value`, and `abs_error`, a *bound* on its distance to a
-point where $f$, *as your program computes it*, changes sign. With the default tolerances, the bound for a `double` is
-a relative error of at most about $10^{-15}$. Where `fn` is exactly 0, `abs_error` is the tolerance there ([Set
-tolerances](tolerances.md)), not 0.
+failures](handle-failures.md)). The root has two members: `value`, and `abs_error`, a *bound* on its distance to a point
+where $f$, *as your program computes it*, changes sign. With the default tolerances, the bound for a `double` is a
+relative error of at most about $10^{-15}$, except among the type's smallest numbers. Where `fn` is exactly 0,
+`abs_error` is the tolerance there ([Set tolerances](tolerances.md)), not 0.
 
 Rounding in `fn` moves its sign change away from the exact root, by about `fn`'s rounding error divided by $|f'|$,
 which no method can see. Where the terms of $f$ cancel near the root, the shift can be far larger than the bound, as
@@ -95,8 +95,8 @@ outweighs $(x - 1)^3$ within about $7 \times 10^{-6}$ of 1. Brent's method on ea
 ```
 
 On the written-out form it lands $4 \times 10^{-6}$ from 1, where the computed value is exactly 0, and returns the
-tolerance there. The product's root is within its bound of 1. Where a root matters to many digits, write $f$ so that
-it does not cancel near it.
+tolerance there. The product's root is within its bound of 1. Where a root matters to many digits, write $f$ so that it
+does not cancel there.
 
 ## Tutorial
 

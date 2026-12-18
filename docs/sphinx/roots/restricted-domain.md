@@ -3,7 +3,7 @@
 Many functions are defined only on part of the line, their *domain*: a logarithm for $x > 0$, a physical model only
 where its quantities make sense. Outside it, `fn` gives NaN or a number that means nothing, and a solve can fail or
 return a point that is no solution. Numerixx takes a value of `fn` that is not finite to mean a point outside the
-domain: `search` steps back towards the last point where `fn` was finite, and `solve` stops with an error.
+domain: `search` steps back towards the last point where `fn` was finite, and `solve` normally stops with an error.
 
 ## Return NaN outside the domain
 
@@ -37,10 +37,10 @@ the same code brackets the pole at $b$, where the formula changes sign, and retu
 
 ## Prefer a bracket
 
-A bracketing method never leaves its bracket: once the bracket lies inside the domain, every point the method
-evaluates does too. Newton's method in a bracket is guarded the same
-way: a step that would leave the bracket becomes a bisection step. An *open method*, one that steps from a guess, goes
-wherever its formula points, and the first value that is not finite ends the solve with
+A bracketing method never leaves its bracket: once the bracket lies inside the domain, every point the method evaluates
+does too. Newton's method in a bracket is guarded the same way: a step that would leave the bracket becomes a bisection
+step. Only a numerical derivative [reaches outside](#a-numerical-derivative-near-the-edge). An *open method*, one that
+steps from a guess, goes wherever its formula points, and the first value that is not finite ends the solve with
 {cpp:enumerator}`nxx::roots::error::non_finite`. Here is Newton's method on $\ln x - 1$, whose root is $e$, from the
 guess 20:
 
@@ -62,8 +62,8 @@ from the same guess find $e$. When an open method returns `non_finite`, search f
 ## A numerical derivative near the edge
 
 The numerical derivative from {cpp:func}`nxx::deriv::derivative_of` evaluates `fn` a small step to each side of $x$.
-Near the edge of the domain those points can fall outside it, even when $x$ is inside, and the derivative fails. In a
-bracket, Newton's method then takes a bisection step and still converges; from a guess it ends with
+Near the edge of the domain those points can fall outside it, and the derivative fails. In a bracket, Newton's method
+then takes a bisection step and still converges; from a guess it ends with
 {cpp:enumerator}`nxx::roots::error::not_converged`. Here the root is $10^{-12}$ and the derivative's step, about
 $6 \times 10^{-6}$, reaches past 0:
 

@@ -92,7 +92,10 @@ Newton, forward difference, from 1e-13: 1.000000e-12
     if (!(docs::printed() == expected)) return 10;
 
     // Newton's first step from 20 is -(ln 20 - 1) / (1/20) = -39.9, to x = 20 - 20 (ln 20 - 1) = -19.9146, where fn
-    // is NaN: the lowest point it evaluates.
+    // is NaN: the lowest point it evaluates. 1e-13: the solve divides by the rounded 1/20 where this formula
+    // multiplies by 20, so the two differ by a few roundings of numbers near 40, each within an ulp of 40 (7.1e-15),
+    // and, where the compiler folds this std::log and the library computes the solve's, by 20 times an ulp of ln 20
+    // (20 x 4.4e-16 = 8.9e-15): at most about 3e-14 in all.
     if (newton || newton.error().reason != rt::error::non_finite) return 1;
     double lowest = 20.0;
     (void)rt::solve<rt::Newton>(
@@ -180,6 +183,21 @@ Newton, forward difference, from 1e-13: 1.000000e-12
     auto const g_bracket = rt::solve<rt::Newton>(g, nxx::deriv::derivative_of<nxx::deriv::Forward<2>>(g),
                                                  rt::Bracket{.lower = 1e-20, .upper = 1.0});
     if (!g_bracket || !(std::abs(g_bracket->value - 1e-12) <= g_bracket->abs_error + 2e-28)) return 26;
+    // "Only a numerical derivative reaches outside": the page's g, wrapped to record the lowest x at which it is
+    // called, solved by Newton's method with derivative_of of the wrapped g in [1e-20, 1]. The central difference's
+    // step is eps^(1/3) max(|x|, 1) = 6.06e-6 at every point of [1e-20, 1] (check 11), so wherever the method takes
+    // a derivative at a point below 6.06e-6, as it must near the root 1e-12, the lower node lies below 0: outside the
+    // bracket and the domain, where g is NaN or -inf. The count of such calls is not asserted
+    // (the main session's run: 74 of 276), since it may differ between platforms; that the solve still converges is
+    // check 6.
+    double g_lowest = 1.0;
+    auto const g_watched = [&g_lowest, &g](double x) {
+        g_lowest = std::min(g_lowest, x);
+        return g(x);
+    };
+    (void)rt::solve<rt::Newton>(g_watched, nxx::deriv::derivative_of(g_watched),
+                                rt::Bracket{.lower = 1e-20, .upper = 1.0});
+    if (!(g_lowest <= 0.0)) return 27;
 
     // Van der Waals' critical temperature T_c = 8a / (27 R b) = 303.8 K: below it the equation can have three roots
     // for v. At 280 K and 4 MPa it has one: the cubic p v^3 - (p b + R T) v^2 + a v - a b has a negative

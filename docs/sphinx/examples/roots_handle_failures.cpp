@@ -202,13 +202,22 @@ not_converged after 213 points
     rt::Root<double> const best = *from_guess.error().best;
     bool const in_bracket = best.value >= 0.0 && best.value <= 1.0;
     if (!(in_bracket && best.abs_error <= 1.0 && best.abs_error >= std::abs(best.value - 0.5))) return 16;
-    // The note: "A point that lands exactly on a pole, where fn is infinite, gives non_finite instead of a result."
-    // Bisection on 1/(x - 0.5) over [0, 1]: fn is -2 at 0 and 2 at 1, the midpoint 0.5 is exact and lands on the
-    // pole, where 1/0 is infinite; the best is the midpoint with its distance to either end, 0.5, as in check 13.
+    // The note: "A method's point exactly on a pole, where fn is infinite, gives non_finite instead of a result,
+    // unless the bracket already meets the tolerance." Bisection on 1/(x - 0.5) over [0, 1]: fn is -2 at 0 and 2 at
+    // 1, the midpoint 0.5 is exact and lands on the pole, where 1/0 is infinite; the best is the midpoint with its
+    // distance to either end, 0.5, as in check 13.
     auto const on_pole = rt::solve<rt::Bisection>([](double t) { return 1.0 / (t - 0.5); }, rt::Bracket{0.0, 1.0});
     if (!(on_pole
           == std::unexpected(rt::Failure<double>{.reason = rt::error::non_finite,
                                                  .best = rt::Root<double>{.value = 0.5, .abs_error = 0.5}})))
         return 17;
+    // "... unless the bracket already meets the tolerance": Bisection on 1/x over [-1, 1] with abs_tol = 1. The
+    // bracket is 2 wide, at most 2 tol(0) = 2 (1 + 2 eps 0) = 2 at the start, so the solve returns the midpoint 0, the
+    // pole, with half the width, 1, as its bound, and the method never evaluates it (solve's own evaluation at 0
+    // before the split, infinite there, is skipped). Both numbers are exact, so no tolerance; the same case is pinned
+    // in tests/test_roots_protocol.cpp ("roots:protocol").
+    auto const reciprocal = [](double t) { return 1.0 / t; };
+    auto const met = rt::solve<rt::Bisection>(reciprocal, rt::Bracket{-1.0, 1.0}, {.abs_tol = 1.0});
+    if (!(met == rt::Root<double>{.value = 0.0, .abs_error = 1.0})) return 18;
     return 0;
 }

@@ -162,3 +162,25 @@ By `python docs/sphinx/count_words.py`: `roots/restricted-domain.md` 558 of 560,
 
 The gates: `ctest --preset gcc -R numerixx_docs_example_roots_restricted_domain` passes, and `cmake --build --preset gcc
 --target numerixx_docs` (with `UV_SYSTEM_CERTS=1`) exits 0 with no warning.
+
+## Codex
+
+On `P10-codex.md`, the user's decisions of 2026-12-18 (findings 1 to 7 adopted) and the editor's wording there. The
+checks first, built and run with GCC; then the sentences and the cuts as the editor worded them.
+
+| Item | Done |
+|---|---|
+| 1 | `handle-failures.md`: "a point and, unless the bracket's width overflows, a bound on its distance to a sign change". No check (it narrows the claim) |
+| 2 | `handle-failures.md`: "The bound can be far wider than you asked for". No check |
+| 3 | `restricted-domain.md`: "Only a numerical derivative [reaches outside](#a-numerical-derivative-near-the-edge)." after the sentence on Newton's method in a bracket; the cut "even when $x$ is inside". `roots_restricted_domain.cpp` asserts that Newton's method with `derivative_of` of the page's `g`, wrapped to record where it is called, in $[10^{-20}, 1]$ calls `g` at some $x \le 0$ (27); the comment gives the central difference's step, $6.06 \times 10^{-6}$ at every point of the bracket, against the root $10^{-12}$, and does not assert the count |
+| 4 | `handle-failures.md`'s note: "A method's point exactly on a pole, where `fn` is infinite, gives `non_finite` instead of a result, unless the bracket already meets the tolerance." `roots_handle_failures.cpp` asserts that Bisection on $1/x$ over $[-1, 1]$ with `abs_tol = 1` returns exactly `Root{0, 1}` (18; the width 2 meets $2\,\text{tol}(0) = 2$ at the start); check 17's comment quotes the new note. `restricted-domain.md`: "`solve` normally stops with an error". The cuts on `handle-failures.md`: "and chain steps on it", "`abs_error` still holds: the sign change is real, but of the wrong kind", "The recovery worked: the program prints only the root" |
+| 5 | `index.md`: "..., except among the type's smallest numbers." No check. The trims: "Every method is called as `solve<Method>(fn, start)`, where `start` is a `Bracket` or a guess", "Without a bracket or a good guess", "does not cancel there" |
+| 6 | `roots_restricted_domain.cpp`, check 8: the editor's estimate in the comment (a few roundings near 40, each within 7.1e-15, and 20 times an ulp of ln 20, 8.9e-15: at most about 3e-14, below 1e-13). The check is unchanged |
+| 7 | The main session's (`docs/roots/design.md`) |
+
+By `python docs/sphinx/count_words.py`: `roots/handle-failures.md` 610 of 610, `roots/restricted-domain.md` 560 of
+560, `roots/index.md` 675 of 675. The changed paragraphs are reflowed to 120 columns, with no formula split across a
+line (a split one counts as more than one word).
+
+The gates: `ctest --preset gcc -R numerixx_docs_example_roots_` passes all 13, and `cmake --build --preset gcc --target
+numerixx_docs` (with `UV_SYSTEM_CERTS=1`) exits 0 with no warning.

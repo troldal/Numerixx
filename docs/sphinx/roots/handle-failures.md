@@ -2,17 +2,16 @@
 
 A solve can fail. The *bracket*, the interval at whose ends `fn` should have opposite signs, may show no sign change;
 `fn` may return NaN; Newton's method may wander off. A solve can also succeed at a *pole*, a point where $f$ grows
-without bound, instead of a root. [Working with Numerixx](../basics.md#results) says how to test a `std::expected` and
-chain steps on it.
+without bound, instead of a root. [Working with Numerixx](../basics.md#results) says how to test a `std::expected`.
 
 ## What each error means
 
 A failed solve holds a {cpp:struct}`nxx::roots::Failure`. Its `best` is a `std::optional` of a
-{cpp:struct}`nxx::roots::Root`: a point and a bound on its distance to a sign change. It is filled where the solve had
-found one before it failed: in a bracket, after any failure but `no_sign_change`, `invalid_argument` and `fn` not
-finite at an end; from a guess, once two points showed one. The bound is wider than you asked for: test `best`, and
-compare its `abs_error` with the accuracy you need. The failure's `reason` is one of these values, or `invalid_step`
-([A method of your own](method-of-your-own.md#what-solve-checks)):
+{cpp:struct}`nxx::roots::Root`: a point and, unless the bracket's width overflows, a bound on its distance to a sign
+change. It is filled where the solve had found one before it failed: in a bracket, after any failure but
+`no_sign_change`, `invalid_argument` and `fn` not finite at an end; from a guess, once two points showed one. The bound
+can be far wider than you asked for: test `best`, and compare its `abs_error` with the accuracy you need. The failure's
+`reason` is one of these values, or `invalid_step` ([A method of your own](method-of-your-own.md#what-solve-checks)):
 
 - {cpp:enumerator}`nxx::roots::error::no_sign_change`: `fn` has the same sign at both ends of the bracket. Widen it, or
   [search for one](find-a-bracket.md); if `search` fails too, `fn` may not change sign at all ([Multiple
@@ -54,7 +53,7 @@ with a number, report any error and fall back on NaN:
 :end-before: )";
 ```
 
-The recovery worked, so the program prints only the root.
+The recovery worked: the program prints only the root.
 
 ## Watch the steps
 
@@ -79,8 +78,7 @@ computes exactly what an unobserved one does.
 ## Check for a pole
 
 At a pole $f$ can jump between large values of opposite signs, as $1/x$ does at 0. That is a sign change, so a solve
-may return the pole as a root. `abs_error` is still true: the result is close to a sign change of `fn`, of the wrong
-kind.
+may return the pole as a root. `abs_error` still holds: the sign change is real, but of the wrong kind.
 
 $|f|$ at the result alone does not tell them apart, but how it changes nearby usually does: away from a root $|f|$
 grows, away from a pole it falls. So compare $|f|$ at the result with $|f|$ a little to each side:
@@ -108,7 +106,8 @@ The test is a heuristic: where `fn` cancels near the result, as the written-out 
 functions](index.md#what-you-get-back) does, its three values are mostly rounding.
 
 ```{note}
-A point that lands exactly on a pole, where `fn` is infinite, gives `non_finite` instead of a result.
+A method's point exactly on a pole, where `fn` is infinite, gives `non_finite` instead of a result, unless the
+bracket already meets the tolerance.
 ```
 
 The program needs:
