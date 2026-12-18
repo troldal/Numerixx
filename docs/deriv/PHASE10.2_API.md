@@ -1,7 +1,8 @@
 # Phase 10.2 API proposal: deriv internals in the design guide's form
 
-Status: draft 2 (2026-12-18), the review round (numerics, simplicity) folded in: findings N1 to N11 and S1 to S10,
-each adopted or answered (Decisions from the reviews); for the user's decision. Every line number below is of
+Status: approved by the user on 2026-12-18, Q1 to Q10 as recommended (draft 2), each answer recorded under its
+question (Questions for the user). Draft 1's review round (numerics, simplicity) is folded in: findings N1 to N11
+and S1 to S10, each adopted or answered (Decisions from the reviews). Every line number below is of
 `include/numerixx/deriv.hpp` at commit 4a12dc0 (the header has not changed since c776eeb), unless another file or
 commit is named.
 
@@ -23,8 +24,8 @@ It builds on:
 No public declaration changes. Public here means everything of `nxx::deriv` outside the four `detail` blocks of
 `deriv.hpp` (229-353, 512-1928, 1971-2000, 2132-2198), and the two `std::formatter` specialisations (2273 and 2305).
 `math.hpp`, `roots.hpp` and `quadrature.hpp` are not edited. The only lines outside `detail` that change are the
-include list (27-42): `<cassert>` is added for the asserts of B9, and `<ranges>` if Q5's answer brings
-`std::views::iota` in (The findings).
+include list (27-42): `<cassert>` is added for the asserts of B9 (by Q5's answer `<ranges>` is not added: The
+findings).
 
 Each step shows it the same way: its diff against 4a12dc0 (`git diff 4a12dc0 -- include/numerixx/deriv.hpp`)
 touches only lines inside the four `detail` blocks and the include list, and the step's SUMMARY says so with the
@@ -394,7 +395,7 @@ that makes it (D-13 to D-16). "Gone" means fixed since the review; the commit is
 | 9b | E1 (`fold_left`) | 1346-1350, a loop | 1526-1529, `std::accumulate` (the sum of the weights' magnitudes) | changed form; E9 | `std::ranges::fold_left` | 2 |
 | 9c | E1 (`find`) | 1435-1439, a loop | 1708, `std::ranges::find` | gone, 986f4b7 | Recorded as gone | 2 |
 | 9d | E1 (`adjacent_find`) | 1207-1213, a loop | 1388-1394, the stencil's check of neighbouring points | yes | `std::ranges::adjacent_find` | 2 |
-| 9e | E1 | not in the review | 1605-1606, `check_step`'s loop over neighbouring points | Q5 | by Q5's recommendation the loop stays, with a comment (E3); `adjacent_find` over `std::views::iota` deferred | 2 |
+| 9e | E1 | not in the review | 1605-1606, `check_step`'s loop over neighbouring points | Q5 | by Q5's answer the loop stays, with a comment (E3); `adjacent_find` over `std::views::iota` deferred | 2 |
 | 9f | B12 | 1183, 1196, 1216, 1319, 1326, 1330, 1338, 1345 | 1364, 1377, 1397 (`stencil_derivative`); 1499, 1506, 1510, 1518, 1525 (`ridders_level`) | yes, all 8 | `.transform` or `.and_then` (below) | 2 |
 | 10a | B4 | 123, 135, 161, 181, 427, 1127, 1143 | `valid_central` 258, `valid_one_sided` 270, `holds_integers` 296, `coarse` 316, `factorial` 601, `largest_node` 1302, `reach` 1318; also `name(error)` 235, not in the review | yes | `noexcept` (below; Q4) | 2 |
 | 10b | C13 | 349, 353, 357 | 523 `valid_central(P)`, 527 and 531 `valid_one_sided(P)` | yes | `detail::valid_central(P)`, `detail::valid_one_sided(P)` | 2 |
@@ -484,7 +485,7 @@ this proposal. In constant evaluation an assert whose condition fails is a compi
   points of 1391-1392. The predicate is pure (E6); `adjacent_find` tests the pairs in order and stops at the first
   that fails, as the loop does. No fn is called there. One named function for the points, in place of the lambdas
   of 1359, 1601 and this one, is deferred (Deferred).
-- **9e (Q5).** `check_step`'s loop (1605-1606) is not in the review. By Q5's recommendation it stays a loop, with a
+- **9e (Q5).** `check_step`'s loop (1605-1606) is not in the review. By Q5's answer it stays a loop, with a
   comment on why it ends (E3); the alternative, `std::ranges::adjacent_find(ks, std::ranges::equal_to{}, point) !=
   ks.end()` with `ks = std::views::iota(lo, hi + 1)`, which the research compiled in constant evaluation on the five
   toolchains and which needs `<ranges>`, is deferred.
@@ -493,7 +494,7 @@ this proposal. In constant evaluation an assert whose condition fails is a compi
   `lagrange_table` (641-687), the Lagrange formula; the three `make_table` (697-739), the nodes (Forward's and
   Backward's could be `std::iota`, which the review did not list: Deferred); `divide_by_powers` (1011-1017), N - 1
   divisions in an order; `weighted_sum` (1276-1290), a checked sum; `allows_two_levels` (1639-1645), the walk;
-  `check_step` (1605-1606), by Q5's recommendation, with a comment on why it ends. And in
+  `check_step` (1605-1606), by Q5's answer, with a comment on why it ends. And in
   Step 3 the loops of `extrapolate_row` and `scan_row`.
 
 `fold_left` and `adjacent_find` over a `std::array` are in `<algorithm>`, already included. libc++ defines no
@@ -557,7 +558,7 @@ conformance, "stencil_derivative and ridders") is updated in Step 3, when `ridde
 ### The includes
 
 `<cassert>` is added (B9), in alphabetical order after `<array>`, as quadrature.hpp includes it (37). `<ranges>` is
-added only if Q5's answer brings `std::views::iota` in; `fold_left`, `adjacent_find` over an array and
+not added (Q5's answer keeps `check_step`'s loop); `fold_left`, `adjacent_find` over an array and
 `std::ranges::swap` need `<algorithm>` and `<concepts>`, already included. `<numeric>` stays, for `std::gcd` (662,
 673).
 
@@ -783,7 +784,7 @@ f^(N)| + |b| |D(g) - g^(N)| <= k (e1 + |a| e2 + |b| e3), and the combination in 
 For symmetry, the two exact derivatives are equal or opposite, so |D(-x) -+ D(x)| <= k (e_x + e_-x). Conversely, a
 draw that fails the bound shows a call whose actual error is above k times its estimate: the event the coverage case
 counts. No published work gives k; the proposal (Q8) takes, for each method, order and type, the per-draw cap of
-the coverage case (Q2's answer), which by Q2's recommendation is the larger of 4 and the study's worst ratio, and 6
+the coverage case (Q2's answer), which is the larger of 4 and the study's worst ratio, and 6
 where no study exists:
 
 | Method | N | double | float | long double, the three multiprecision types |
@@ -801,9 +802,9 @@ where no study exists:
 study's worst ratio is at most 4, so the cap is 4 for every double and float case; the headroom over the recorded
 worst is 11% for `Ridders` f' in double (3.6) and none for `ForwardRidders` f'' in float (4.0). A cap is per draw,
 and the coverage functions use exp and sin, whose last bits differ between libm implementations, so a draw near the
-cap can pass on one toolchain and fail on another. No factor in this table is decided before the user's answer and
-the calibration run of Step 1 (the largest ratios with the caps disabled, on the five toolchains), and no test is
-written on it before then.
+cap can pass on one toolchain and fail on another. The factors are decided by the answers to Q2 and Q8; no test is written on them
+before the user has seen the calibration run of Step 1 (the largest ratios with the caps disabled, on the five
+toolchains).
 
 **4. Coverage, as a rate** (`deriv: property: Ridders' estimate covers its error`; D-11). Generated functions with
 closed-form derivatives (D-09): exp(a t) with a = k / 8 in [-3, 3]; sin(b t + c) with b = k / 8 in [1/2, 5] and
@@ -821,15 +822,15 @@ and orders: those of Q8's table that are not left out.
   for float, in `cpp_bin_float_50` for double and long double, in `cpp_bin_float_100` for the three 50-digit types;
   the parameters and x are exact in both types. The error of the reference is then below 2^-50 of the value, far
   under any estimate.
-- The rule (Q2's recommendation). A draw is covered when the actual error is at most `abs_error` (factor 1, the
+- The rule (Q2's answer). A draw is covered when the actual error is at most `abs_error` (factor 1, the
   measure the studies recorded). With n draws and the study's factor-1 rate p for that method, order and type, the
   case passes when the misses are at most n (1 - p) + 3 sqrt(n p (1 - p)) + 1, rounded down: a margin of three
   standard deviations of the binomial count, plus one, so that a correct method fails by chance about once in a
   thousand runs and a rate clearly below the study's fails. For `Ridders` f' that is 15 misses of 1,000 in double
   (p = 0.993: 7 + 7.91 + 1 = 15.9) and 3 of 50 in float (p = 0.990: 0.5 + 2.11 + 1 = 3.6); for f'''' in double
   (p = 1.000) it is 1. Every draw above factor 1 is printed with its index and ratio.
-  Separately, no draw except a pole draw may exceed the per-draw cap, the user's choice in Q2 (recommended: the
-  larger of 4 and the study's worst ratio, which is 4 for every studied case, and 6 where no study exists). Where no
+  Separately, no draw except a pole draw may exceed the per-draw cap of Q2's answer: the larger of 4 and the
+  study's worst ratio, which is 4 for every studied case, and 6 where no study exists. Where no
   study recorded a factor-1 rate (long double, the multiprecision types, the one-sided methods above f', and float
   f' one-sided), the cap alone applies.
 - The figures and their places, which the test cites in its comment: the studies' rates within factor 1 (a draw
@@ -975,6 +976,8 @@ Q1 to Q8 keep their numbers in every later draft; a new question is appended.
   `h_start` is never read once the state holds the next step. Recommended: drop it; the member `h` is the next step,
   and `start_tableau` halves it for a new tableau. The alternative keeps `h_start` as D-01 writes it, a member that
   is set and never read (a lint finding in waiting).
+  **Answer (2026-12-18):** as recommended: no `h_start`; the member `h` is the next step, and `start_tableau` halves
+  it.
 - **Q2. The coverage measure** (D-09, D-11). D-09 calls factor 4 the factor of the current tests, and D-11 asks for
   "at least the rate of the prototype's studies within factor 4". The tests use 6 for coverage (test_ridders.cpp:3,
   test_orders.cpp:394-395, test_onesided.cpp:5-6) and 4 for another comparison, the actual error against the
@@ -991,6 +994,9 @@ Q1 to Q8 keep their numbers in every later draft; a new question is appended.
   regime, count in the rate and are not capped (Tests, Coverage). The alternatives: factor 6 throughout with no
   rate, as the existing tests; or the reference rate taken from the Python prototype run on the same draws instead
   of the studies' recorded rates, which changes what D-11 cites.
+  **Answer (2026-12-18):** as recommended: a factor-1 rate with the binomial margin, every draw above factor 1
+  printed; the per-draw cap is the larger of 4 and the study's worst ratio (4 for every studied case, 6 where no
+  study exists); the pole draws count in the rate and are not capped.
 - **Q3. The draws and the budget** (D-12). The research measured about 20 s for the Ridders invariants at 50 draws
   in the three multiprecision types in GCC's Debug build, against D-12's "a few seconds". Recommended: 1,000 draws
   in double and 50 in float and long double for every property; in the three multiprecision types 50 draws for the
@@ -1000,23 +1006,30 @@ Q1 to Q8 keep their numbers in every later draft; a new question is appended.
   take about 7 s of it, so 10 draws there as well would bring the whole to about 8 s (budgets of 12 s and 36 s).
   The other alternatives: 50 draws on a subset of the orders (N = 1 and 4), or the full 50 draws with a longer
   suite.
+  **Answer (2026-12-18):** as recommended: the draws of the table in Tests; budgets of 20 s in GCC's Debug build and
+  60 s under node.
 - **Q4. The `noexcept` list** (D-14). Recommended: `valid_central`, `valid_one_sided`, `holds_integers`, `coarse`,
   `factorial`, `largest_node`, `reach`, and also `name(error)`, which is integer-only and which the review did not
   list. `factorial` and `holds_integers` have narrow contracts (n <= 20; v >= 0 and not near the largest `long
   long`), on which B4 allows no `noexcept`; they cannot throw, both run only in constant evaluation today, and a
   library that throws nothing has no defensive throw to lose. The alternative: leave these two without it.
+  **Answer (2026-12-18):** as recommended: all eight, `name(error)`, `factorial` and `holds_integers` included.
 - **Q5. `check_step`'s loop over neighbouring points** (1605-1606), an E1 candidate that the review did not list.
   Recommended (changed from draft 1, S7): the loop stays, with a comment on why it ends (E3), and the change is
   deferred: it is a two-line loop that no finding names, and the alternative adds `<ranges>` to the include list for
   one use. The alternative: `std::ranges::adjacent_find` over `std::views::iota(lo, hi + 1)` with `point` as the
   projection, the same algorithm the stencil's check gets (9d), which the research compiled in constant evaluation
   on the five toolchains.
+  **Answer (2026-12-18):** as recommended: the loop stays, with a comment on why it ends; `adjacent_find` over
+  `std::views::iota` is deferred, and `<ranges>` is not added.
 - **Q6. Deferred item 9 of Phase 10.1**: `derivative`'s "Constant evaluation" paragraph gets a sentence on MSVC cl
   (a float x at the largest value is a compile error there in a constant expression) "with the next change of the
   header's text". This phase changes `deriv.hpp`, but only `detail`. Recommended: the sentence stays deferred, since
   it is public text and the phase's boundary is `detail`; the item's trigger is reworded to "the next change of the
   header's public text" in Step 4. The alternative: Step 2 adds the one sentence, a change of public documentation
   but of no declaration.
+  **Answer (2026-12-18):** as recommended: the sentence stays deferred, and Step 4 rewords the item's trigger to the
+  next change of the header's public text.
 - **Q7. The sources the property tests cite.** That a rule is exact up to degree P + N - 1 rests on the generator's
   source in docs/deriv/design.md and the header (the Lagrange formula, Burden et al.), which has no key in
   docs/references.bib yet; and the places of the two bounds in `higham1996accuracy` (Horner's rule, and the inner
@@ -1024,6 +1037,8 @@ Q1 to Q8 keep their numbers in every later draft; a new question is appended.
   `higham1996accuracy` with the places marked as to be confirmed; the source check at the phase's verification reads
   them; the move of deriv's citations to docs/references.bib stays with the next phase that changes an algorithm
   (Phase 10.1, Q10).
+  **Answer (2026-12-18):** as recommended: the tests cite docs/deriv/design.md and `higham1996accuracy`, the places
+  marked as to be confirmed by the source check; the move to docs/references.bib stays deferred.
 - **Q8. The per-draw bound of Ridders' symmetry and linearity** (D-09, D-11). D-09 has symmetry "within a rounding
   bound" and linearity "within the rounding or error-estimate bound", for stencils and Ridders, and D-11 checks both
   per draw. For `Ridders` f''' and f'''' the mirrored run can take another path through the tableau, and under a sum
@@ -1048,12 +1063,17 @@ Q1 to Q8 keep their numbers in every later draft; a new question is appended.
   worst ratio is above 6; `Ridders` in the two checks only where the document derives a rounding bound (f' and f''
   under the mirror), which narrows D-09; or a rate with every miss printed, as for coverage, which changes D-11.
   The last two are the user's to choose, not the writer's.
+  **Answer (2026-12-18):** as recommended: k is the per-draw cap of Q2's answer (4 for every double and float case
+  the checks run, 6 for long double and the multiprecision types); D-09 and D-11 stand as written; the caps are
+  written only after the user has seen Step 1's calibration run.
 - **Q9. Where the two `value_of` checks that name `nxx::deriv::Estimate` go** (D-16). D-16 moves "the checks of
   `nxx::detail::value_of` into `tests/test_math.cpp`". Two of the nine (test_callables.cpp:441 and 446) check
   `value_of` against `nxx::deriv::Estimate<T>`; in test_math.cpp they would make math's tests include `deriv.hpp`, a
   module above math, which is what G8 (the rule D-16 implements) forbids. Recommended: those two go to
   `tests/test_deriv_callables.cpp`, the other seven to test_math.cpp (Tests, The split). The alternative: all nine
   to test_math.cpp, with `deriv.hpp` included there.
+  **Answer (2026-12-18):** as recommended: the two checks that name `Estimate` go to
+  `tests/test_deriv_callables.cpp`, the other seven to `tests/test_math.cpp`.
 - **Q10. The action's parameters** (D-01). D-01 writes the action as `advance(fn, state)`; the proposal is
   `advance<S, N>(fn, x, f0, s)`, with the name D-01 gives it. x and fn(x) are arguments, not members of the state,
   because the state holds only what changes from level to level: a reference or `const` member is a clang-tidy
@@ -1062,6 +1082,8 @@ Q1 to Q8 keep their numbers in every later draft; a new question is appended.
   copied into the state, which keeps D-01's two parameters at the cost of the two copies; or the working name of
   draft 1, `ridders_advance`, after quadrature's `romberg_advance`, if the user prefers the module's precedent to
   D-01's name.
+  **Answer (2026-12-18):** as recommended: `advance<S, N>(fn, x, f0, s)`, the departure from D-01's `advance(fn,
+  state)` approved.
 
 ## Decisions from the reviews
 
@@ -1158,9 +1180,9 @@ What the phase leaves out, each with where it goes:
   narrowed in Step 4 to what this phase leaves.
 - **The move of deriv's citations to `docs/references.bib`** (Q7): the next phase that changes an algorithm (Phase
   10.1, Q10).
-- **The sentence on MSVC cl** in `derivative`'s "Constant evaluation" paragraph, by Q6's recommendation: the next
+- **The sentence on MSVC cl** in `derivative`'s "Constant evaluation" paragraph, by Q6's answer: the next
   change of the header's public text.
-- **`check_step`'s loop as `std::ranges::adjacent_find` over `std::views::iota`** (9e), by Q5's recommendation: the
+- **`check_step`'s loop as `std::ranges::adjacent_find` over `std::views::iota`** (9e), by Q5's answer: the
   backlog, if the user wants it.
 - **One named function for a rule's points** in place of the three lambdas that form them (1359, 1601, and 9d's in
   `stencil_derivative`'s `else` branch; S5): the backlog.
