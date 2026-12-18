@@ -126,7 +126,27 @@ floors for central Ridders; returned locals not `const` (A12); designated initia
   1. No public declaration changes; every change under `include/` proposed to and approved by the user
   2. Every existing test passes unchanged, the bit-for-bit Ridders results included
   3. All five toolchains, CI; the Codex review and its adopted findings
-**Plans**: TBD
+**Plans:** 6 plans, in sequence, each ending at a checkpoint with the user
+
+Plans:
+**Wave 1**
+- [ ] 10.2-01-PLAN.md: the proposal `docs/deriv/PHASE10.2_API.md`, its two reviews, the user's approval and answers
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 10.2-02-PLAN.md: Step 1: the seeded property tests (the tracer) and the split of `test_callables.cpp`
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 10.2-03-PLAN.md: Step 2: the small items in `detail`: asserts, `noexcept`, named algorithms, designated
+      initialisers, monadic propagation
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 10.2-04-PLAN.md: Step 3: `detail::ridders` as one loop over an explicit state, with the differential run
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 10.2-05-PLAN.md: Step 4: the Ridders part of `docs/deriv/WALKTHROUGH.md`, with its review
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 10.2-06-PLAN.md: the close: five toolchains, the push, CI, the Codex review, adopted fixes, the backlog
 
 ### Phase 11: The quadrature chapter of the manual
 **Goal**: The `nxx::quadrature` chapter through the same workflow
