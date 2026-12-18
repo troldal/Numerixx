@@ -1414,13 +1414,14 @@ namespace nxx::deriv {
                         return std::unexpected(error::invalid_argument);
                     std::optional<T> const none;
                     // fn is called inside weighted_sum, before the chain; the quotient can still overflow, so the
-                    // continuation is and_then. Its capture is by reference and implicit, because what it captures
-                    // depends on T: a multiprecision T's constructor binds table.denominator to a reference, so the
-                    // constexpr table is captured, while for double the value is read without capturing it, and an
-                    // explicit capture would be unused. fn is not named in the body, so it is never captured.
+                    // continuation is and_then. It copies the constexpr denominator into an init-capture: a
+                    // multiprecision T's constructor binds its argument to a reference, which odr-uses a constexpr
+                    // local and so needs a capture, while for double it does not, and a capture of the variable itself
+                    // is then unused (a warning). A closure member serves both. fn is never captured.
                     return detail::weighted_sum<false>(fn, table, x, h, none)
-                        .and_then([&](WeightedSum<T> const &s) -> std::expected<T, error> {
-                            T d = detail::divide_by_powers<N, false>(s.value, T(T(table.denominator) * h), h);
+                        .and_then([&h, denominator = table.denominator](
+                                      WeightedSum<T> const &s) -> std::expected<T, error> {
+                            T d = detail::divide_by_powers<N, false>(s.value, T(T(denominator) * h), h);
                             // A quotient that is not finite overflowed: non_finite.
                             if (!math::isfinite(d)) return std::unexpected(error::non_finite);
                             return d;
@@ -1557,18 +1558,21 @@ namespace nxx::deriv {
                 constexpr int weights =
                     std::ranges::fold_left(table.numerators, 0, [](int w, int c) { return w + (c < 0 ? -c : c); });
                 std::optional<T> const cached = f0;
-                // The continuation captures by reference and implicitly: x, h and f0, and the constexpr locals table,
-                // k_max and weights only where T's constructor binds them to a reference (a multiprecision T), as in
-                // stencil_derivative. fn is not named in the body, so it is never captured.
+                // The continuation captures x, h and f0 by reference, and copies the constexpr integers it converts
+                // to T into init-captures, as in stencil_derivative: a multiprecision T's constructor binds its
+                // argument to a reference, which odr-uses a constexpr local, while for double it does not. The names
+                // differ from the locals', since an init-capture of the same name shadows it (a Clang warning).
+                // central is only read, which needs no capture. fn is never captured.
                 return detail::weighted_sum<true>(fn, table, x, h, cached)
-                    .and_then([&](WeightedSum<T> const &s) -> std::expected<Level<T>, error> {
+                    .and_then([&x, &h, &f0, denominator = table.denominator, largest_k = k_max, weight_sum = weights](
+                                  WeightedSum<T> const &s) -> std::expected<Level<T>, error> {
                         T const eps = std::numeric_limits<T>::epsilon();
                         T const slope = central
                                             ? detail::saturating_quotient(detail::distance(s.f_plus, s.f_minus),
                                                   T(T(2) * h))
                                             : detail::saturating_quotient(detail::distance(s.f_plus, f0), h);
-                        T const spread = T(T(eps / T(2)) * T(math::abs(x) + T(k_max) * h)) * T(weights);
-                        T const divisor = T(table.denominator) * h;
+                        T const spread = T(T(eps / T(2)) * T(math::abs(x) + T(largest_k) * h)) * T(weight_sum);
+                        T const divisor = T(denominator) * h;
                         T const value = detail::divide_by_powers<N, false>(s.value, divisor, h);
                         T const rounding = detail::divide_by_powers<N, true>(s.magnitude, divisor, h);
                         T const points =
