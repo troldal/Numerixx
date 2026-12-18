@@ -631,26 +631,32 @@ list (Public API).
 - [x] E1 and E9: `fold_left` (9a, 9b), `adjacent_find` (9d; 9e by Q5's answer)
       Evidence: a90d39f; no `std::accumulate` in code, `check_step`'s loop kept with a comment on why it ends.
 - [x] B12: the eight sites
-      Evidence: f5b4e1b; no `return std::unexpected(<name>.error())` left. The two `.and_then` lambdas capture by
-      reference implicitly (`[&]`): for a multiprecision T, Boost's constructor binds `table.denominator`, `k_max` and
+      Evidence: f5b4e1b and 89c0991; no `return std::unexpected(<name>.error())` left. The two `.and_then` lambdas
+      capture explicitly, with no capture default (the user's choice at Task 5 of Plan 10.2-03, option B, in place of
+      f5b4e1b's `[&]`): the runtime locals by reference (`&h`; `&x, &h, &f0`), and the constexpr integers they convert
+      to T copied into init-captures (`denominator = table.denominator`; also `largest_k = k_max`, `weight_sum =
+      weights`). The reason: for a multiprecision T, Boost's constructor binds `table.denominator`, `k_max` and
       `weights` to a reference, which odr-uses them (GCC 16: "'table' is not captured"), while for double the
-      conversion reads them without odr-use, so an explicit capture is unused there (clang:
-      `-Wunused-lambda-capture`, "not required to be captured"). fn is not named in either body, so it is never
-      captured.
+      conversion reads them without odr-use, so a capture of the variable itself is unused there (Clang:
+      `-Wunused-lambda-capture`, "not required to be captured"); a closure member serves both. The names differ from
+      the locals', since a same-name init-capture draws Clang's `-Wshadow-uncaptured-local` (both checked on GCC 16
+      and Clang 22 with a reduced case first). `central` is only read and needs no capture; fn is never captured.
 - [x] `noexcept` on the approved list (Q4) and the three qualified calls, with a static_assert on `noexcept` for
       each function of the list in `tests/test_deriv.cpp`
       Evidence: bd4f3ac; the eight static_asserts failed to compile before the header's change (GCC 16, "static
       assertion failed" at each) and pass after it.
 - [x] The lint on clang-cl, with no finding
-      Evidence: `lint` before each of the three header commits, and `lint_full` at f5b4e1b: exit 0, no finding.
+      Evidence: `lint` before each of the four header commits, and `lint_full` at f5b4e1b and at 89c0991: exit 0, no
+      finding.
 - [x] The GCC test gate
-      Evidence at f5b4e1b: "100% tests passed out of 74".
+      Evidence at f5b4e1b and at 89c0991: "100% tests passed out of 74".
 - [x] The docs build (`numerixx_docs`), with no warning
-      Evidence at f5b4e1b: "build succeeded.", no Doxygen or Sphinx warning.
+      Evidence at f5b4e1b: "build succeeded.", no Doxygen or Sphinx warning. 89c0991 changed no Doxygen comment.
 - [x] The five toolchains
-      Evidence: `sh .planning/scripts/check-toolchains.sh numerixx_tests` at f5b4e1b: gcc, clang, emscripten, cl and
-      clang-cl each "pass (100% tests passed out of 1)", Debug builds with the asserts on. The boundary check of the
-      header's diff against 4a12dc0 passed: its 40 hunks lie in the include list and the `detail` blocks.
+      Evidence: `sh .planning/scripts/check-toolchains.sh numerixx_tests` at f5b4e1b and again at 89c0991: gcc,
+      clang, emscripten, cl and clang-cl each "pass (100% tests passed out of 1)", Debug builds with the asserts on.
+      The boundary check of the header's diff against 4a12dc0 passed at both: its 40 hunks lie in the include list
+      and the `detail` blocks.
 - [ ] The user's approval
 
 **Step 3. `ridders()` in its new form** (D-01 to D-05)
