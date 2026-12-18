@@ -16,7 +16,7 @@ toolchain below, locally and in CI.
 | Module | Header | Documents | Test cases | Status |
 |---|---|---|---|---|
 | `nxx::deriv`: derivatives of a scalar function | `deriv.hpp` | `docs/deriv/` | `deriv:*`, `orders:*`, `ridders:*`, `onesided:*` | done |
-| `nxx::roots`: roots of a real function of one variable | `roots.hpp` | `docs/roots/` | `roots:*` | done; manual chapter in Phase 10 |
+| `nxx::roots`: roots of a real function of one variable | `roots.hpp` | `docs/roots/` | `roots:*` | done |
 | `nxx::quadrature`: integrals of a function of one variable | `quadrature.hpp` | `docs/quadrature/` | `quadrature:*` | done |
 
 A module's folder holds its design record (`design.md`: the decisions in force for the module, its primary sources
