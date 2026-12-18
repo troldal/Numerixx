@@ -1097,7 +1097,7 @@ namespace nxx::deriv {
             if (!detail::sum_fits(f_hi, T(T(0) - f_lo))) return std::unexpected(error::non_finite);
             T const d = (f_hi - f_lo) / dx;
             if (!math::isfinite(d)) return std::unexpected(error::non_finite); // the quotient overflowed
-            return Difference<T>{ d, f_lo, f_hi, dx };
+            return Difference<T>{ .value = d, .f_lo = f_lo, .f_hi = f_hi, .dx = dx };
         }
 
         /**
@@ -1192,7 +1192,7 @@ namespace nxx::deriv {
             if (!detail::sum_fits(d_hi, T(T(0) - d_lo))) return std::unexpected(error::non_finite);
             T const d = T(d_hi - d_lo) / T(T(h_hi + h_lo) / T(2));
             if (!math::isfinite(d)) return std::unexpected(error::non_finite); // the quotient overflowed
-            return SecondDifference<T>{ d, f_lo, f_hi, h_lo, h_hi };
+            return SecondDifference<T>{ .value = d, .f_lo = f_lo, .f_hi = f_hi, .h_lo = h_lo, .h_hi = h_hi };
         }
 
         /**
@@ -1307,7 +1307,7 @@ namespace nxx::deriv {
                 sum = T(sum + term);
                 if constexpr (Magnitude) magnitude = T(magnitude + size * detail::value_rounding(fk));
             }
-            return WeightedSum<T>{ sum, magnitude, f_minus, f_plus };
+            return WeightedSum<T>{ .value = sum, .magnitude = magnitude, .f_minus = f_minus, .f_plus = f_plus };
         }
 
         /**
@@ -1379,9 +1379,9 @@ namespace nxx::deriv {
                     if (k == 0) return x;
                     return T(x + T(k) * h);
                 };
-                auto const d = detail::difference(fn, point(lo), point(hi));
-                if (!d) return std::unexpected(d.error());
-                return d->value;
+                return detail::difference(fn, point(lo), point(hi)).transform([](Difference<T> const &d) -> T {
+                    return d.value;
+                });
             } else {
                 // h is below the resolution of x. Both sides are checked: at a power of the radix the spacing differs
                 // on the two sides of x, so h can move x one way and not the other (at x = -1, h = 0x1.8p-54 moves x
@@ -1392,9 +1392,8 @@ namespace nxx::deriv {
                     // The three-point f'' from the actual offsets, as the two-node f' rules use the actual distance.
                     T const f0 = static_cast<T>(std::invoke(fn, x));
                     if (!math::isfinite(f0)) return std::unexpected(error::non_finite);
-                    auto const d = detail::second_difference(fn, x, f0, T(x - h), T(x + h));
-                    if (!d) return std::unexpected(d.error());
-                    return d->value;
+                    return detail::second_difference(fn, x, f0, T(x - h), T(x + h))
+                        .transform([](SecondDifference<T> const &d) -> T { return d.value; });
                 } else {
                     // With more nodes, dividing by the outer-node distance would cancel the outer-node rounding only
                     // for two-node rules and enlarge it for the others (4x for Central<4>), so the divisor is
@@ -1414,11 +1413,18 @@ namespace nxx::deriv {
                     if (std::ranges::adjacent_find(table.nodes, not_increasing) != table.nodes.end())
                         return std::unexpected(error::invalid_argument);
                     std::optional<T> const none;
-                    auto const s = detail::weighted_sum<false>(fn, table, x, h, none);
-                    if (!s) return std::unexpected(s.error());
-                    T d = detail::divide_by_powers<N, false>(s->value, T(T(table.denominator) * h), h);
-                    if (!math::isfinite(d)) return std::unexpected(error::non_finite); // the quotient overflowed
-                    return d;
+                    // fn is called inside weighted_sum, before the chain; the quotient can still overflow, so the
+                    // continuation is and_then. Its capture is by reference and implicit, because what it captures
+                    // depends on T: a multiprecision T's constructor binds table.denominator to a reference, so the
+                    // constexpr table is captured, while for double the value is read without capturing it, and an
+                    // explicit capture would be unused. fn is not named in the body, so it is never captured.
+                    return detail::weighted_sum<false>(fn, table, x, h, none)
+                        .and_then([&](WeightedSum<T> const &s) -> std::expected<T, error> {
+                            T d = detail::divide_by_powers<N, false>(s.value, T(T(table.denominator) * h), h);
+                            // A quotient that is not finite overflowed: non_finite.
+                            if (!math::isfinite(d)) return std::unexpected(error::non_finite);
+                            return d;
+                        });
                 }
             }
         }
@@ -1515,50 +1521,62 @@ namespace nxx::deriv {
         template<typename S, int N, real T, typename F>
         constexpr std::expected<Level<T>, error> ridders_level(F &fn, T const &x, T const &f0, T const &h)
         {
+            // In every branch fn is called before the chain (inside difference, second_difference or weighted_sum,
+            // or directly for f_1 and f_2), so the order of its calls is that of the code; the continuations capture
+            // data only, never fn. transform where the level only wraps the difference, and_then where it can still
+            // fail (the last branch, whose quotient can overflow).
             if constexpr (constexpr bool central = std::same_as<S, Central<2>>; N == 1 && central) {
-                auto const d = detail::difference(fn, T(x - h), T(x + h));
-                if (!d) return std::unexpected(d.error());
-                return Level<T>{ d->value, detail::rounding_floor(*d) };
+                return detail::difference(fn, T(x - h), T(x + h)).transform([](Difference<T> const &d) -> Level<T> {
+                    return Level<T>{ .value = d.value, .floor = detail::rounding_floor(d) };
+                });
             } else if constexpr (N == 1) {
                 T const x_1 = T(x + h);
                 T const dx = T(x_1 - x);
                 T const f_1 = static_cast<T>(std::invoke(fn, x_1));
-                auto const d = detail::difference_of(f0, f_1, dx);
-                if (!d) return std::unexpected(d.error());
-                return Level<T>{ d->value, detail::rounding_floor(*d) };
+                return detail::difference_of(f0, f_1, dx).transform([](Difference<T> const &d) -> Level<T> {
+                    return Level<T>{ .value = d.value, .floor = detail::rounding_floor(d) };
+                });
             } else if constexpr (N == 2 && central) {
-                auto const d = detail::second_difference(fn, x, f0, T(x - h), T(x + h));
-                if (!d) return std::unexpected(d.error());
-                return Level<T>{ d->value, detail::second_floor(*d, f0) };
+                return detail::second_difference(fn, x, f0, T(x - h), T(x + h))
+                    .transform([&f0](SecondDifference<T> const &d) -> Level<T> {
+                        return Level<T>{ .value = d.value, .floor = detail::second_floor(d, f0) };
+                    });
             } else if constexpr (N == 2) {
                 T const x_1 = T(x + h);
                 T const x_2 = T(x + T(2) * h);
                 T const f_1 = static_cast<T>(std::invoke(fn, x_1));
                 T const f_2 = static_cast<T>(std::invoke(fn, x_2));
-                auto const d = detail::second_difference_of(f0, f_1, f_2, T(x_1 - x), T(x_2 - x_1));
-                if (!d) return std::unexpected(d.error());
-                return Level<T>{ d->value, detail::second_floor(*d, f_1) };
+                return detail::second_difference_of(f0, f_1, f_2, T(x_1 - x), T(x_2 - x_1))
+                    .transform([&f_1](SecondDifference<T> const &d) -> Level<T> {
+                        return Level<T>{ .value = d.value, .floor = detail::second_floor(d, f_1) };
+                    });
             } else {
                 constexpr auto table = detail::make_table<N>(S{});
                 constexpr int k_max = detail::largest_node(table);
-                std::optional<T> const cached = f0;
-                auto const s = detail::weighted_sum<true>(fn, table, x, h, cached);
-                if (!s) return std::unexpected(s.error());
                 // The sum of the weights' magnitudes, in units of 1 / denominator.
                 constexpr int weights =
                     std::ranges::fold_left(table.numerators, 0, [](int w, int c) { return w + (c < 0 ? -c : c); });
-                T const eps = std::numeric_limits<T>::epsilon();
-                T const slope = central
-                                    ? detail::saturating_quotient(detail::distance(s->f_plus, s->f_minus), T(T(2) * h))
-                                    : detail::saturating_quotient(detail::distance(s->f_plus, f0), h);
-                T const spread = T(T(eps / T(2)) * T(math::abs(x) + T(k_max) * h)) * T(weights);
-                T const divisor = T(table.denominator) * h;
-                T const value = detail::divide_by_powers<N, false>(s->value, divisor, h);
-                T const rounding = detail::divide_by_powers<N, true>(s->magnitude, divisor, h);
-                T const points =
-                    detail::divide_by_powers<N, true>(detail::saturating_product(spread, slope), divisor, h);
-                if (!math::isfinite(value)) return std::unexpected(error::non_finite); // the quotient overflowed
-                return Level<T>{ value, detail::saturating_sum(rounding, points) };
+                std::optional<T> const cached = f0;
+                // The continuation captures by reference and implicitly: x, h and f0, and the constexpr locals table,
+                // k_max and weights only where T's constructor binds them to a reference (a multiprecision T), as in
+                // stencil_derivative. fn is not named in the body, so it is never captured.
+                return detail::weighted_sum<true>(fn, table, x, h, cached)
+                    .and_then([&](WeightedSum<T> const &s) -> std::expected<Level<T>, error> {
+                        T const eps = std::numeric_limits<T>::epsilon();
+                        T const slope = central
+                                            ? detail::saturating_quotient(detail::distance(s.f_plus, s.f_minus),
+                                                  T(T(2) * h))
+                                            : detail::saturating_quotient(detail::distance(s.f_plus, f0), h);
+                        T const spread = T(T(eps / T(2)) * T(math::abs(x) + T(k_max) * h)) * T(weights);
+                        T const divisor = T(table.denominator) * h;
+                        T const value = detail::divide_by_powers<N, false>(s.value, divisor, h);
+                        T const rounding = detail::divide_by_powers<N, true>(s.magnitude, divisor, h);
+                        T const points =
+                            detail::divide_by_powers<N, true>(detail::saturating_product(spread, slope), divisor, h);
+                        // A quotient that is not finite overflowed: non_finite.
+                        if (!math::isfinite(value)) return std::unexpected(error::non_finite);
+                        return Level<T>{ .value = value, .floor = detail::saturating_sum(rounding, points) };
+                    });
             }
         }
 
@@ -1842,7 +1860,7 @@ namespace nxx::deriv {
                 // looked good (aliasing). This cut the prototype's uncovered cases from 3.9% to under 1%.
                 T const disagreement = detail::distance(best, diagonal);
                 T const abs_error = best_error < disagreement ? disagreement : best_error;
-                Estimate<T> result{ best, abs_error };
+                Estimate<T> result{ .value = best, .abs_error = abs_error };
 
                 // At most two correct bits, and more error than rounding explains: fn misbehaves within h_start without
                 // producing a non-finite value (a pole near x, aliasing, or, for a one-sided base, fn varying on a
@@ -1929,7 +1947,7 @@ namespace nxx::deriv {
                 // points x - k h, and the result is that of a backward base by construction; a Backward<1> table would
                 // sum its terms from x - N h and round differently. The N-th derivative changes sign for odd N, in a
                 // result and in the best of a failure alike: best is an estimate of the same derivative.
-                Mirrored<F, T> mirrored{ std::addressof(fn) };
+                Mirrored<F, T> mirrored{ .fn = std::addressof(fn) };
                 auto const unmirrored = [](Estimate<T> e) {
                     if constexpr (N % 2 == 1) e.value = T(-e.value);
                     return e;
@@ -1944,7 +1962,7 @@ namespace nxx::deriv {
                 return detail::ridders<detail::base<M>, N>(fn, x, h);
             } else {
                 return detail::stencil_derivative<M, N>(fn, x, h)
-                    .transform([](T const &d) { return Estimate<T>{ d, std::nullopt }; })
+                    .transform([](T const &d) { return Estimate<T>{ .value = d, .abs_error = std::nullopt }; })
                     .transform_error(failure);
             }
         }
