@@ -721,7 +721,7 @@ list (Public API).
       Evidence: ROADMAP.md, Design-guide conformance: the entry on the suppressions says that `ridders`' went in Phase
       10.2 and that 15 remain, `stencil_derivative`'s with its reason; the entries on `deriv`'s internals (findings 5
       to 10) and on the tests (11 and 12) are closed, finding 14 stays.
-- [ ] The user's approval
+- [x] The user's approval: "approve", 2026-12-18 (Plan 10.2-04, Task 4), with the cl fix of option A (097adc6)
 
 **Step 4. The Ridders part of `docs/deriv/WALKTHROUGH.md`** (D-17)
 - [ ] The rewrite of section 9's subsections on `Level<T>`, `propagated_floor` and `ridders<S, N>`, the paragraphs
