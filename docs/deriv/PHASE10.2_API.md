@@ -611,20 +611,46 @@ list (Public API).
 - [x] The user's approval: "approve", 2026-12-18 (Plan 10.2-02, Task 5)
 
 **Step 2. The small items** (D-13, D-14, D-15)
-- [ ] A12 recorded as gone (986f4b7), with the scan above
-- [ ] A5: the eleven designated initialisers
-- [ ] B9: `<cassert>` and the three asserts. No new static_assert: the existing ones in constant evaluation already
+- [x] A12 recorded as gone (986f4b7), with the scan above
+      Evidence: gone (986f4b7). The scan of the header at f5b4e1b found 24 statements of the form `return <word>;`:
+      9 return `true` or `false`, and of the 15 that return a name none returns a local declared `const` (one member,
+      `value`; three captured parameters, `return x;` in the lambdas `point`, one more than at 4a12dc0 because 9d's
+      branch defines its own; two by-value lambda parameters, `e` and `f`; nine non-`const` locals).
+- [x] A5: the eleven designated initialisers
+      Evidence: f5b4e1b; `.floor = ` 5, `.abs_error = ` 2, `.f_lo = ` 2, `.magnitude = ` 1, `.fn = ` 1 in the header.
+- [x] B9: `<cassert>` and the three asserts. No new static_assert: the existing ones in constant evaluation already
       run through the asserted functions with their conditions holding (`test_callables.cpp` 137, 139 and 240-243,
       after the split in `test_deriv_callables.cpp`: Central<4> f''' and Ridders f'' and f'''' call
       `weighted_sum`, `divide_by_powers` and `saturating_quotient`), and the step's SUMMARY names them
-- [ ] E1 and E9: `fold_left` (9a, 9b), `adjacent_find` (9d; 9e by Q5's answer)
-- [ ] B12: the eight sites
-- [ ] `noexcept` on the approved list (Q4) and the three qualified calls, with a static_assert on `noexcept` for
+      Evidence: bd4f3ac. The existing static_asserts are `tests/test_deriv_callables.cpp` 74 and 125 (`Central<4>`
+      f''': `weighted_sum`, so `product_fits`, and `divide_by_powers`), 124 and 126 (`Ridders` f'' and f'''': the
+      floors through `saturating_quotient`), 72 and 115 (`Ridders` f': `rounding_floor`). Task 1 also added one
+      static_assert and one run-time `CHECK` per asserted function, with its condition holding (`tests/test_deriv.cpp`),
+      which the behaviour of Plan 10.2-03 asked for. No assert fired on any test, the non-finite cases and Step 1's
+      property draws included (Debug builds on the five toolchains, below).
+- [x] E1 and E9: `fold_left` (9a, 9b), `adjacent_find` (9d; 9e by Q5's answer)
+      Evidence: a90d39f; no `std::accumulate` in code, `check_step`'s loop kept with a comment on why it ends.
+- [x] B12: the eight sites
+      Evidence: f5b4e1b; no `return std::unexpected(<name>.error())` left. The two `.and_then` lambdas capture by
+      reference implicitly (`[&]`): for a multiprecision T, Boost's constructor binds `table.denominator`, `k_max` and
+      `weights` to a reference, which odr-uses them (GCC 16: "'table' is not captured"), while for double the
+      conversion reads them without odr-use, so an explicit capture is unused there (clang:
+      `-Wunused-lambda-capture`, "not required to be captured"). fn is not named in either body, so it is never
+      captured.
+- [x] `noexcept` on the approved list (Q4) and the three qualified calls, with a static_assert on `noexcept` for
       each function of the list in `tests/test_deriv.cpp`
-- [ ] The lint on clang-cl, with no finding
-- [ ] The GCC test gate
-- [ ] The docs build (`numerixx_docs`), with no warning
-- [ ] The five toolchains
+      Evidence: bd4f3ac; the eight static_asserts failed to compile before the header's change (GCC 16, "static
+      assertion failed" at each) and pass after it.
+- [x] The lint on clang-cl, with no finding
+      Evidence: `lint` before each of the three header commits, and `lint_full` at f5b4e1b: exit 0, no finding.
+- [x] The GCC test gate
+      Evidence at f5b4e1b: "100% tests passed out of 74".
+- [x] The docs build (`numerixx_docs`), with no warning
+      Evidence at f5b4e1b: "build succeeded.", no Doxygen or Sphinx warning.
+- [x] The five toolchains
+      Evidence: `sh .planning/scripts/check-toolchains.sh numerixx_tests` at f5b4e1b: gcc, clang, emscripten, cl and
+      clang-cl each "pass (100% tests passed out of 1)", Debug builds with the asserts on. The boundary check of the
+      header's diff against 4a12dc0 passed: its 40 hunks lie in the include list and the `detail` blocks.
 - [ ] The user's approval
 
 **Step 3. `ridders()` in its new form** (D-01 to D-05)

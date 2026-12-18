@@ -154,6 +154,23 @@ module (the library, real types, the general test rules) is in `docs/design.md`;
   as `detail::second_difference` serves `Central<2>` for f'' and the f'' Ridders levels. Their arithmetic is split from
   the evaluation (`difference_of`, `second_difference_of`), so that the forward levels, which have fn(x) already, use
   the same checks.
+- **The internal contracts of `detail`** (Phase 10.2, Step 2; the call sites and the user's answers are in
+  `docs/deriv/PHASE10.2_API.md`, The findings, Q4 and Q5). Three documented preconditions are asserted, since only a
+  mistake in this header can break them: `saturating_quotient(a, b)` asserts a >= 0 and b > 0, `product_fits(a, b)`
+  b >= 1, and `divide_by_powers(a, dh, h)` dh > 0. No input of a public call reaches them with the condition false,
+  because every caller divides a non-negative rounding error, distance or magnitude by a step that is positive:
+  `derivative_with_step` refuses a step that is not positive and finite before a stencil runs, `check_step` refuses
+  h <= 0 and coinciding points before a Ridders level, a difference reaches the floor only after its values were
+  checked finite, and `product_fits` is called only with b > 1 or with a weight's magnitude, an integer >= 1. No
+  caller also checks what a function asserts (B9). The integer-only functions (`name(error)`, `valid_central`,
+  `valid_one_sided`, `holds_integers`, `coarse`, `factorial`, `largest_node`, `reach`) are `noexcept`: they call no fn
+  and no operation of T, so they cannot throw; `holds_integers` and `factorial` have narrow contracts but run only in
+  constant evaluation (Q4), and `tests/test_deriv.cpp` pins each `noexcept` with a static_assert. Aggregates are
+  built by designated initialisers that name every member, an empty `abs_error` as `std::nullopt`. An error
+  propagates by `transform` (where the success path only wraps the value) or `and_then` (where a quotient can still
+  overflow), with fn called before each chain and never captured. The folds are `std::ranges::fold_left`, the stencil's
+  check of neighbouring points is `std::ranges::adjacent_find`, and `check_step` keeps its loop, with a comment on why
+  it ends (Q5).
 
 ## A derivative as a callable (`derivative_of`)
 
