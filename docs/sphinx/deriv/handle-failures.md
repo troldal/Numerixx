@@ -16,8 +16,8 @@ to test for success rather than for a particular error. The failure's `reason` i
   smaller steps, and fail only when no step they try avoids the bad points. The usual cause is a point outside `fn`'s
   domain: use a one-sided method there ([Near the edge of a domain](one-sided.md)).
 - {cpp:enumerator}`nxx::deriv::error::invalid_argument`: the call was refused before `fn` was called. `x` was not
-  finite, a step you gave was not positive and finite, or the step was below the resolution of `x`: the method's points
-  round to the same number, as they do for $h = 10^{-300}$ at 1.
+  finite, or the step was not usable: not positive and finite, too large for `x`, or below its resolution, where the
+  method's points round to the same number, as they do for $h = 10^{-300}$ at 1.
 - {cpp:enumerator}`nxx::deriv::error::not_converged`: a Ridders method reached only an estimate that it does not
   trust. The failure's `best` holds that estimate ([A result that is not accurate
   enough](#a-result-that-is-not-accurate-enough)).

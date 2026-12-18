@@ -8,7 +8,7 @@ idea of where the root is, and an interval that is too narrow fails with `no_sig
 
 `search` evaluates `fn` at the guess, then at points on both sides of it, each pair farther from the guess than the
 last. It stops as soon as `fn`'s sign differs from its sign at the guess, and returns the narrowest bracket that shows
-the change. For $x^3 - 2x - 5$, from the guess 0 (the examples write `rt` for `nxx::roots`):
+the change. For $x^3 - 2x - 5$, from the guess 0:
 
 ```{literalinclude} ../examples/roots_find_a_bracket.cpp
 :start-after: // <search>
@@ -22,8 +22,7 @@ the change. For $x^3 - 2x - 5$, from the guess 0 (the examples write `rt` for `n
 :end-before: )";
 ```
 
-The search took 27 evaluations to find this bracket, which holds the root at 2.0946. It need not be tight: the solve
-that follows narrows it.
+The search took 27 evaluations to find this bracket, which holds the root at 2.0946. The solve that follows narrows it.
 
 ## Search, then solve
 
@@ -44,10 +43,11 @@ Numerixx](../basics.md#composing-steps)). Here the chain prints the root and its
 
 ## Choosing the guess
 
-The guess sets the scale of the search: its first points lie a small fraction of the guess's magnitude away from it.
-From a guess of 300, a temperature in kelvin, the search tries 294 and 306, then 291 and 309, then 286.5 and 313.5. So
-start from a guess at the scale of the root: a guess far smaller than the root's scale may run out of steps before it
-gets there. Write the guess in the type you want, `0.0` and not `0` ([Real types](../basics.md#real-types)).
+The guess sets the scale of the search: its first points lie a small fraction of the guess's magnitude away from it
+(0.02 away from a guess of 0). From a guess of 300, a temperature in kelvin, the search tries 294 and 306, then 291 and
+309, then 286.5 and 313.5. So start from a guess at the scale of the root: a guess far smaller than the root's scale may
+run out of steps before it gets there. Write the guess in the type you want, `0.0` and not `0` ([Real
+types](../basics.md#real-types)).
 
 ## What a search cannot find
 
@@ -57,10 +57,10 @@ gets there. Write the guess in the type you want, `0.0` and not `0` ([Real types
 - two roots within one step of each other, where `fn` changes sign twice between two points it tries;
 - a root beyond a region where `fn` is not finite, on the same side.
 
-When it finds no sign change it returns {cpp:enumerator}`nxx::roots::error::no_sign_change`: try another guess, or check
-that `fn` changes sign at all. A pole changes sign like a root, and `search` brackets it as one ([Handle
-failures](handle-failures.md#check-for-a-pole)). Where `fn` is defined on part of the line only, see [Solve on a
-restricted domain](restricted-domain.md).
+When it finds no sign change it returns {cpp:enumerator}`nxx::roots::error::no_sign_change`: try another guess ([Handle
+failures](handle-failures.md#what-each-error-means)). A pole can change sign like a root, and `search` then brackets it
+as one ([Handle failures](handle-failures.md#check-for-a-pole)). Where `fn` is defined on part of the line only, see
+[Solve on a restricted domain](restricted-domain.md).
 
 The program needs:
 

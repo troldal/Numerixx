@@ -24,9 +24,9 @@ zero, and falls back on bisection when that step would leave the bracket or shri
              :math:`x^2 - 2` over :math:`[1, 2]`.
 ```
 
-In the figure, bisection's line is straight, whatever $f$ is: 52 evaluations for the full precision of a `double`.
-Brent's method gains many digits per step once the bracket is small, and needs 9; its sixth lands next to the end it
-replaces and narrows the bracket little, but the next makes up for it.
+In the figure, bisection's line is straight, whatever $f$ is: here 52 evaluations for the full precision of a
+`double`. Brent's method gains many digits per step once the bracket is small, and needs 9. Its sixth evaluation falls
+close to an end of the bracket and narrows it little; the seventh makes up for it.
 
 Here is Brent's method on that problem; the examples write `rt` for `nxx::roots`:
 
@@ -42,14 +42,14 @@ Here is Brent's method on that problem; the examples write `rt` for `nxx::roots`
 :end-before: )";
 ```
 
-The root is $\sqrt 2$ to within one unit in the last place. If the bracket holds several roots you get one of them, and
-a *pole*, where $f$ grows without bound, changes sign like a root ([Handle
+The root is $\sqrt 2$ to within one unit in its last digit. If the bracket holds several roots you get one of them,
+and a *pole*, where $f$ grows without bound, can change sign like a root ([Handle
 failures](handle-failures.md#check-for-a-pole)).
 
 Often you know only roughly where the root is: start from a *guess* with an *open method*, such as Newton's method,
 which also needs $f'$. Near a root it is very fast; far from one it can wander. Numerixx's open methods finish inside
-the first sign change their steps cross, so a root they return carries the same guarantee. Unlike a bracketing method
-they can fail, and the sign change they find need not be the one nearest your guess.
+the first bracket their points form, so a root they return carries the same guarantee. They can fail to converge, and
+may find a sign change far from your guess.
 
 With neither a bracket nor a good guess, `search` looks outward from a rough guess until $f$ changes sign, and returns
 that bracket ([Find a bracket](find-a-bracket.md)).
@@ -61,9 +61,9 @@ type ([Working with Numerixx](../basics.md#real-types)).
 
 A solve returns a `std::expected`: a root, or a `Failure` that says why there is none ([Handle
 failures](handle-failures.md)). The root has two members: `value`, and `abs_error`, a *bound* on its distance to a
-point where $f$, *as your program computes it*, changes sign. With the default tolerances the bound is a few units in
-the last place: for a `double`, a relative error of at most about $10^{-15}$. Where `fn` is exactly 0, `abs_error` is
-the tolerance there, not 0.
+point where $f$, *as your program computes it*, changes sign. With the default tolerances, the bound for a `double` is
+a relative error of at most about $10^{-15}$. Where `fn` is exactly 0, `abs_error` is the tolerance there ([Set
+tolerances](tolerances.md)), not 0.
 
 Rounding in `fn` moves its sign change away from the exact root, by about `fn`'s rounding error divided by $|f'|$,
 which no method can see. Where the terms of $f$ cancel near the root, the shift can be far larger than the bound, as
@@ -78,8 +78,8 @@ for $(x - 1)^3$ written out:
              Horner's rule and as a product, in units of :math:`10^{-16}`.
 ```
 
-The product's values lie on one smooth curve through 0 at 1. The written-out form's values are 0 or a few multiples of
-$1.1 \times 10^{-16}$ of either sign, changing sign 31 times in the figure: the terms near 1 cancel, and their rounding
+In the figure the product's values form one smooth curve through 0 at 1; the written-out form's are 0 or a few
+multiples of $1.1 \times 10^{-16}$ of either sign, and change sign 31 times: the terms near 1 cancel, and their rounding
 outweighs $(x - 1)^3$ within about $7 \times 10^{-6}$ of 1. Brent's method on each, over $[0, 3]$:
 
 ```{literalinclude} ../examples/roots_overview.cpp

@@ -14,8 +14,8 @@ returns. The default `abs_tol` is the type's smallest positive number, and the d
 epsilon (the gap between 1 and the next number of the type).
 
 You pass tolerances as a {cpp:struct}`nxx::roots::Criteria`, usually as a braced list after the start, such as
-`{.abs_tol = 1e-12}` (the examples write `rt` for `nxx::roots`). The list converts to the type of the start, so the
-same `double` values work for a multiprecision type.
+`{.abs_tol = 1e-12}`. The list converts to the type of the start, so the same `double` values work for a
+multiprecision type.
 
 ```{note}
 The defaults are also the minimum: a smaller tolerance gives the default result. A negative tolerance, or one that is
@@ -41,15 +41,15 @@ evaluations, almost all spent getting near zero. If a distance of $10^{-12}$ fro
 ```
 
 With `abs_tol = 1e-12` the same solve takes 41 evaluations. The result is within $2 \times 10^{-12}$ of the root, which
-for a root at $10^{-300}$ says only that it is near zero.
+for a root at $10^{-300}$ says only that it is near zero: Brent's method returns 0 there.
 
 How far a method walks depends on `fn`. Brent's method reaches the root of $x - 10^{-300}$ in 3 evaluations, but on a
-function that jumps at 0 it walks as bisection does: 1076 evaluations in $[-1, 2]$, where
-{cpp:struct}`nxx::roots::AndersonBjorck` takes 51. In a multiprecision type the walk is far longer, about
-$2 \times 10^9$ halvings in `cpp_bin_float_50`, so set `abs_tol` there whenever a root may lie near zero. From a
-*guess*, a starting point, Newton's method on $x^3$, whose root 0 is a [multiple
-root](choose-a-method.md#multiple-roots), gives {cpp:enumerator}`nxx::roots::error::not_converged` with the default
-`abs_tol`; setting `abs_tol` fixes that too.
+function that jumps from $-1$ to 1 at 0 it walks as bisection does: 1076 evaluations in $[-1, 2]$, where
+{cpp:struct}`nxx::roots::AndersonBjorck` takes 51. In a multiprecision type that walk is far longer, about
+$2 \times 10^9$ halvings in `cpp_bin_float_50`: set `abs_tol` there wherever `fn` may change sign at 0, as here. From a
+*guess* (a starting point), Newton's method on $x^3$, whose root 0 is a [multiple
+root](choose-a-method.md#multiple-roots), gives {cpp:enumerator}`nxx::roots::error::not_converged` unless you set
+`abs_tol`.
 
 ```{note}
 A root at exactly 0, where your function returns exactly 0, is found at once: a bracket that contains 0 inside it is

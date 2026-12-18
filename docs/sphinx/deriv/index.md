@@ -87,10 +87,11 @@ derivative ([Pass a derivative as a function](derivative-of.md)).
 
 A call returns a `std::expected`. On success it holds an {cpp:struct}`nxx::deriv::Estimate` with two members: `value`,
 the derivative, and `abs_error`, a `std::optional` estimate of its error, not a bound. The Ridders methods fill it; the
-stencils leave it empty. On failure it holds a {cpp:struct}`nxx::deriv::Failure`, whose `reason` is `non_finite` (for
-instance, `fn` returned NaN where a method needed a value), `invalid_argument` or `not_converged` ([Handle
-failures](handle-failures.md)). Only a non-finite value of `fn` is detected; a finite but wrong value gives a wrong
-derivative, without an error. [Working with Numerixx](../basics.md#what-a-result-holds) says how to read a result.
+stencils leave it empty. On failure it holds a {cpp:struct}`nxx::deriv::Failure`, whose `reason` is `non_finite`,
+`invalid_argument` or `not_converged` ([Handle failures](handle-failures.md)); `non_finite` is, for instance, `fn`
+returning NaN where a method needed a value. Only a non-finite value of `fn` is detected; a finite but wrong value gives
+a wrong derivative, without an error. [Working with Numerixx](../basics.md#what-a-result-holds) says how to read a
+result.
 
 ## Tutorial
 

@@ -69,12 +69,12 @@ int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-com
     // </react>
 
     // <observe>
-    int steps = 0;
-    auto const watch = [&steps](rt::Step<double> const &s) {
-        if (++steps <= 6) std::println("step {}: x = {}", steps, s.point);
+    int points = 0;
+    auto const watch = [&points](rt::Step<double> const &s) {
+        if (++points <= 6) std::println("point {}: x = {}", points, s.point);
     };
     auto const n = rt::solve<rt::Newton>(rt::observer(watch), fdf, 0.0);
-    if (!n) std::println("{} after {} steps", n.error(), steps);
+    if (!n) std::println("{} after {} points", n.error(), points);
     // </observe>
 
     // <pole>
@@ -89,13 +89,13 @@ int main(int /*argc*/, char **argv) // NOLINT(readability-function-cognitive-com
 x = -1.7692923542386314
 )";
     constexpr std::string_view observe_output = R"(
-step 1: x = 0
-step 2: x = 1
-step 3: x = 0
-step 4: x = 1
-step 5: x = 0
-step 6: x = 1
-not_converged after 213 steps
+point 1: x = 0
+point 2: x = 1
+point 3: x = 0
+point 4: x = 1
+point 5: x = 0
+point 6: x = 1
+not_converged after 213 points
 )";
     constexpr std::string_view pole_output = R"(
 0.33333333333333309 is a pole, not a root
@@ -125,7 +125,7 @@ not_converged after 213 steps
     };
     auto const observed = rt::solve<rt::Newton>(rt::observer(check), counted, 0.0);
     if (!(!observed && observed.error().reason == rt::error::not_converged && cycle && reports == 213 && calls == 213
-          && steps == 213 && n == alone))
+          && points == 213 && n == alone))
         return 12;
     // The recovered root -1.769292354238631415 (mpmath) within abs_error + c: fn's rounding near the root (x * x,
     // * x; - 2 and + 2 exact) about 8e-16 over |f'| = 7.4, 1.1e-16, plus half an ulp of the root, 1.1e-16.
@@ -180,5 +180,35 @@ not_converged after 213 steps
           == std::unexpected(rt::Failure<double>{.reason = rt::error::non_finite,
                                                  .best = rt::Root<double>{.value = 0.5, .abs_error = 0.5}})))
         return 13;
+
+    // When best is filled. "In a bracket, after any failure but no_sign_change, invalid_argument and fn not finite at
+    // an end": Brent on 1/x - 1 over [0, 2], where 1/0 - 1 is infinite at the lower end, fails with non_finite and an
+    // empty best (no_sign_change and invalid_argument are checked by roots_kepler.cpp, check 5, and
+    // roots_tolerances.cpp, check 16).
+    auto const at_end = rt::solve<rt::Brent>([](double t) { return 1.0 / t - 1.0; }, rt::Bracket{0.0, 2.0});
+    if (!(at_end == std::unexpected(rt::Failure<double>{.reason = rt::error::non_finite, .best = std::nullopt})))
+        return 14;
+    // "From a guess, once two points showed one": the Newton cycle above never shows a sign change (fn > 0 at every
+    // point), so its failure holds no best.
+    if (!(!alone && !alone.error().best)) return 15;
+    // A guess whose steps do show one: Newton from 0 on the hole above, with the slope 1/2 (exact is 1). Worked by
+    // hand: fn(0) = -0.5, so the step from 0 is 0.5 / 0.5 = 1, where fn is 0.5 > 0: 0 and 1 bracket a sign change, and
+    // the solve goes on inside [0, 1] until a point falls in the hole and gives non_finite. Its best is then a point
+    // of [0, 1] with a bound of at most the width, 1, that covers the distance to the sign change, which lies in the
+    // hole around 0.5; the bound is checked against 0.5, the hole's centre, as no tighter place is known.
+    auto const hole_fdf = [&hole](double t) { return std::pair{hole(t), 0.5}; };
+    auto const from_guess = rt::solve<rt::Newton>(hole_fdf, 0.0);
+    if (from_guess || from_guess.error().reason != rt::error::non_finite || !from_guess.error().best) return 16;
+    rt::Root<double> const best = *from_guess.error().best;
+    bool const in_bracket = best.value >= 0.0 && best.value <= 1.0;
+    if (!(in_bracket && best.abs_error <= 1.0 && best.abs_error >= std::abs(best.value - 0.5))) return 16;
+    // The note: "A point that lands exactly on a pole, where fn is infinite, gives non_finite instead of a result."
+    // Bisection on 1/(x - 0.5) over [0, 1]: fn is -2 at 0 and 2 at 1, the midpoint 0.5 is exact and lands on the
+    // pole, where 1/0 is infinite; the best is the midpoint with its distance to either end, 0.5, as in check 13.
+    auto const on_pole = rt::solve<rt::Bisection>([](double t) { return 1.0 / (t - 0.5); }, rt::Bracket{0.0, 1.0});
+    if (!(on_pole
+          == std::unexpected(rt::Failure<double>{.reason = rt::error::non_finite,
+                                                 .best = rt::Root<double>{.value = 0.5, .abs_error = 0.5}})))
+        return 17;
     return 0;
 }

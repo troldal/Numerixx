@@ -30,7 +30,7 @@ reason here. "Holds" is the theory the page keeps; the rest is the book's.
 | `choose-a-method.md` | From what you have to a method; measure on your own `fn` | 734 | 520 | Interpolation against halving in a sentence; the two worst cases in the table's rows; multiplicity, defined; a numerical derivative's cost | The orders of convergence, Toms748's algorithm, the teaching methods' stalls |
 | `tolerances.md` | When the defaults are wrong: a root near 0, fewer digits for less work | 771 | 520 | $\text{tol}(x)$ and the stop test; the defaults (full precision, no scale assumed); the walk to 0 and `abs_tol`; `rel_tol` | Brent's own tolerance; why interpolation lands on a line's root at once |
 | `find-a-bracket.md` | Neither a bracket nor a good guess: `search`, then solve | 511 | 380 | The search starts at the guess's scale; what it cannot find | Nothing |
-| `restricted-domain.md` | Keep a solve inside `fn`'s domain | 772 | 560 | NaN as the signal; a bracketing method stays inside, an open one can step out; a failed numerical derivative is a bisection step in a bracket and `not_converged` from a guess; `Forward<2>` only where `fn` is tame near the edge | The stencil's error near an edge (the deriv chapter and the book) |
+| `restricted-domain.md` | Keep a solve inside `fn`'s domain | 772 | 560 | NaN as the signal; a bracketing method stays inside, an open one can step out; a failed numerical derivative is a bisection step in a bracket and `not_converged` from a guess; a one-sided difference does not fail at the edge, but is far off there; whether a solve from a guess then works depends on the side of the root the guess lies on; a bracket is the safeguard | The stencil's error near an edge (the deriv chapter and the book) |
 | `derivatives.md` | Give $f'$ and $f''$ to Newton's and Halley's methods: from `fn`, separately, numerically, from a bracket or a guess | 568 | 420 | Halley's curvature in a clause; 3 and 6 calls per point for the numerical forms; the bound never depends on the derivative | Orders of convergence; why a failed derivative is stored as 0 |
 | `other-types.md` | `float`, `long double`, Boost.Multiprecision: the type comes from the start; what changes | 528 | 350 | The open methods' cap grows with the type's bits | Nothing |
 | `handle-failures.md` | What each error means and what to try; recover with `or_else`; watch the steps; tell a pole from a root | 697 | 610 (was 560; After Phase 10.1) | The three errors; the observer; the pole test and when it lies | Why Newton's method cycles |
@@ -52,7 +52,7 @@ Per page, what changes beyond wording:
   LaTeX builder uses it only as the root document's contents title, and its writer drops it elsewhere. The overview
   and the tutorial are the pages that name the alias `rt`.
 - **`tutorial.md`.** The roadmap to one sentence. "Checking the result" to about 170 words: the two-double reference
-  and its reason, the actual error within `abs_error` give or take $2 \times 10^{-16}$ from `std::sin`'s rounding,
+  and its reason, the actual error within `abs_error` give or take $2 \times 10^{-16}$ from the rounding in `kepler`,
   the residual in one sentence; the residual's bound and the platform sentences go to the program's comment, where
   they already are. "From a guess": "both elements `double`" as a clause with a link to `derivatives.md`, which
   keeps the `int` pitfall (its `static_assert` stays in `roots_kepler.cpp`).
@@ -71,10 +71,12 @@ Per page, what changes beyond wording:
   `basics.md`; the touches-zero bullet a link.
 - **`restricted-domain.md`.** Three sections kept, cut inside (the user's decision): the two opening paragraphs
   become one; the van der Waals note one sentence; "Prefer a bracket" loses what the overview says; "A numerical
-  derivative near the edge" keeps the `<stencil>` and `<one-sided>` blocks and says once, qualified, that `Forward<2>`
-  works where `fn` is tame near the edge, as $\ln(x / 10^{-12})$ is, and fails where it is not, as $\sqrt x$ is: the
-  asserted counter-case, one sentence, and a bracket as the safeguard. Its anchor stays (deriv's `one-sided.md`,
-  `handle-failures.md` and `derivatives.md` link to it).
+  derivative near the edge" keeps the `<stencil>` and `<one-sided>` blocks and says once that a one-sided difference
+  does not fail at the edge, but is far off there; whether a solve from a guess then works depends on the side of the
+  root the guess lies on; a bracket is the safeguard. The asserted cases are $\ln(x / 10^{-12})$ and
+  $\sqrt x - 10^{-6}$, each from a guess below its root and from one above it (changed in stage 5:
+  `reviews/P10-decision.md`, U3 (A) and N1; the sentence before it, "works where `fn` is tame near the edge", gave the
+  wrong reason). Its anchor stays (deriv's `one-sided.md`, `handle-failures.md` and `derivatives.md` link to it).
 - **`derivatives.md`.** Phase 9's U4 (d): the `<numerical>` block shows both forms, in the bracket and from the guess
   2, with both counts (21 and 18, asserted already). The `int` pitfall and the "exactly the type" rule live here,
   with a link to `basics.md` for the why; `other-types.md` and `tutorial.md` link. The Halley sentence stays (6 calls
@@ -269,17 +271,16 @@ What follows:
 
 - **Budgets (D-07).** `handle-failures.md` from 560 to 610 and `index.md` from 650 to 675: the words Phase 10.1 and
   b30f213 added. Every other page keeps its target of 2026-11-11, and any other overrun needs the editor's one-line
-  reason here. The total is about 5,515. One overrun stands after the edit:
-
-  `index.md` over by 10: the overview defines pole and evaluation at first use and links to the failures, beside the
-  what-to-see sentences of its two figures.
+  reason here. The total is about 5,515. No overrun stands after the review round: the reason line that stood here
+  after the edit, for the overview's 10 words over its budget, went with the cuts of stage 5
+  (`reviews/P10-decision.md`, U4 (a) and C9), which bring the overview within its 675.
 - **The program (D-02).** `roots_handle_failures.cpp` gains an unshown check of a bracketed failure whose `best` is
   filled, its point and its bound against an independent value. The page keeps its sentence and gets no new block.
 - **Claims no shown example makes (D-03).** `invalid_argument` for a start that is not finite, and `invalid_step` for
   any other reason a method of one's own returns, are checked by `docs-reviewer` in stage 5 against
   `include/numerixx/roots.hpp` and `tests/test_roots_*.cpp`, with no program change.
 - **The reader's tasks (D-04).** In task 4 the reader also says what the failure holds and why its `best` is empty
-  (no bracket from a guess).
+  (no two points had shown a sign change).
 - **Outside the chapter (D-05, D-06).** The paragraphs Phase 10.1 changed on `basics.md` and on deriv's
   `handle-failures.md`, `step.md`, `index.md`, `derivative-of.md` and `reference.md` are edited in stage 4 and
   reviewed in stage 5, the diff from 41db947 only. `basics.md` gets no budget. Quadrature's go to Phase 11.
@@ -291,7 +292,9 @@ where the plan's probe said 41, and `roots_cancellation.cpp` asserts both; (2) t
 sixth evaluation, asserted by `roots_closing_in.cpp`; (3) `other-types.md` says how far a `float` `fn` on a `double`
 bracket lands from the root and that `abs_error` still reports a `double`'s bound, both asserted by
 `roots_other_types.cpp`; (4) `handle-failures.md` shows the cycle by an observed run, whose output its program compares;
-(5) `restricted-domain.md` makes the one-sided claim once, qualified, with the counter-case of $\sqrt x$, asserted; (6)
+(5) `restricted-domain.md` makes the one-sided claim once, with the counter-case of $\sqrt x$, asserted; the claim is
+now (stage 5, N1) that a one-sided difference does not fail at the edge, but is far off there; whether a solve from a
+guess then works depends on the side of the root the guess lies on; a bracket is the safeguard; (6)
 `tolerances.md` states the stop test as the comment of `Criteria` does, so nothing changed; (7) the tutorial kept the
 sentence on platforms against the plan, now cut; (8) `tolerances.md` said that a larger `rel_tol` saves little for the
 interpolating methods, which no program asserts, now cut; (9) `tolerances.md` typed a whole `solve` call in the text,
@@ -339,8 +342,36 @@ interpolating methods once a program asserts a count; `tutorial.md`, `restricted
 stand at their budgets, so an addition there needs a cut. Prose words by `count_words.py` (inline code and formulas as
 one word each): index 685 of 675, tutorial 620 of 620, choose-a-method 515 of 520, tolerances 519 of 520, find-a-bracket
 379 of 380, restricted-domain 560 of 560, derivatives 419 of 420, other-types 302 of 350, handle-failures 593 of 610,
-method-of-your-own 650 of 650, costs 209 of 210. The reason line of `index.md` stands in the plan (After Phase 10.1),
-and the rest are within budget.
+method-of-your-own 650 of 650, costs 209 of 210. The reason line of `index.md` stood in the plan (After Phase 10.1)
+until stage 5, and the rest are within budget.
+
+## Stage 5: the decisions
+
+The decision letter is `reviews/P10-decision.md`; the user approved it on 2026-12-18, U1 to U7 all as recommended. What
+it changes in this plan (U4): the reason line of the overview goes (After Phase 10.1); the reason in reader task 4 is
+"no two points had shown a sign change"; the tutorial's bullet says "from the rounding in `kepler`"; and the claim on
+the one-sided difference is corrected in its three places (the Holds cell and the bullet of `restricted-domain.md`,
+point (5) of "Stage 4: the edit"), with the `<one-sided>` block kept (U3, option A). No budget is raised.
+
+The open points of "Stage 4: the edit", each decided in the letter's section of that name:
+
+- "213 steps" against 212 steps: the program's output says "points" (G2); no page text changes.
+- No example asserts `invalid_step`: no program; the header, the tests and a probe carry it (D-03 stands).
+- "Diverged", carried only by the header and the tests: the entry of `not_converged` no longer says that a divergence
+  runs out of steps (G6); the test carries the rest.
+- `non_finite` for a point exactly on a pole: the note stays, and `roots_handle_failures.cpp` gains an unshown check
+  (C2).
+- `invalid_argument` for a bracket end or a guess that is not finite: no program (D-03 stands).
+- A guess far smaller than the root's scale may run out of steps: no change; it is the header's sentence.
+- How to use `best`: `handle-failures.md` says when `best` is filled, what type it is and to compare its `abs_error`
+  with the accuracy needed (G3). No new block (D-02 stands); the program's check of a filled `best` is the evidence,
+  with three new unshown checks.
+- `reference.md` says "the concepts below": it names the two concepts (G5).
+- `derivatives.md` types the call of the numerical $f''$ in the text: stays (C12).
+- `costs.md` says "fused arithmetic": stays; the linked section of `basics.md` uses the same words (U5 (c)).
+- What a larger `rel_tol` saves for the interpolating methods: stays out; no program asserts a count.
+- The three pages at their budgets: with the letter's sentences they count 580 (`tutorial.md`), 557
+  (`restricted-domain.md`) and 641 (`method-of-your-own.md`); the revision's own counts go in `reviews/P10-response.md`.
 
 ## Steps
 

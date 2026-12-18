@@ -8,12 +8,14 @@
 #include <numerixx/deriv.hpp>
 #include <numerixx/roots.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <expected>
 #include <limits>
 #include <numbers>
 #include <print>
+#include <ranges>
 #include <tuple>
 
 namespace {
@@ -113,28 +115,46 @@ int main()
     // is exact near 1 and each product keeps its sign) + 0 (the root 1 is a double); 1/x - 1: 1.2e-16 + 1.1e-16.
     // A numerical derivative leaves the bound alone (the bound never depends on the derivative).
     int failures = 0;
-    row(failures, "x^2 - 2", square, {.lower = 1.0, .upper = 2.0}, std::numbers::sqrt2, 2e-16,
-        {52, 9, 9, 9, 12, 11, 20, 8, 6, 24});
-    row(failures, "x^3 - 2x - 5", wallis, {.lower = 2.0, .upper = 3.0}, 2.0945514815423265915, 4.3e-16,
-        {51, 8, 9, 9, 14, 10, 23, 7, 6, 21});
-    row(failures, "x^20 - 1", x20, {.lower = 0.0, .upper = 5.0}, 1.0, 2.2e-16,
-        {55, 19, 21, 30, 18, 30, 45, 11, 11, 33});
-    row(failures, "(x - 1)^3", triple, {.lower = 0.0, .upper = 3.0}, 1.0, 0.0,
-        {54, 156, 149, 152, 86, 148, 145, 91, 54, 549});
-    row(failures, "1/x - 1", reciprocal, {.lower = 0.5, .upper = 3.0}, 1.0, 2.3e-16,
-        {54, 11, 6, 5, 12, 12, 25, 9, 6, 27});
+    constexpr std::array<int, 10> square_row{52, 9, 9, 9, 12, 11, 20, 8, 6, 24};
+    constexpr std::array<int, 10> wallis_row{51, 8, 9, 9, 14, 10, 23, 7, 6, 21};
+    constexpr std::array<int, 10> x20_row{55, 19, 21, 30, 18, 30, 45, 11, 11, 33};
+    constexpr std::array<int, 10> triple_row{54, 156, 149, 152, 86, 148, 145, 91, 54, 549};
+    constexpr std::array<int, 10> reciprocal_row{54, 11, 6, 5, 12, 12, 25, 9, 6, 27};
+    row(failures, "x^2 - 2", square, {.lower = 1.0, .upper = 2.0}, std::numbers::sqrt2, 2e-16, square_row);
+    row(failures, "x^3 - 2x - 5", wallis, {.lower = 2.0, .upper = 3.0}, 2.0945514815423265915, 4.3e-16, wallis_row);
+    row(failures, "x^20 - 1", x20, {.lower = 0.0, .upper = 5.0}, 1.0, 2.2e-16, x20_row);
+    row(failures, "(x - 1)^3", triple, {.lower = 0.0, .upper = 3.0}, 1.0, 0.0, triple_row);
+    row(failures, "1/x - 1", reciprocal, {.lower = 0.5, .upper = 3.0}, 1.0, 2.3e-16, reciprocal_row);
 
     // The guess table: x^2 - 2 from 1, by Newton, Halley, Secant, Steffensen, and Newton with derivative_of.
     double const s2 = std::numbers::sqrt2;
     expect(failures, calls_of<rt::Newton>(failures, square, 1.0, s2, 2e-16), 7, "Newton from 1");
     expect(failures, calls_of<rt::Halley>(failures, square, 1.0, s2, 2e-16), 5, "Halley from 1");
-    expect(failures, calls_of<rt::Secant>(failures, square, 1.0, s2, 2e-16), 9, "Secant from 1");
-    expect(failures, calls_of<rt::Steffensen>(failures, square, 1.0, s2, 2e-16), 10, "Steffensen from 1");
+    constexpr int secant_count = 9;
+    constexpr int steffensen_count = 10;
+    expect(failures, calls_of<rt::Secant>(failures, square, 1.0, s2, 2e-16), secant_count, "Secant from 1");
+    expect(failures, calls_of<rt::Steffensen>(failures, square, 1.0, s2, 2e-16), steffensen_count,
+           "Steffensen from 1");
     expect(failures, numerical_calls_of(failures, square, 1.0, s2, 2e-16), 21, "Newton with derivative_of from 1");
     // The footnote: on 1000 (x^2 - 2) from 1, Steffensen finds -sqrt(2) (docs/roots/PHASE6_API.md: 27 evaluations).
     // fn's rounding is 1000 times x^2 - 2's and so is |f'|, so c is the same as for x^2 - 2.
     auto const scaled = [](double x) { return 1000.0 * (x * x - 2.0); };
     expect(failures, calls_of<rt::Steffensen>(failures, scaled, 1.0, -s2, 2e-16), 27,
            "Steffensen on 1000 (x^2 - 2) from 1");
-    return failures == 0 ? 0 : 1;
+    if (failures != 0) return 1;
+
+    // The note on choose-a-method.md, from the cells the checks above pin: "Each [teaching method] is beaten on the
+    // costs table by a method that needs only fn's values, except Ridders' method on x^20 - 1: 18 evaluations, where
+    // Brent's method takes 19." On every row the fewest of Bisection, Brent, Toms748 and AndersonBjorck (columns 0
+    // to 3) is below Ridders, Illinois and RegulaFalsi (4 to 6), except Ridders on x^20 - 1, which is below all four;
+    // from the guess, Secant is below Steffensen.
+    auto const fewest = [](std::array<int, 10> const &cells) { return std::ranges::min(cells | std::views::take(4)); };
+    auto const beaten = [&](std::array<int, 10> const &cells, std::size_t i) { return fewest(cells) < cells[i]; };
+    bool const others_beaten = std::ranges::all_of(
+        std::array{square_row, wallis_row, triple_row, reciprocal_row},
+        [&](std::array<int, 10> const &cells) { return beaten(cells, 4) && beaten(cells, 5) && beaten(cells, 6); });
+    if (!(others_beaten && beaten(x20_row, 5) && beaten(x20_row, 6) && x20_row[4] < fewest(x20_row)
+          && x20_row[4] == 18 && x20_row[1] == 19 && secant_count < steffensen_count))
+        return 2;
+    return 0;
 }

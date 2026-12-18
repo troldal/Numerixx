@@ -153,5 +153,14 @@ abs_tol 1e-12:  9.095e-13 +- 9.1e-13
     if (!(rt::solve<rt::Brent>(square, rt::Bracket{.lower = 1.0, .upper = 2.0}, {.rel_tol = -1.0})
           == std::unexpected(rt::Failure<double>{.reason = rt::error::invalid_argument, .best = std::nullopt})))
         return 16;
+
+    // "Brent's method returns 0 there": on x - 1e-300 over [0, 1] with abs_tol = 1e-12, Brent's first point, the
+    // secant's 1e-300, is kept about tol = 1e-12 inside the end 0, where fn > 0; the bracket [0, about 1e-12] then
+    // meets the stop test, and of its ends 0 has the smaller |fn|. Whatever the point, the contract bounds it:
+    // abs_error <= 2 tol(0) = 2e-12, and x - 1e-300 is exact, so 1e-300 lies within abs_error of the value.
+    auto const brent_tol = rt::solve<rt::Brent>(tiny, rt::Bracket{0.0, 1.0}, {.abs_tol = 1e-12});
+    if (!brent_tol || !(brent_tol->value == 0.0 && brent_tol->abs_error <= 2e-12
+                        && std::abs(brent_tol->value - 1e-300) <= brent_tol->abs_error))
+        return 21;
     return 0;
 }

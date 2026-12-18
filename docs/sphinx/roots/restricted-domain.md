@@ -15,10 +15,9 @@ it fills:
 
 $$p(v) = \frac{RT}{v - b} - \frac{a}{v^2}$$
 
-Here $b$, the *co-volume*, is the volume of the molecules themselves, so no gas has $v \le b$; but the formula gives
+Here $b$, the *co-volume*, is the volume of the molecules themselves, so no gas has $v \le b$. The formula still gives
 finite pressures for $v < b$, and has a *pole* at $b$, where it grows without bound. To find the volume of carbon
-dioxide at 280 K and 4 MPa, solve $p(v) - 4\,\text{MPa} = 0$, with NaN for $v \le b$ (the examples write `rt` for
-`nxx::roots`):
+dioxide at 280 K and 4 MPa, solve $p(v) - 4\,\text{MPa} = 0$, which has one root here, with NaN for $v \le b$:
 
 ```{literalinclude} ../examples/roots_restricted_domain.cpp
 :start-after: // <nan>
@@ -32,19 +31,14 @@ dioxide at 280 K and 4 MPa, solve $p(v) - 4\,\text{MPa} = 0$, with NaN for $v \l
 :end-before: )";
 ```
 
-From $10^{-4}$ the search meets NaN on the lower side, finds no sign change towards the edge, and finds the root's
-bracket above, after 29 evaluations. Without the NaN, the same code brackets the pole at $b$, where the formula changes
-sign, and returns $v = b$: a volume no gas can have.
-
-```{note}
-Van der Waals' equation can have three roots at one pressure, and a search returns the first sign change it meets; at
-280 K and 4 MPa it has one.
-```
+From $10^{-4}$ the search meets NaN on the lower side and finds no sign change there; on the upper side it finds a
+*bracket*, an interval at whose ends `fn` has opposite signs, around the root, after 29 evaluations. Without the NaN,
+the same code brackets the pole at $b$, where the formula changes sign, and returns $v = b$: a volume no gas can have.
 
 ## Prefer a bracket
 
-A bracketing method never leaves its *bracket*, the interval at whose ends `fn` has opposite signs: once the bracket
-lies inside the domain, every point the method evaluates does too. Newton's method in a bracket is guarded the same
+A bracketing method never leaves its bracket: once the bracket lies inside the domain, every point the method
+evaluates does too. Newton's method in a bracket is guarded the same
 way: a step that would leave the bracket becomes a bisection step. An *open method*, one that steps from a guess, goes
 wherever its formula points, and the first value that is not finite ends the solve with
 {cpp:enumerator}`nxx::roots::error::non_finite`. Here is Newton's method on $\ln x - 1$, whose root is $e$, from the
@@ -86,8 +80,8 @@ $6 \times 10^{-6}$, reaches past 0:
 ```
 
 A one-sided difference, `nxx::deriv::Forward<2>`, evaluates `fn` only at $x$ and above it (`Backward<2>` is its
-mirror).
-It works where `fn` is tame near the edge, as $\ln(x / 10^{-12})$ is:
+mirror), so it does not fail. But its value here is millions of times too small, so Newton's first step is far too
+long. From below the root the step goes up across it, and the solve finishes between the two points:
 
 ```{literalinclude} ../examples/roots_restricted_domain.cpp
 :start-after: // <one-sided>
@@ -101,9 +95,8 @@ It works where `fn` is tame near the edge, as $\ln(x / 10^{-12})$ is:
 :end-before: )";
 ```
 
-Where `fn` changes fast near the edge, the difference can be far off, and Newton's step can leave the domain: on
-$\sqrt x - 10^{-6}$ from $2 \times 10^{-12}$ the solve fails with `non_finite`, while the same solve in the bracket
-$[0, 10^{-11}]$ converges.
+From a guess above the root the step goes down, out of the domain: from $2 \times 10^{-12}$ this solve fails with
+`non_finite`, and so does the one on $\sqrt x - 10^{-6}$. In a bracket both converge.
 
 The program needs:
 

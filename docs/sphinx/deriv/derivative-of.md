@@ -32,8 +32,8 @@ For a step of your own, pass `{.step = h}` after `fn`:
 :dedent:
 ```
 
-For Ridders' method `h` is the initial step. The braced `{.step = h}` is for a step of a built-in type;
-`Options<T>{.step = h}` works for every type, a multiprecision step included.
+For Ridders' method `h` is the initial step. Write `{.step = h}` for a step of a built-in type, and
+`Options<T>{.step = h}` for any other type, a multiprecision one included.
 
 ## Its copy of `fn`
 

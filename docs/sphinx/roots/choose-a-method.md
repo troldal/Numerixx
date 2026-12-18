@@ -20,8 +20,8 @@ a starting point.
 | A guess, and `fn`'s values only | {cpp:struct}`nxx::roots::Secant` | No derivative needed |
 | A guess far from the root, or none | {cpp:func}`nxx::roots::search`, then a bracketing method | See [Find a bracket](find-a-bracket.md) |
 
-Bisection takes the midpoint of the bracket; the other bracketing methods *interpolate*, fitting a line or curve through
-the points so far and stepping to its zero, which gains digits much faster on a smooth `fn`.
+Bisection takes the midpoint of the bracket; the other bracketing methods *interpolate* (fit a curve through the points
+so far and step to its zero), which gains digits much faster on a smooth `fn`.
 
 Newton's and Halley's methods take a bracket too, which then guards their steps ([Solve on a restricted
 domain](restricted-domain.md#prefer-a-bracket)). If `fn` gives only values, prefer Brent's method or the secant method
@@ -31,7 +31,8 @@ derivatives](derivatives.md#numerically)).
 ```{note}
 The other methods are for teaching: {cpp:struct}`nxx::roots::Ridders`, {cpp:struct}`nxx::roots::RegulaFalsi`,
 {cpp:struct}`nxx::roots::Illinois` and {cpp:struct}`nxx::roots::Steffensen`. Each is beaten on the
-[costs table](costs.md), except Ridders' method on $x^{20} - 1$: 18 evaluations, where Brent's method takes 19.
+[costs table](costs.md) by a method that needs only `fn`'s values, except Ridders' method on $x^{20} - 1$: 18
+evaluations, where Brent's method takes 19.
 ```
 
 ## Multiple roots
@@ -46,8 +47,7 @@ bracket shows it, and the methods find it only where `fn` happens to evaluate to
 
 ## Measure the cost on your own function
 
-The table is a guide; your own `fn` decides. To count evaluations, wrap `fn` in a lambda that increments a counter
-(the examples write `rt` for `nxx::roots`):
+The table is a guide; your own `fn` decides. To count evaluations, wrap `fn` in a lambda that increments a counter:
 
 ```{literalinclude} ../examples/roots_choose_a_method.cpp
 :start-after: // <count>

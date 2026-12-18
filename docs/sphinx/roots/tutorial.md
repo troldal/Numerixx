@@ -1,8 +1,8 @@
 # Solving Kepler's equation
 
 A planet moves around the sun on an ellipse, and its position at a given time follows from Kepler's equation, which
-has no solution in closed form. This tutorial solves it from a bracket with Brent's method, checks the result, tries a
-wrong bracket, and solves it again from a guess with Newton's method. [Roots of functions](index.md) gives the ideas.
+has no solution in closed form. This tutorial solves it with Brent's method, checks the result, and solves it again
+with Newton's method. [Roots of functions](index.md) gives the ideas.
 
 ## The equation
 
@@ -48,12 +48,12 @@ Pass the function and the bracket to {cpp:func}`nxx::roots::solve`, with Brent's
 
 `solve` returns a `std::expected`, so the code tests `r` before reading it ([Working with
 Numerixx](../basics.md#results)). The {cpp:struct}`nxx::roots::Root` holds `value`, the root, here
-$E \approx 1.49870113351785$, and `abs_error`, a bound on its distance to the point where `kepler`, as computed, changes
-sign. With the default tolerances that bound is a few units in the last place: here at most about $1.3 \times 10^{-15}$.
+$E \approx 1.49870113351785$, and `abs_error`, a bound on its distance to a sign change of `kepler` as computed, here at
+most about $1.3 \times 10^{-15}$.
 
 ## Checking the result
 
-For $e = 0.5$ and $M = 1$, $E$ is 1.4987011335178483140... (to 100 digits, from an independent program). The
+For $e = 0.5$ and $M = 1$, $E$ is 1.4987011335178483140... (from an independent program). The
 root's error lies in the last of a `double`'s 16 digits, where a reference rounded to a `double` would hide it, so the
 program keeps the reference as the nearest `double` and the rest:
 
@@ -71,7 +71,7 @@ Print the actual error, and put $E$ back into the equation:
 :dedent:
 ```
 
-The actual error is within `abs_error`, give or take about $2 \times 10^{-16}$ from the rounding of `std::sin`, which
+The actual error is within `abs_error`, give or take about $2 \times 10^{-16}$ from the rounding in `kepler`, which
 moves the computed $f$'s sign change: `abs_error` describes the function as computed. The residual, `kepler(E)`, is a
 few times $10^{-15}$ at most.
 
@@ -97,7 +97,7 @@ method starts from a guess, but it needs the derivative as well,
 $$f'(E) = 1 - e \cos E$$
 
 Return the value and the derivative together from one lambda, as a `std::pair` of two `double`s ([Give
-derivatives](derivatives.md) says why both must be `double`):
+derivatives](derivatives.md#from-fn-itself)):
 
 ```{literalinclude} ../examples/roots_kepler.cpp
 :start-after: // <newton>
@@ -105,9 +105,9 @@ derivatives](derivatives.md) says why both must be `double`):
 :dedent:
 ```
 
-Newton's method steps from the guess along the tangent of $f$, to where the tangent crosses zero. As soon as $f$ has
-opposite signs at two consecutive points, the root is bracketed, and the method finishes inside that bracket. So its
-result carries the same kind of bound as Brent's.
+Newton's method steps from the guess along the tangent of $f$, to where the tangent crosses zero. Once two points show
+a sign change, it finishes inside that bracket, so `abs_error` is a bound as before. It finds the same $E$, within its
+bound.
 
 ## Next
 

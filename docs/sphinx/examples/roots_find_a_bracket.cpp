@@ -93,5 +93,17 @@ int main(int /*argc*/, char **argv)
     (void)rt::search(positive, 300.0);
     std::vector<double> const first{300.0, 294.0, 306.0, 291.0, 309.0, 286.5, 313.5};
     if (!(tried.size() > first.size() && std::equal(first.begin(), first.end(), tried.begin()))) return 7;
+
+    // "0.02 away from a guess of 0": the header's first step is 1/50 at x0 = 0, so the second and third points the
+    // search evaluates are -1/50 and 1/50, each the double nearest 0.02 or its negation (a correctly rounded quotient,
+    // as the literal is). The bracket check above pins the later steps too, through 0.02 (3/2)^k.
+    std::vector<double> from_zero;
+    (void)rt::search(
+        [&from_zero](double x) {
+            from_zero.push_back(x);
+            return 1.0;
+        },
+        0.0);
+    if (!(from_zero.size() > 3 && from_zero[0] == 0.0 && from_zero[1] == -0.02 && from_zero[2] == 0.02)) return 8;
     return 0;
 }

@@ -15,6 +15,7 @@
 #include <cmath>
 #include <expected>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <print>
 #include <tuple>
@@ -25,7 +26,6 @@ namespace rt = nxx::roots;
 
 #include "printed.hpp"
 
-#include <limits>
 #include <vector>
 #include <string>
 #include <string_view>
@@ -247,13 +247,15 @@ Halley           2.0945514815423265 +- 8.9e-16, 5 evaluations
     if (!(docs::printed() == expected)) return 1;
 
     // Each check states what must hold, so that a NaN, which fails every comparison, fails it.
-    // "Each result lies within abs_error of Wallis's root": 2.0945514815423265915... (OEIS A007493); the cubic's
-    // rounding near the root, about 10 eps of its terms of up to 9 over |f'| = 11.2, moves its sign change by under
-    // 1e-15, below abs_error plus that.
+    // "All three find the root to the full precision of a double": each within abs_error + c of Wallis's root,
+    // 2.0945514815423265915... (OEIS A007493), with c as in roots_find_a_bracket.cpp: fn = (x * x - 2) * x - 5
+    // rounds by 4.4e-16, 2.2e-16 and 4.4e-16 at the values near 4.39, 2.39 and 5 (- 5 is exact); the first two carried
+    // through * x (2.09) make 9.2e-16 + 4.6e-16 + 4.4e-16 = 1.8e-15, over |f'| = 11.2 a shift of 1.6e-16, under
+    // 2e-16; plus half an ulp of the root for the reference in a double, 2.3e-16.
     double const wallis = 2.0945514815423265915;
     double const eps = std::numeric_limits<double>::epsilon();
     auto const near = [&](std::expected<rt::Root<double>, rt::Failure<double>> const &x) {
-        return x && std::abs(x->value - wallis) <= x->abs_error + 10.0 * eps * 9.0 / 11.2;
+        return x && std::abs(x->value - wallis) <= x->abs_error + 2e-16 + 2.3e-16;
     };
     auto const plain = [](double x) { return (x * x - 2.0) * x - 5.0; };
     // An observed run (not shown), for the checks on observation: Pegasus at a relative tolerance of 1e-6.
@@ -293,8 +295,9 @@ Halley           2.0945514815423265 +- 8.9e-16, 5 evaluations
         (void)rt::solve(m, rt::observer(record), plain, rt::Bracket{ .lower = 2.0, .upper = 3.0 }, c);
         return steps;
     };
-    // "With inside = 0, after nine evaluations its lower end is the double just below the root, and only the
-    // midpoint fallback narrows the bracket, by half, for the remaining 24": the report after 7 steps (2 + 7
+    // "With inside = 0 ... its lower end reaches the double just under the root, and only its own midpoint fallback
+    // narrows the bracket after that" (Pegasus's advance takes the midpoint where the bracket is too narrow for the
+    // margin or x is not inside), by half, for the remaining 24 of the 33 evaluations: the report after 7 steps (2 + 7
     // evaluations) has that lower end, fn negative there and positive at the next double; it never moves again, and
     // each of the 24 later reports is at most half as wide as the one before, plus one unit at the root (the last
     // halvings round: 5 units to 3).

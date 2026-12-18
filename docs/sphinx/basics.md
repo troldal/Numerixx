@@ -101,11 +101,12 @@ Here the first bracket holds the root of $x^2 - 2$ and the second does not:
 :end-before: )";
 ```
 
-After the test, read the result with `->` or `*`. In every module the error side is a `Failure`. It holds the error as
-its `reason`, a value of the module's own error enumeration, listed in its reference, and it formats as the reason's
-name, so you can print or log it directly, as the second line shows. A {cpp:struct}`nxx::roots::Failure` also holds
-the best point reached, where the solve had a bracket. A {cpp:struct}`nxx::quadrature::Failure` holds the best
-estimate, where a method with an error estimate ran out of work, and a {cpp:struct}`nxx::deriv::Failure` the estimate
+After the test, read the result with `->` or `*`. In every module a failed call holds a `Failure`. Its `reason` is a
+value of the module's own error enumeration, listed in its reference. A `Failure` formats as its reason's name, so you
+can print or log it directly, as the second line shows. It may also hold a `best`: in
+{cpp:struct}`nxx::roots::Failure`, a point of a bracket that the solve had checked before it failed ([Handle
+failures](roots/handle-failures.md#what-each-error-means)); in {cpp:struct}`nxx::quadrature::Failure`, the best
+estimate, where a method with an error estimate ran out of work; in {cpp:struct}`nxx::deriv::Failure`, the estimate
 that a Ridders method reached but does not trust.
 
 Numerixx itself never throws, with one exception: it allocates memory in a few places, and if the allocation fails,
@@ -214,9 +215,9 @@ is ambiguous and does not compile. Qualify the names, or use namespace aliases, 
 
 ## Threads and units
 
-No function of Numerixx keeps state between calls, so you can call any of them from several threads at once. The
-tables of nodes that `nxx::quadrature` builds for a type that has none at compile time, such as a multiprecision type,
-are built once, safely, at their first use, and never changed. What you pass must allow it too: `fn`, an observer, and
+No function of Numerixx keeps state that changes between calls, so you can call any of them from several threads at
+once. For a type without compile-time tables, such as a multiprecision type, `nxx::quadrature` builds its tables of
+nodes once, safely, at their first use, and never changes them. What you pass must allow it too: `fn`, an observer, and
 the type's arithmetic. A lambda that only reads what it captures is safe; one that counts its calls in a shared
 variable is not.
 

@@ -1,6 +1,8 @@
 // The program of docs/sphinx/roots/tutorial.md: Kepler's equation E - e sin E = M solved step by step. The page
-// shows the parts between the markers; main returns non-zero unless what the page says about the results holds,
-// checked against an independent reference.
+// shows the parts between the markers and quotes the failure's line, held in a raw string; main returns non-zero
+// unless the program prints that line and what the page says about the results holds, checked against an
+// independent reference. The other lines are described by the bounds main asserts: their last digits depend on the
+// platform's std::sin.
 
 // clang-format off
 // <includes>
@@ -13,6 +15,8 @@
 namespace rt = nxx::roots;
 // </includes>
 // clang-format on
+
+#include "printed.hpp"
 
 #include <expected>
 #include <limits>
@@ -29,8 +33,10 @@ namespace {
 
 } // namespace
 
-int main()
+int main(int /*argc*/, char **argv)
 {
+    if (!docs::capture(argv)) return 100;
+
     // E for e = 0.5, M = 1: mpmath's findroot at 100 digits, and the Bessel series E = M + sum 2/n J_n(n e) sin(n M)
     // as a second, independent computation (they agree to 1e-101). Held as two doubles, reference + below, so that
     // the printed error is not rounded to 0: reference is the nearest double, below the rest (-7.99e-17).
@@ -79,6 +85,12 @@ int main()
     if (n) std::println("Newton: E = {:.17g} +- {:.1e}", n->value, n->abs_error);
     // </newton>
     // clang-format on
+
+    // The line the page quotes, "no root: no_sign_change", among what the program printed.
+    constexpr std::string_view failure_output = R"(
+no root: no_sign_change
+)";
+    if (!docs::printed().contains(docs::quoted(failure_output))) return 7;
 
     // Each check states what must hold, so that a NaN, which fails every comparison, fails it.
     if (!r || !n || wrong) return 1;

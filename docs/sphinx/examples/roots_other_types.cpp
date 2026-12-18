@@ -109,8 +109,12 @@ int main(int /*argc*/, char **argv)
     if (!accurate(in_dec50, dec50(sqrt2_70))) return 4;
 
     // A float fn with a double bracket compiles, but its root is only float-accurate while abs_error is a double's
-    // bound: x * x - 2.0f rounds x to float, so the computed sign change lies at the float nearest sqrt(2) (or a
-    // neighbour), 3.5e-8 from sqrt(2), far beyond abs_error <= 2 tol, about 9e-16.
+    // bound. "About 3.5e-8 from sqrt(2)": x * x - 2.0f rounds x to float, so the computed sign change lies where x
+    // starts to round to the float above sqrt(2), at the midpoint of 1.41421353816986084 (f < 0 in float) and
+    // 1.41421365737915039; the tie rounds to the even mantissa 0x3FB504F4, where f > 0, so the sign change is at
+    // 1.4142135977745056, 3.54e-8 from sqrt(2). The value lies within abs_error of it, far below 1e-9, so between
+    // 3.5e-8 and 3.6e-8 on every toolchain (only + - * / and a conversion to float). "abs_error still reports a
+    // double's bound": abs_error <= 2 tol(value) = 2 (denorm_min + 2 eps value), about 1.26e-15 here.
     // The lambda rounds x to float as a float parameter would, without the conversion warning MSVC gives for one.
     auto const mixed = rt::solve<rt::Brent>(
         [](double x) {
@@ -118,8 +122,11 @@ int main(int /*argc*/, char **argv)
             return y * y - 2.0f;
         },
         rt::Bracket{.lower = 1.0, .upper = 2.0});
-    if (!mixed || !(std::abs(mixed->value - std::numbers::sqrt2) > 2e-8
-                    && std::abs(mixed->value - std::numbers::sqrt2) < 5e-8 && mixed->abs_error < 1e-15))
+    if (!mixed) return 5;
+    double const eps = std::numeric_limits<double>::epsilon();
+    double const gap = std::abs(mixed->value - std::numbers::sqrt2);
+    if (!(gap > 3.5e-8 && gap < 3.6e-8
+          && mixed->abs_error <= 2 * (std::numeric_limits<double>::denorm_min() + 2 * eps * mixed->value)))
         return 5;
 
     // The open methods' iteration cap, 4 times the bits of T: 212 steps for a double. Newton from 0 on x^3 - 2x + 2

@@ -1,7 +1,7 @@
 # nxx::roots
 
 Roots of a real function of one variable, from `numerixx/roots.hpp`. A method of your own is checked against the
-concepts below ([A method of your own](method-of-your-own.md)).
+concepts `bracketing_method` and `open_method` ([A method of your own](method-of-your-own.md)).
 
 ```{doxygenconcept} nxx::roots::bracketing_method
 ```

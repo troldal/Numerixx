@@ -80,10 +80,12 @@ factored: 0.99999999999999989, abs_error 3.3e-16
 
     // The expanded form: where the computed value has the wrong sign, measured on a grid of step 1e-10 within 1e-5 of
     // 1, and the number of sign changes there. A running error analysis bounds the rounding of Horner's rule near 1:
-    // below 1, x - 3 and t * x round by up to 2.2e-16 each (an ulp of 2 and of 1, halved), + 3 is exact (Sterbenz),
-    // * x rounds by 1.1e-16 and - 1 is exact, so at most 5.5e-16; above 1, 3.3e-16. |(x - 1)^3| exceeds that beyond
-    // (5.5e-16)^(1/3) = 8.2e-6 below 1 and 6.9e-6 above: no computed sign change lies farther from 1. The page says
-    // "0 or with the wrong sign ... within about 7e-6", the grid's farthest such point, and "over and over".
+    // below 1, x - 3 (in (-4, -2]) rounds by up to 2.2e-16, half an ulp of 2; t * x (in [1, 2) in magnitude) by
+    // 1.1e-16; + 3 is exact (Sterbenz); * x (in [0.5, 1)) rounds by 5.5e-17 and - 1 is exact, so at most 3.85e-16;
+    // above 1, 3.3e-16. |(x - 1)^3| exceeds that beyond (3.85e-16)^(1/3) = 7.3e-6 below 1 and 6.9e-6 above: no
+    // computed sign change lies farther from 1. The check allows the looser 8.2e-6, (5.5e-16)^(1/3), which takes t * x
+    // to round by 2.2e-16 too. The page says "0 or a few multiples of 1.1e-16 of either sign" and "their rounding
+    // outweighs (x - 1)^3 within about 7e-6 of 1", the grid's farthest such point.
     // Zeros and wrong signs are measured apart: the farthest zero lies 7.24e-6 from 1, the farthest wrong sign 6.03e-6.
     double farthest_zero = 0.0;
     double farthest_wrong = 0.0;

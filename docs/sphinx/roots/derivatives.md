@@ -1,8 +1,8 @@
 # Give derivatives
 
 Newton's method needs the derivative $f'$, and Halley's method, which also corrects for the curvature, needs $f''$ as
-well. You can give them from `fn` itself, as separate functions, or numerically.
-The examples use $f(x) = x^3 - 2x - 5$, with $f'(x) = 3x^2 - 2$ and $f''(x) = 6x$, and write `rt` for `nxx::roots`.
+well. You can give them from `fn` itself, as separate functions, or numerically. The examples use
+$f(x) = x^3 - 2x - 5$, with $f'(x) = 3x^2 - 2$ and $f''(x) = 6x$.
 
 ## From `fn` itself
 

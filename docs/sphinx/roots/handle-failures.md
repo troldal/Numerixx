@@ -2,14 +2,17 @@
 
 A solve can fail. The *bracket*, the interval at whose ends `fn` should have opposite signs, may show no sign change;
 `fn` may return NaN; Newton's method may wander off. A solve can also succeed at a *pole*, a point where $f$ grows
-without bound, instead of a root. This section says what each error means, what to try next, and how to tell a pole
-from a root. [Working with Numerixx](../basics.md#results) says how to test a `std::expected` and chain steps on it.
+without bound, instead of a root. [Working with Numerixx](../basics.md#results) says how to test a `std::expected` and
+chain steps on it.
 
 ## What each error means
 
-A failed solve holds a {cpp:struct}`nxx::roots::Failure`. Where the solve had a bracket, its `best` holds the best
-point reached, with a bound on its distance to the sign change. Its `reason` is one of these values, or
-`invalid_step` ([A method of your own](method-of-your-own.md#what-solve-checks)):
+A failed solve holds a {cpp:struct}`nxx::roots::Failure`. Its `best` is a `std::optional` of a
+{cpp:struct}`nxx::roots::Root`: a point and a bound on its distance to a sign change. It is filled where the solve had
+found one before it failed: in a bracket, after any failure but `no_sign_change`, `invalid_argument` and `fn` not
+finite at an end; from a guess, once two points showed one. The bound is wider than you asked for: test `best`, and
+compare its `abs_error` with the accuracy you need. The failure's `reason` is one of these values, or `invalid_step`
+([A method of your own](method-of-your-own.md#what-solve-checks)):
 
 - {cpp:enumerator}`nxx::roots::error::no_sign_change`: `fn` has the same sign at both ends of the bracket. Widen it, or
   [search for one](find-a-bracket.md); if `search` fails too, `fn` may not change sign at all ([Multiple
@@ -17,8 +20,8 @@ point reached, with a bound on its distance to the sign change. Its `reason` is 
 - {cpp:enumerator}`nxx::roots::error::non_finite`: a value was not finite, most often `fn` outside its *domain*, the
   part of the line where it is defined ([Solve on a restricted domain](restricted-domain.md)).
 - {cpp:enumerator}`nxx::roots::error::not_converged`: an *open method*, one that steps from a *guess* (a starting
-  point), found no root. It ran out of steps: they [cycled](#watch-the-steps) or diverged, or it met [a multiple root
-  at 0](tolerances.md#a-root-near-zero-set-abs_tol). Or its derivative [was 0](../basics.md#composing-steps), or a
+  point), found no root. Its steps [cycled](#watch-the-steps) or diverged, it met [a multiple root
+  at 0](tolerances.md#a-root-near-zero-set-abs_tol), its derivative [was 0](../basics.md#composing-steps), or a
   numerical derivative failed near [the edge of the domain](restricted-domain.md#a-numerical-derivative-near-the-edge).
   Give it a bracket instead.
 - {cpp:enumerator}`nxx::roots::error::invalid_argument`: the call was refused before `fn` was called. The bracket or
@@ -26,9 +29,9 @@ point reached, with a bound on its distance to the sign change. Its `reason` is 
 
 ## Recover by trying something else
 
-`or_else` runs a fallback only when the step before it failed. Here Newton's method from the guess 0 cycles on
-$x^3 - 2x + 2$, so it gives `not_converged`. The fallback searches for a bracket from the same guess and solves in it
-with Brent's method (the examples write `rt` for `nxx::roots`):
+Here Newton's method from the guess 0 cycles on $x^3 - 2x + 2$, so it gives `not_converged`, and `or_else` ([Working
+with Numerixx](../basics.md#composing-steps)) runs the fallback: a search for a bracket from the same guess, then
+Brent's method in it:
 
 ```{literalinclude} ../examples/roots_handle_failures.cpp
 :start-after: // <recover>

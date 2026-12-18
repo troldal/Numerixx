@@ -140,11 +140,30 @@ Newton, forward difference, from 1e-13: 1.000000e-12
     if (!(step > 6e-6 && step < 6.1e-6 && 1e-13 - step < 0.0)) return 11;
     // The forward difference from the guess: the root 1e-12 within abs_error + 2e-28, as in the bracket.
     if (!forward || !(std::abs(forward->value - 1e-12) <= forward->abs_error + 2e-28)) return 12;
-    // "It is not a cure": sqrt(x) - 1e-6, NaN below 0, root 1e-12. From 2e-12 Forward<2>'s slope is 525 against the
-    // exact 353553 (its step, 6.06e-6, spans three million times x), Newton's step lands below 0, and the solve fails
-    // with non_finite; in [0, 1e-11] it converges to 1e-12 within abs_error + 8e-28: fn changes sign, as computed,
-    // where fl(sqrt(x)) passes the double d nearest 1e-6, at d^2 within 4.2e-28 (the inputs that round to d), d^2
-    // within 2.1e-28 of 1e-12, and the double 1e-12 within 1e-28 of it (as in deriv_one_sided.cpp).
+
+    // "It does not fail. But its value here is millions of times too small": Forward<2> at 1e-13 with its default
+    // step h = eps^(1/3) max(|x|, 1) = 6.0555e-6 is (-3 g(x) + 4 g(x + h) - g(x + 2h)) / (2h) = (6.908 + 62.466
+    // - 16.310) / 1.2111e-5 = 4.38e6, against the exact slope 1/x = 1e13: about 2.3e6 times too small. The bounds
+    // [1e6, 1e7] leave a factor of 2 on each side, far beyond std::log's last digits.
+    auto const forward_slope = nxx::deriv::derivative_of<nxx::deriv::Forward<2>>(g)(1e-13);
+    if (!forward_slope || !(forward_slope->value > 1e6 && forward_slope->value < 1e7)) return 22;
+    // "From below the root the step goes up across it": Newton's first step, 1e-13 - g(1e-13) / slope = 1e-13 +
+    // 2.3026 / 4.38e6 = 5.3e-7, lands far above the root 1e-12.
+    if (!(1e-13 - g(1e-13) / forward_slope->value > 1e-12)) return 23;
+    // "From a guess above the root the step goes down, out of the domain: from 2e-12 this solve fails with
+    // non_finite": at 2e-12 the slope is (-3 ln 2 + 4 ln 6.06e6 - ln 1.21e7) / 1.211e-5 = 3.6e6, and the step
+    // -0.693 / 3.6e6 = -1.9e-7 lands below 0, where std::log gives NaN.
+    auto const g_above = rt::solve<rt::Newton>(g, nxx::deriv::derivative_of<nxx::deriv::Forward<2>>(g), 2e-12);
+    if (g_above || g_above.error().reason != rt::error::non_finite) return 24;
+
+    // "And so does the one on sqrt(x) - 1e-6. In a bracket both converge": sqrt(x) - 1e-6, NaN below 0, root
+    // 1e-12. From 2e-12, above its root, Forward<2>'s slope is 525 against the exact 353553 (its step, 6.06e-6,
+    // spans three million times x), Newton's step lands below 0, and the solve fails with non_finite; in
+    // [0, 1e-11] it converges to 1e-12 within abs_error + 8e-28: fn changes sign, as computed, where fl(sqrt(x))
+    // passes the double d nearest 1e-6, at d^2 within 4.2e-28 (the inputs that round to d), d^2 within 2.1e-28 of
+    // 1e-12, and the double 1e-12 within 1e-28 of it (as in deriv_one_sided.cpp). The side of the guess decides, not
+    // fn: from 5e-13, below its root, f = -2.93e-7 over the slope of about 525 steps up by 5.6e-10, where f is
+    // 2.3e-5 > 0, so the solve converges within the same abs_error + 8e-28.
     auto const steep = [](double x) {
         if (x < 0.0) return std::numeric_limits<double>::quiet_NaN();
         return std::sqrt(x) - 1e-6;
@@ -154,6 +173,13 @@ Newton, forward difference, from 1e-13: 1.000000e-12
     if (steep_guess || steep_guess.error().reason != rt::error::non_finite) return 20;
     auto const steep_bracket = rt::solve<rt::Newton>(steep, steep_slope, rt::Bracket{.lower = 0.0, .upper = 1e-11});
     if (!steep_bracket || !(std::abs(steep_bracket->value - 1e-12) <= steep_bracket->abs_error + 8e-28)) return 21;
+    auto const steep_below = rt::solve<rt::Newton>(steep, steep_slope, 5e-13);
+    if (!steep_below || !(std::abs(steep_below->value - 1e-12) <= steep_below->abs_error + 8e-28)) return 25;
+    // g with Forward<2> in the bracket [1e-20, 1]: the root 1e-12 within abs_error + 2e-28, as for the central
+    // difference in the bracket (check 6).
+    auto const g_bracket = rt::solve<rt::Newton>(g, nxx::deriv::derivative_of<nxx::deriv::Forward<2>>(g),
+                                                 rt::Bracket{.lower = 1e-20, .upper = 1.0});
+    if (!g_bracket || !(std::abs(g_bracket->value - 1e-12) <= g_bracket->abs_error + 2e-28)) return 26;
 
     // Van der Waals' critical temperature T_c = 8a / (27 R b) = 303.8 K: below it the equation can have three roots
     // for v. At 280 K and 4 MPa it has one: the cubic p v^3 - (p b + R T) v^2 + a v - a b has a negative
