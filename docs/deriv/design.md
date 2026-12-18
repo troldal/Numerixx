@@ -310,3 +310,19 @@ The one-sided methods:
   silenced at the call or by the macro it must build.
   Tests that make deliberate float calls above f' silence them at the call (`tests/silence.hpp`), never inside a
   template, where GCC and MSVC report the warning.
+- Property tests (Phase 10.2, `tests/test_deriv_properties.cpp`, `deriv: property:*`): four invariants on generated
+  cases, in the six real types. Polynomial exactness of the 68 stencil rules against the exact derivative
+  (`cpp_rational`); symmetry of the central rules and `Ridders` for even and odd functions; linearity in fn of the
+  stencils and the three Ridders methods; and the coverage of Ridders' estimate, as a rate at factor 1 within a
+  binomial margin of the prototype's recorded rates, with a per-draw cap. The generator is `std::mt19937_64` with the
+  fixed seed 20261218, printed by each case, and builds every value from the raw 64-bit draws by exact operations
+  (no standard distribution), so the five toolchains see the same cases. The stencils are held to rounding bounds,
+  and the Ridders methods to the per-draw cap of their estimates; the bounds, the draws, the caps and the user's
+  decisions on them are in `docs/deriv/PHASE10.2_API.md` (Tests; Q2, Q3, Q8).
+- The test files are split by module (Phase 10.2, D-16): the user-defined real types that the deriv and roots tests
+  share are in `tests/user_types.hpp`, which includes `math.hpp` only; deriv's checks of them are in
+  `tests/test_deriv_callables.cpp`, roots' in `tests/test_roots_callables.cpp`, and the `value_of` checks that name no
+  module in `tests/test_math.cpp`.
+- A tableau that ends because the levels' budget is spent, with a result (`tests/test_ridders.cpp`, Phase 10.2):
+  `Ridders` f' at 1 of a function finite only within 1.5 * 2^-35 of 1, whose last two levels form the one tableau
+  that the budget ends; trusted on 1 / (1 + t + t^2), `not_converged` on the Heaviside step, 64 calls each.

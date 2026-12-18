@@ -12,14 +12,13 @@
 // al.). That negation is exact and rounding symmetric is the axiom beside nxx::real (docs/design.md, Real types).
 //
 // The Ridders methods' symmetry (f''' and f'''') and linearity are bounded by a multiple of the calls' estimates, not
-// by rounding (docs/deriv/PHASE10.2_API.md, Tests, "The per-draw bound of Q8"). Its factor is written only after the
-// user has seen the calibration run of Step 1, so for now these checks print, for each method, order and type, the
-// largest ratio of a draw's difference to its sum of estimates and every draw above 1, and check nothing on it.
+// by rounding (docs/deriv/PHASE10.2_API.md, Tests, "The per-draw bound of Q8"): a draw's difference must stay within
+// k times its sum of estimates, with k the per-draw cap the user set after Step 1's calibration run (cap(), below).
 //
 // Coverage compares the Ridders methods' actual error, against a closed form evaluated in a wider type, with their
 // estimate, as a rate (Q2): the misses at factor 1 must stay within a binomial margin of the rate the prototype's
-// studies recorded (docs/deriv/PHASE3_API.md, PHASE4_API.md, PHASE5_API.md). Its per-draw cap waits for the
-// calibration run too, and its largest ratios are printed meanwhile.
+// studies recorded (docs/deriv/PHASE3_API.md, PHASE4_API.md, PHASE5_API.md), and no draw but a pole draw may
+// exceed the same per-draw cap.
 //
 // The draws come from the engine's raw 64-bit values, which the standard fixes, and never through a standard
 // distribution, whose algorithm differs between standard libraries (D-10): so the five toolchains see the same cases.
@@ -199,9 +198,9 @@ namespace {
         int failed = 0;
     };
 
-    // The calibration of a Ridders check for one method and order (docs/deriv/PHASE10.2_API.md, The work, Step 1):
-    // per draw the ratio of the difference to the bound's sum of estimates; the user sets the per-draw cap after
-    // seeing the largest (Q2, Q8).
+    // What a Ridders check of symmetry or linearity counts for one method and order: per draw the ratio of the
+    // difference to the bound's sum of estimates, which must not exceed the per-draw cap (cap(), below). The largest
+    // ratio is printed too, as in Step 1's calibration run (docs/deriv/PHASE10.2_API.md, The work, Step 1).
     struct Ratios
     {
         int draws = 0;
@@ -218,13 +217,18 @@ namespace {
     constexpr std::size_t method_index(dv::ForwardRidders /*method*/) { return 1; }
     constexpr std::size_t method_index(dv::BackwardRidders /*method*/) { return 2; }
 
-    // Records a draw's ratio, and prints the draw if it is above 1: a call whose error is above its estimate.
-    void record(Ratios &r, int draw, double ratio, std::string const &what)
+    // Records a draw's ratio, prints the draw if it is above 1 (a call whose error is above its estimate), and fails
+    // it if it is above the cap.
+    void record(Ratios &r, int draw, double ratio, int cap, std::string const &what, Tally &tally)
     {
         ++r.draws;
         if (ratio > 1) {
             ++r.above_one;
             MESSAGE(what, ", draw ", draw, ": ratio ", ratio);
+        }
+        if (ratio > cap) {
+            ++tally.failed;
+            FAIL_CHECK(what, ", draw ", draw, ": ratio ", ratio, " above the cap ", cap);
         }
         if (ratio > r.worst) {
             r.worst = ratio;
@@ -273,6 +277,24 @@ namespace {
     template<typename M, int N, typename T>
     constexpr bool left_out_of_linearity =
         left_out<M, N, T> || (std::same_as<T, float> && std::same_as<M, dv::Ridders> && N == 4);
+
+    // The per-draw cap k of Ridders' estimate, for coverage, symmetry and linearity alike (docs/deriv/PHASE10.2_API.md,
+    // the table of Q8; the answers to Q2 and Q8, written after the user saw Step 1's calibration run on 2026-12-18):
+    // the larger of 4 and the study's worst ratio, which is 4 wherever a study exists, and 6 where none does. The
+    // studies' worst ratios: Ridders in double 3.6, 1.5, 2.0 and 0.94 for f' to f'''' (PHASE3_API.md:194-195,
+    // PHASE4_API.md:250-254), in float 3.1, 1.4, 2.0 and 1.2 (PHASE3_API.md:194-195, PHASE4_API.md:257-260,
+    // 390-391); the one-sided methods in double 2.6 (f', PHASE5_API.md:130-131; f' to f'''' over 10,800 cases,
+    // test_onesided.cpp:5-6), in float f'' 4.0 (test_onesided.cpp:237, PHASE5_API.md:232). No study exists for the
+    // one-sided f' in float, long double and the 50-digit types: 6, the existing tests' factor (test_ridders.cpp:3).
+    // The largest ratios of the calibration run on the five toolchains were 1.57 (coverage), 1.00004 (linearity)
+    // and 0.22 (symmetry).
+    template<typename M, int N, typename T>
+    constexpr int cap()
+    {
+        if constexpr (std::same_as<T, double>) return 4;
+        else if constexpr (std::same_as<T, float>) return std::same_as<M, dv::Ridders> || N == 2 ? 4 : 6;
+        else return 6;
+    }
 
     // The reach of an extrapolation's initial step, K h0: its first level samples fn within K h0 of x. Ridders' levels
     // use Central<2> for f' and f'' (K = 1) and the five-point rules for f''' and f'''' (K = 2), from h0 =
@@ -486,8 +508,7 @@ namespace {
     // one rounding can flip a stall or a best-entry comparison, so the mirrored run can take another path and the two
     // results differ by the size of the estimates (the research's Pitfall 6). Their bound is k (e_x + e_-x), with k
     // the per-draw cap of Q8's answer: the two exact derivatives are equal or opposite, so the bound holds whenever
-    // each call's error is within k times its estimate. Until the user has seen the calibration run the ratio
-    // |D(-x) -+ D(x)| / (e_x + e_-x) is recorded, not checked.
+    // each call's error is within k times its estimate. The check: |D(-x) -+ D(x)| / (e_x + e_-x) <= cap().
     template<int N, typename T>
     void check_ridders_symmetry(Parity const &f, int draw, T const &x, std::string const &type, Tally &tally,
         RatioTable &ratios)
@@ -514,8 +535,10 @@ namespace {
         } else {
             T const estimates = T(*at_x->abs_error + *at_minus_x->abs_error);
             record(ratios[0][N - 1], draw, ratio(T(at_minus_x->value - expected), estimates),
+                cap<dv::Ridders, N, T>(),
                 "symmetry, Ridders N = " + std::to_string(N) + " in " + type + ", x = " + text(x) + ", fn = "
-                    + text(f));
+                    + text(f),
+                tally);
         }
     }
 
@@ -645,8 +668,8 @@ namespace {
     // estimates. Their bound (docs/deriv/PHASE10.2_API.md, Tests, the per-draw bound of Q8): the exact derivatives
     // satisfy (a f + b g)^(N) = a f^(N) + b g^(N), so by the triangle inequality |D(fn) - (a D(f) + b D(g))| <=
     // k (e1 + |a| e2 + |b| e3) whenever each call's error is within k times its estimate, and the combination in T
-    // adds 2 eps (|a D(f)| + |b D(g)|). Until the user has seen the calibration run the ratio of the difference less
-    // that rounding to e1 + |a| e2 + |b| e3 is recorded, not checked.
+    // adds 2 eps (|a D(f)| + |b D(g)|). The check: the difference less that rounding, over e1 + |a| e2 + |b| e3, is at
+    // most cap().
     //
     // The bound assumes that fn's computed value is within a few eps of |fn|, but where a f and b g nearly cancel,
     // fn's rounding is relative to |a F| + |b G|, not to |fn|. So a draw is rejected for this method and order, before
@@ -685,9 +708,10 @@ namespace {
             T const beyond = difference > rounding ? T(difference - rounding) : T(0);
             T const estimates = T(*sum->abs_error + T(c.a < 0 ? -c.a : c.a) * *df->abs_error
                                   + T(c.b < 0 ? -c.b : c.b) * *dg->abs_error);
-            record(r, draw, ratio(beyond, estimates),
+            record(r, draw, ratio(beyond, estimates), cap<M, N, T>(),
                 "linearity, " + name(M{}) + " N = " + std::to_string(N) + " in " + type + ", x = " + text(x)
-                    + ", fn = " + text(c));
+                    + ", fn = " + text(c),
+                tally);
         }
     }
 
@@ -810,14 +834,21 @@ namespace {
     U pole(Generated const &g, int kx)
     { return U(U(kx + g.side * g.kd) / U(16)); }
 
-    // fn in T, with T's own exp and sin (found by ADL for the multiprecision types).
+    // fn in T. exp and sin are computed in the wider type W and rounded once to T, so that fn is accurate to T's
+    // precision on every toolchain, which Ridders' rounding floor assumes: under Emscripten std::exp(long double)
+    // returns the double result widened (113-bit long double; the probe of Step 1's calibration run), and fn's noise
+    // there reached 316 times the estimate (the user's decision of 2026-12-18, Option A; docs/deriv/PHASE10.2_API.md,
+    // Tests, 4). The pole uses + - * / in T. t converts to W exactly in the binary types (W has more digits), and
+    // within 1e-100 of its value from cpp_dec_float_50.
     template<typename T>
     T generated_value(Generated const &g, int kx, T const &t)
     {
+        using W = Wider<T>::type;
         using std::exp;
         using std::sin;
-        if (g.family == 0) return T(exp(T(T(T(g.ka) / T(8)) * t)));
-        if (g.family == 1) return T(sin(T(T(T(T(g.kb) / T(8)) * t) + T(T(g.kc) / T(8)))));
+        W const u = static_cast<W>(t);
+        if (g.family == 0) return static_cast<T>(W(exp(W(W(W(g.ka) / W(8)) * u))));
+        if (g.family == 1) return static_cast<T>(W(sin(W(W(W(W(g.kb) / W(8)) * u) + W(W(g.kc) / W(8))))));
         return T(T(1) / T(t - pole<T>(g, kx)));
     }
 
@@ -931,6 +962,12 @@ namespace {
                     "/16, fn = ", text(g, kx), ": ratio ", ratio_now);
             }
             bool const at_pole = g.family == 2;
+            // The per-draw cap (Q2's answer), for every draw but a pole draw, which no recorded figure bounds.
+            if (!at_pole && ratio_now > cap<M, N, T>()) {
+                ++tally.failed;
+                FAIL_CHECK("draw ", draw, ": ", name(M{}), " N = ", N, " in ", type, ", x = ", kx, "/16, fn = ",
+                    text(g, kx), ": ratio ", ratio_now, " above the cap ", cap<M, N, T>());
+            }
             double &worst = at_pole ? c.worst_pole : c.worst;
             if (ratio_now > worst) {
                 worst = ratio_now;
@@ -959,9 +996,8 @@ namespace {
     // uncovered, which this rate would not reproduce. For Ridders the side is drawn.
     //
     // The rule (Q2's answer): the misses at factor 1 within the binomial margin of the study's rate, where a study
-    // recorded one. The per-draw cap of Q2 (the larger of 4 and the study's worst ratio, 6 where no study exists; the
-    // pole draws not capped) is written only after the user has seen the calibration run of Step 1, so for now the
-    // largest ratios are printed, not checked.
+    // recorded one; and no draw but a pole draw above the per-draw cap (cap(), check_coverage). The largest ratios are
+    // printed too, as in Step 1's calibration run.
     template<typename T>
     void coverage_in(std::string const &type, int draws)
     {
@@ -1014,7 +1050,8 @@ namespace {
             }
         };
         for_each_extrapolation(rate);
-        INFO("coverage in ", type, ": ", tally.failed, " of ", tally.checked, " calls failed");
+        INFO("coverage in ", type, ": ", tally.failed, " of ", tally.checked,
+            " checks failed (a call that failed, or a draw above the cap)");
         CHECK(tally.checked > 0);
         CHECK(tally.failed == 0);
     }

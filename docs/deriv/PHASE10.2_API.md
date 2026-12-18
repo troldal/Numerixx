@@ -820,7 +820,8 @@ worst is 11% for `Ridders` f' in double (3.6) and none for `ForwardRidders` f'' 
 and the coverage functions use exp and sin, whose last bits differ between libm implementations, so a draw near the
 cap can pass on one toolchain and fail on another. The factors are decided by the answers to Q2 and Q8; no test is written on them
 before the user has seen the calibration run of Step 1 (the largest ratios with the caps disabled, on the five
-toolchains).
+toolchains). The user saw it and approved the caps of this table on 2026-12-18 (Q8, the decisions at the calibration
+checkpoint).
 
 **4. Coverage, as a rate** (`deriv: property: Ridders' estimate covers its error`; D-11). Generated functions with
 closed-form derivatives (D-09): exp(a t) with a = k / 8 in [-3, 3]; sin(b t + c) with b = k / 8 in [1/2, 5] and
@@ -838,6 +839,14 @@ and orders: those of Q8's table that are not left out.
   for float, in `cpp_bin_float_50` for double and long double, in `cpp_bin_float_100` for the three 50-digit types;
   the parameters and x are exact in both types. The error of the reference is then below 2^-50 of the value, far
   under any estimate.
+- fn's exp and sin are computed in that wider type and rounded once to T, so that fn is accurate to T's precision
+  on every toolchain, as Ridders' rounding floor assumes (the user's decision of 2026-12-18 at Step 1's calibration
+  checkpoint, Option A). The reason, found by the calibration run: under Emscripten long double has 113 bits, but
+  `std::exp(long double)` returns the double result widened (a probe: the same bits as `std::exp(double)`, 3e-16
+  relative error against the exact value), so fn's exp draws were accurate to double only, and coverage in long
+  double missed 9 draws there, all exp draws, with ratios up to 316 (`Ridders` f', draw 38, exp(17/8 t) at x =
+  12/16). The reference stays independent of the method under test: it is the closed form of the derivative at x,
+  not a value of fn, and no result of Numerixx enters it.
 - The rule (Q2's answer). A draw is covered when the actual error is at most `abs_error` (factor 1, the
   measure the studies recorded). With n draws and the study's factor-1 rate p for that method, order and type, the
   case passes when the misses are at most n (1 - p) + 3 sqrt(n p (1 - p)) + 1, rounded down: a margin of three
@@ -878,7 +887,10 @@ tested too (the static_asserts test the constant evaluation).
   share is low for P >= 8, the step h = 1/2 is used for those rules.
 - Symmetry with the sign of the comparison reversed for the odd orders.
 - Linearity with a + 1 in place of a in the combination.
-- Coverage with `abs_error` divided by 16.
+- Coverage with `abs_error` divided by 16. Run in Step 1: 9 of the 10 cases with a rate fail (`Ridders` f' in
+  double 736 misses of 1,000 against 15 allowed). A known limit, recorded with the user's decisions of 2026-12-18:
+  `Ridders` f'''' in float is not caught, since its estimates are so wide that its largest ratio is still 0.58 with
+  the estimate divided by 16.
 
 **Draws and run time (D-12; Q3).** The draws per property and type, as Q3 recommends:
 
@@ -936,7 +948,7 @@ Heaviside variant (the step function in place of the rational) gives `not_conver
   is meant for. The case uses 1 / (1 + t + t * t) instead, with f'(1) = -1/3: its two levels are -0.33333301544...
   and -0.33333396911..., which differ, and the rest of the derivation holds unchanged (30 discarded tableaux, one of
   two levels, a trusted result within 6 times its estimate of -1/3, 64 calls). The test checks that the two levels
-  differ, from fn alone. Put to the user at Step 1's calibration checkpoint.
+  differ, from fn alone. Accepted by the user on 2026-12-18 at Step 1's calibration checkpoint.
 
 ### The differential run (D-05)
 
@@ -1095,6 +1107,18 @@ Q1 to Q8 keep their numbers in every later draft; a new question is appended.
   initial reach, and the guard is a fifth per method, order and type; the stencils keep every draw (Tests,
   Linearity). (B) `Ridders` f'''' in float ended in `not_converged` on linearity's draw 5, a smooth rational: it is
   left out of the linearity case (the table above).
+  **Decisions at Step 1's calibration checkpoint (2026-12-18)**, after the calibration run with the caps disabled
+  on the five toolchains (gcc, clang, emscripten, cl, clang-cl). The largest ratios: coverage 1.57 (`BackwardRidders`
+  f'''' in double, draw 188), pole draws 0.62, linearity 1.00004 (`BackwardRidders` f'' in double, draw 634),
+  symmetry 0.22 (`Ridders` f'''' in double, draw 52); and 316 for coverage in long double under Emscripten only (Tests,
+  Coverage). (1) The caps of Q8's table are approved as written, for coverage, symmetry and linearity alike: 4 for
+  every case in double, and in float for `Ridders` f' to f'''' and the one-sided f''; 6 for the one-sided f' in
+  float, long double and the three 50-digit types; no cap for the pole draws; the rate thresholds as the binomial
+  margin gives them. (2) Option A for the Emscripten finding: fn computes exp and sin in the wider type and rounds
+  once to T (Tests, Coverage). The alternatives were exp draws left out of long double under Emscripten, or no cap
+  for long double. (3) The budget case uses 1 / (1 + t + t^2) (Tests, The existing tests). The coverage fault that
+  `Ridders` f'''' in float does not catch is recorded as a known limit (Tests, How each property is shown able to
+  fail).
 - **Q9. Where the two `value_of` checks that name `nxx::deriv::Estimate` go** (D-16). D-16 moves "the checks of
   `nxx::detail::value_of` into `tests/test_math.cpp`". Two of the nine (test_callables.cpp:441 and 446) check
   `value_of` against `nxx::deriv::Estimate<T>`; in test_math.cpp they would make math's tests include `deriv.hpp`, a
