@@ -5,16 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.2"
 current_phase_name: deriv internals in the design guide's form
 status: executing
-stopped_at: Completed 10.2-03-PLAN.md (Step 2 approved 2026-12-18)
-last_updated: "2026-12-18T19:41:52.293Z"
+stopped_at: Completed 10.2-04-PLAN.md (Step 3 approved 2026-12-18)
+last_updated: "2026-12-18T21:25:06.295Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 10.2 execution started
-state_head: b106f5a89a22845f8c3bd7f9efd02ec857b9dbfb
+state_head: 79552c051cd0de78cbf8313150459b3af9523391
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 20
-  completed_plans: 17
+  completed_plans: 18
   percent: 33
 ---
 
@@ -31,7 +31,7 @@ published mathematics.
 ## Current Position
 
 Phase: 10.2 (deriv internals in the design guide's form) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 10.2 execution started
 
@@ -87,6 +87,8 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.2]: At Step 1's calibration checkpoint (2026-12-18) the user approved the caps of Q8's table (4 in double, and in float for Ridders and the one-sided f''; 6 for the one-sided f' in float, long double and the 50-digit types; poles uncapped), chose Option A (coverage's fn computes exp and sin in the wider type: under Emscripten std::exp(long double) is the double result widened) and accepted the budget case on 1 / (1 + t + t^2); the coverage fault that float Ridders f'''' does not catch is a known limit
 - [Phase 10.2]: Step 1 (Plan 10.2-02) is approved by the user (2026-12-18): four seeded property cases (deriv: property:*) with the approved caps, the test split by module, the budget case; five toolchains, lint_full and the GCC gate pass at 164d463; include/ unchanged
 - [Phase 10.2]: At Step 2's Task 5 checkpoint (2026-12-18) the user chose explicit init-captures (option B) for the two and_then continuations in place of [&]: runtime locals by reference, the constexpr integers copied as denominator, largest_k, weight_sum (distinct names: Clang -Wshadow-uncaptured-local); Step 2 approved
+- [Phase 10.2]: Step 3 (Plan 04) is approved by the user (2026-12-18): detail::ridders is one while loop over RiddersState<T> with the action advance<S, N> and the helpers extrapolate_row, scan_row, end_tableau and start_tableau; the rows hold Level<T>; the suppression on ridders is gone; a differential run on 560,976 generated cases found every result bit for bit that of 4a12dc0
+- [Phase 10.2]: At Step 3's checkpoint (2026-12-18) the user chose option A for MSVC cl's /constexpr:steps failure in tests/test_onesided.cpp 568-569: the five constant locals of check_step<S, N> are static constexpr (097adc6), since cl re-evaluates a function's constexpr locals on each call in constant evaluation; a departure from the document's plain constexpr lines, recorded in docs/deriv/PHASE10.2_API.md
 
 ### Pending Todos
 
@@ -107,8 +109,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-18T19:41:51.920Z
-**Stopped at:** Completed 10.2-03-PLAN.md (Step 2 approved 2026-12-18)
+**Last session:** 2026-12-18T21:25:06.015Z
+**Stopped at:** Completed 10.2-04-PLAN.md (Step 3 approved 2026-12-18)
 **Resume file:** None
 
 ## Performance Metrics
@@ -132,3 +134,4 @@ The backlog in ROADMAP.md.
 | Phase 10.2 P01 | 37 min | 5 tasks | 3 files |
 | Phase 10.2 P02 | 2h 20m | 5 tasks | 11 files |
 | Phase 10.2 P03 | 95min | 5 tasks | 4 files |
+| Phase 10.2 P04 | 2h 40min | 4 tasks | 4 files |
