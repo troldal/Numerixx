@@ -2,24 +2,38 @@
 // that every rule must keep, checked on generated cases, in addition to the example tests of the other files.
 //
 // Polynomial exactness compares a rule with the closed form of the polynomial's derivative, computed in exact rational
-// arithmetic (boost::multiprecision::cpp_rational), never with Numerixx. Each tolerance is a rounding bound derived in
-// the comment beside it, from the bounds for Horner's rule and for an inner product in Higham, Accuracy and Stability
-// of Numerical Algorithms (higham1996accuracy in docs/references.bib; the places in that work are to be confirmed by
-// the phase's source check, Q7). That a rule is exact on polynomials of degree P + N - 1 is the property its weights
-// are built for: the Lagrange formula of the generator (docs/deriv/design.md, with Burden et al.).
+// arithmetic (boost::multiprecision::cpp_rational), never with Numerixx. Symmetry and linearity are metamorphic
+// relations (D-09): they compare results of Numerixx with each other (the result at the mirrored point; a D(f) +
+// b D(g), formed from two other calls), hold no reference value, and replace no closed-form check. Each tolerance is a
+// rounding bound derived in the comment beside it, from the bounds for Horner's rule and for an inner product in
+// Higham, Accuracy and Stability of Numerical Algorithms (higham1996accuracy in docs/references.bib; the places in that
+// work are to be confirmed by the phase's source check, Q7). That a rule is exact on polynomials of degree P + N - 1 is
+// the property its weights are built for: the Lagrange formula of the generator (docs/deriv/design.md, with Burden et
+// al.). That negation is exact and rounding symmetric is the axiom beside nxx::real (docs/design.md, Real types).
+//
+// The Ridders methods' symmetry (f''' and f'''') and linearity are bounded by a multiple of the calls' estimates, not
+// by rounding (docs/deriv/PHASE10.2_API.md, Tests, "The per-draw bound of Q8"). Its factor is written only after the
+// user has seen the calibration run of Step 1, so for now these checks print, for each method, order and type, the
+// largest ratio of a draw's difference to its sum of estimates and every draw above 1, and check nothing on it.
 //
 // The draws come from the engine's raw 64-bit values, which the standard fixes, and never through a standard
 // distribution, whose algorithm differs between standard libraries (D-10): so the five toolchains see the same cases.
-// Every value is built from those bits by exact operations: x = k / 16, h = 2^-s and integer coefficients.
+// Every value is built from those bits by exact operations: x = k / 16, h = 2^-s, integer coefficients and
+// parameters k / 16. The functions of the three per-draw invariants use + - * / only, whose results are the same on
+// every toolchain, where a libm's exp or sin is not.
 
 #include <numerixx/deriv.hpp>
 
+#include <boost/multiprecision/cpp_bin_float.hpp>
+#include <boost/multiprecision/cpp_dec_float.hpp>
 #include <boost/multiprecision/cpp_int.hpp>
 #include <doctest/doctest.h>
 
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <iomanip>
 #include <limits>
 #include <random>
@@ -31,10 +45,40 @@
 namespace mp = boost::multiprecision;
 namespace dv = nxx::deriv;
 
+using bin50 = mp::cpp_bin_float_50;
+using bin50_et = mp::number<mp::cpp_bin_float<50>, mp::et_on>;
+using dec50 = mp::cpp_dec_float_50;
+
 namespace {
 
     // The seed of every property case, printed by each, so that a failing draw can be repeated.
     constexpr std::uint64_t seed = 20261218;
+
+    // The draws per property and type (docs/deriv/PHASE10.2_API.md, Tests, "Draws and run time", the table; Q3's
+    // answer): the stencil properties take the first number, the Ridders methods' properties the second.
+    struct Draws
+    {
+        int stencils = 0;
+        int ridders = 0;
+    };
+
+    constexpr Draws draws_double{ .stencils = 1000, .ridders = 1000 };
+    constexpr Draws draws_float{ .stencils = 50, .ridders = 50 };
+    constexpr Draws draws_long_double{ .stencils = 50, .ridders = 50 };
+    constexpr Draws draws_multiprecision{ .stencils = 50, .ridders = 10 };
+
+    // Calls f(std::type_identity<T>{}, name, draws) for the six types of the property tests.
+    template<typename F>
+    void for_each_type(F const &f)
+    {
+        f(std::type_identity<float>{}, std::string("float"), draws_float);
+        f(std::type_identity<double>{}, std::string("double"), draws_double);
+        f(std::type_identity<long double>{}, std::string("long double"), draws_long_double);
+        f(std::type_identity<bin50>{}, std::string("cpp_bin_float_50"), draws_multiprecision);
+        f(std::type_identity<bin50_et>{}, std::string("cpp_bin_float_50 with expression templates"),
+            draws_multiprecision);
+        f(std::type_identity<dec50>{}, std::string("cpp_dec_float_50"), draws_multiprecision);
+    }
 
     // An integer in [lo, hi] from one raw draw of the engine. The remainder is the standard's arithmetic on the
     // engine's fixed output, so every toolchain gets the same integer; its slight bias toward small values does not
@@ -65,13 +109,25 @@ namespace {
         return out.str();
     }
 
-    // The names of the rules, for the messages.
+    // The names of the rules and methods, for the messages.
     template<int P>
     std::string name(dv::Central<P> /*rule*/)
     { return "Central<" + std::to_string(P) + ">"; }
 
-    // Calls f(S{}, std::integral_constant<int, N>{}) for N = 1 to 4: the four orders of one stencil, as values, so that
-    // the visitor is a plain generic lambda.
+    template<int P>
+    std::string name(dv::Forward<P> /*rule*/)
+    { return "Forward<" + std::to_string(P) + ">"; }
+
+    template<int P>
+    std::string name(dv::Backward<P> /*rule*/)
+    { return "Backward<" + std::to_string(P) + ">"; }
+
+    std::string name(dv::Ridders /*method*/) { return "Ridders"; }
+    std::string name(dv::ForwardRidders /*method*/) { return "ForwardRidders"; }
+    std::string name(dv::BackwardRidders /*method*/) { return "BackwardRidders"; }
+
+    // Calls f(S{}, std::integral_constant<int, N>{}) for N = 1 to 4: the four orders of one stencil or method, as
+    // values, so that the visitor is a plain generic lambda.
     template<typename S, typename F>
     void for_each_order(F &f)
     {
@@ -88,6 +144,146 @@ namespace {
             (for_each_order<dv::Central<2 * (I + 1)>>(f), ...);
         }(std::make_integer_sequence<int, 5>{});
     }
+
+    // The 68 rules: the 20 central ones, then Forward<1> to Forward<6> and Backward<1> to Backward<6>.
+    template<typename F>
+    void for_each_rule(F &f)
+    {
+        for_each_central_rule(f);
+        [&f]<int... I>(std::integer_sequence<int, I...>) {
+            (for_each_order<dv::Forward<I + 1>>(f), ...);
+            (for_each_order<dv::Backward<I + 1>>(f), ...);
+        }(std::make_integer_sequence<int, 6>{});
+    }
+
+    // The 12 extrapolations: Ridders, ForwardRidders and BackwardRidders at f' to f''''.
+    template<typename F>
+    void for_each_extrapolation(F &f)
+    {
+        for_each_order<dv::Ridders>(f);
+        for_each_order<dv::ForwardRidders>(f);
+        for_each_order<dv::BackwardRidders>(f);
+    }
+
+    // sum_k |c_k| g(t_k) / (den h^N) for rule S at x with step h, t_k = x + n_k h: the scale of a rounding bound,
+    // with g the magnitude that rounds at each node. The divisions follow the rule's own (by den h, then by h).
+    template<typename S, int N, typename T, typename G>
+    T weighted_magnitude(G const &g, T const &x, T const &h)
+    {
+        constexpr auto table = dv::detail::make_table<N>(S{});
+        T sum = T(0);
+        for (std::size_t i = 0; i < table.nodes.size(); ++i) {
+            int const c = table.numerators[i];
+            T const t = T(x + T(table.nodes[i]) * h);
+            sum = T(sum + T(c < 0 ? -c : c) * g(t));
+        }
+        T scale = T(T(table.denominator) * h);
+        for (int i = 1; i < N; ++i) scale = T(scale * h);
+        return T(sum / scale);
+    }
+
+    // The number of nodes K of rule S for the N-th derivative.
+    template<typename S, int N>
+    constexpr int node_count = static_cast<int>(dv::detail::make_table<N>(S{}).nodes.size());
+
+    // What a property case counts for one type: the checks made and the draws that failed.
+    struct Tally
+    {
+        int checked = 0;
+        int failed = 0;
+    };
+
+    // The calibration of a Ridders check for one method and order (docs/deriv/PHASE10.2_API.md, The work, Step 1):
+    // per draw the ratio of the difference to the bound's sum of estimates; the user sets the per-draw cap after
+    // seeing the largest (Q2, Q8).
+    struct Ratios
+    {
+        int draws = 0;
+        int above_one = 0;
+        double worst = 0;
+        int worst_draw = -1;
+        int rejected = 0; // linearity only: the draws its cancellation filter rejected for this method and order
+    };
+
+    // The ratios of the three extrapolations at f' to f'''', indexed [method][N - 1].
+    using RatioTable = std::array<std::array<Ratios, 4>, 3>;
+
+    constexpr std::size_t method_index(dv::Ridders /*method*/) { return 0; }
+    constexpr std::size_t method_index(dv::ForwardRidders /*method*/) { return 1; }
+    constexpr std::size_t method_index(dv::BackwardRidders /*method*/) { return 2; }
+
+    // Records a draw's ratio, and prints the draw if it is above 1: a call whose error is above its estimate.
+    void record(Ratios &r, int draw, double ratio, std::string const &what)
+    {
+        ++r.draws;
+        if (ratio > 1) {
+            ++r.above_one;
+            MESSAGE(what, ", draw ", draw, ": ratio ", ratio);
+        }
+        if (ratio > r.worst) {
+            r.worst = ratio;
+            r.worst_draw = draw;
+        }
+    }
+
+    // Prints the calibration figures of one property in one type.
+    template<typename M>
+    void print_ratios(RatioTable const &table, std::string const &property, std::string const &type)
+    {
+        for (std::size_t n = 0; n < 4; ++n) {
+            Ratios const &r = table[method_index(M{})][n];
+            if (r.draws == 0 && r.rejected == 0) continue;
+            MESSAGE("calibration: ", property, ", ", name(M{}), " N = ", n + 1, " in ", type, ": ", r.draws,
+                " draws, ", r.above_one, " above factor 1, the largest ratio ", r.worst, " at draw ", r.worst_draw,
+                "; ", r.rejected, " rejected for cancellation");
+        }
+    }
+
+    // "ok", or the reason a call failed, for the messages.
+    template<typename R>
+    std::string outcome(R const &r)
+    { return r ? std::string("ok") : std::format("{}", r.error().reason); }
+
+    // |difference| / estimates as a double; 0 for no difference, infinite for a difference with no estimate.
+    template<typename T>
+    double ratio(T const &difference, T const &estimates)
+    {
+        T const d = nxx::math::abs(difference);
+        if (d == T(0)) return 0;
+        if (!(estimates > T(0))) return std::numeric_limits<double>::infinity();
+        return static_cast<double>(T(d / estimates));
+    }
+
+    // The Ridders methods' one-sided rules in float above f'' are left out of symmetry, linearity and coverage
+    // (docs/deriv/PHASE10.2_API.md, the table of Q8: ForwardRidders f''' worst ratio 27 in float, PHASE5_API.md:174;
+    // f'''' unstudied, with the precision warning's noise).
+    template<typename M, int N, typename T>
+    constexpr bool left_out = std::same_as<T, float> && !std::same_as<M, dv::Ridders> && N >= 3;
+
+    // Linearity also leaves Ridders f'''' in float out: the user's decision of 2026-12-18 at Step 1's Task 3
+    // checkpoint (docs/deriv/PHASE10.2_API.md, Q8). On draw 5, a smooth rational, the call on fn ended in
+    // not_converged while those on f and g succeeded: behaviour the user judged correct in float above f', but a draw
+    // the linearity bound cannot judge.
+    template<typename M, int N, typename T>
+    constexpr bool left_out_of_linearity =
+        left_out<M, N, T> || (std::same_as<T, float> && std::same_as<M, dv::Ridders> && N == 4);
+
+    // The reach of an extrapolation's initial step, K h0: its first level samples fn within K h0 of x. Ridders' levels
+    // use Central<2> for f' and f'' (K = 1) and the five-point rules for f''' and f'''' (K = 2), from h0 =
+    // max(|x|, 1) / 32 for f' and max(|x|, 1) / 4 above it; the one-sided methods use Forward<1>, whose N-th
+    // derivative reaches N h0, from h0 = max(|x|, 1) / 32 (default_step's comment in deriv.hpp).
+    template<typename M, int N>
+    constexpr int initial_nodes()
+    {
+        if constexpr (std::same_as<M, dv::Ridders>) return N <= 2 ? 1 : 2;
+        return N;
+    }
+
+    template<typename M, int N, typename T>
+    T initial_reach(T const &x)
+    { return T(T(initial_nodes<M, N>()) * dv::default_step<M, N>(x)); }
+
+    // ---- 1. Polynomial exactness ----
 
     // A polynomial sum_i a[i] t^i with small integer coefficients, of degree at most 14.
     struct Polynomial
@@ -138,20 +334,13 @@ namespace {
         return v;
     }
 
-    // What a property case counts for one rule in one type: the checks made and the draws that failed.
-    struct Tally
-    {
-        int checked = 0;
-        int failed = 0;
-    };
-
     // Polynomial exactness of rule S for the N-th derivative at one draw (docs/deriv/PHASE10.2_API.md, Tests, 1).
     //
     // Why the rule is exact: its weights make the moments M_j = sum_k c_k n_k^j zero for every j != N up to
     // N + P - 1, and M_N = N! den (the Lagrange formula of the generator, docs/deriv/design.md, with Burden et al.).
     // So for deg p <= P + N - 1 the weighted sum is exactly den h^N p^(N)(x) (Taylor's theorem, which has no
     // remainder for a polynomial). Central<2> f' and f'' do not use the table, and are exact too: with dyadic x and
-    // h the actual distance is 2h and the actual offsets are h. With |x| <= 2, h >= 1/16 and nodes within 13 of 0,
+    // h the actual distance is 2h and the actual offsets are h. With |x| <= 2, h >= 1/16 and nodes within 9 of 0,
     // every point x + n_k h is exact in every type (at most 12 significant bits).
     //
     // The bound. Let u = eps / 2, gamma_n = n u / (1 - n u), and for the rule's K nodes with numerators c_k and
@@ -173,22 +362,14 @@ namespace {
     void check_exactness(std::mt19937_64 &engine, int draw, T const &x, T const &h, int k, std::string const &type,
         Tally &tally)
     {
-        constexpr auto table = dv::detail::make_table<N>(S{});
-        constexpr int nodes = static_cast<int>(table.nodes.size());
-        Polynomial const p = draw_polynomial(engine, table.order + N - 1);
+        constexpr int nodes = node_count<S, N>;
+        Polynomial const p = draw_polynomial(engine, dv::detail::make_table<N>(S{}).order + N - 1);
         auto const fn = [p](T const &t) { return horner(p, t, false); };
         auto const r = dv::derivative_of<S, N>(fn, dv::Options<T>{ .step = h })(x);
         T const exact = static_cast<T>(exact_derivative(p, N, mp::cpp_rational(k, 16)));
-        T weighted = T(0);
-        for (std::size_t i = 0; i < table.nodes.size(); ++i) {
-            int const c = table.numerators[i];
-            T const t = T(x + T(table.nodes[i]) * h);
-            weighted = T(weighted + T(c < 0 ? -c : c) * horner(p, t, true));
-        }
-        T scale = T(T(table.denominator) * h);
-        for (int i = 1; i < N; ++i) scale = T(scale * h);
+        T const weighted = weighted_magnitude<S, N>([&p](T const &t) { return horner(p, t, true); }, x, h);
         T const tolerance = T(T(2 * p.degree + nodes + N + 6) * std::numeric_limits<T>::epsilon()
-                              * T(weighted / scale + nxx::math::abs(exact)));
+                              * T(weighted + nxx::math::abs(exact)));
         ++tally.checked;
         if (r && nxx::math::abs(T(r->value - exact)) <= tolerance) return;
         ++tally.failed;
@@ -197,7 +378,7 @@ namespace {
             text(exact), ", tolerance ", text(tolerance));
     }
 
-    // The exactness case in one type: per draw one x and h, and for each rule its own polynomial.
+    // The exactness case in one type: per draw one x and h, and for each of the 68 rules its own polynomial.
     template<typename T>
     void exactness_in(std::string const &type, int draws)
     {
@@ -210,22 +391,385 @@ namespace {
             auto visit = [&](auto rule, auto order) {
                 check_exactness<decltype(rule), decltype(order)::value>(engine, draw, x, h, k, type, tally);
             };
-            for_each_central_rule(visit);
+            for_each_rule(visit);
         }
         INFO("exactness in ", type, ": ", tally.failed, " of ", tally.checked, " checks failed");
+        CHECK(tally.checked == 68 * draws);
+        CHECK(tally.failed == 0);
+    }
+
+    // ---- 2. Symmetry ----
+
+    // g(u) = (c0 + c1 u) / (1 + d u) with d = d16 / 16 > 0, no pole on the real line; fn is g(t * t), exactly even,
+    // or t * g(t * t), exactly odd: (-t) * (-t) = t * t exactly, and negation is exact and rounding symmetric, so
+    // fn(-t) = +-fn(t) bit for bit.
+    struct Parity
+    {
+        int c0 = 0;
+        int c1 = 0;
+        int d16 = 1;
+        bool odd = false;
+    };
+
+    template<typename T>
+    T parity_value(Parity const &f, T const &t)
+    {
+        T const u = T(t * t);
+        T const g = T(T(T(f.c0) + T(f.c1) * u) / T(T(1) + T(T(f.d16) / T(16)) * u));
+        return f.odd ? T(t * g) : g;
+    }
+
+    std::string text(Parity const &f)
+    {
+        return std::string(f.odd ? "t * " : "") + "g(t * t), g(u) = (" + std::to_string(f.c0) + " + "
+             + std::to_string(f.c1) + " u) / (1 + " + std::to_string(f.d16) + "/16 u)";
+    }
+
+    // The sign s of D(-x) = s D(x): (-1)^N for an even fn, (-1)^(N + 1) for an odd one.
+    template<int N>
+    int mirror_sign(Parity const &f)
+    { return ((N + (f.odd ? 1 : 0)) % 2 == 0) ? 1 : -1; }
+
+    // Symmetry of a central stencil at one draw (docs/deriv/PHASE10.2_API.md, Tests, 2).
+    //
+    // Bit for bit for Central<2> f' and f'': every operation at -x is the mirror of one at x. For f' the points x +- h
+    // at -x are the negated points at x, the numerator is negated or kept exactly, and the actual distance is the
+    // same; for f'' the offsets h_lo and h_hi swap, the two first differences swap and change sign, and their
+    // difference and the sum of the offsets are the same. The tolerance is 0.
+    //
+    // Within a rounding bound for the other stencils: at -x the weighted sum adds the same terms in the reverse node
+    // order. Each of the two sums is within gamma_K sum_k |c_k| |f_k| of the exact sum of the same computed values
+    // (higham1996accuracy, the bound for an inner product; to be confirmed, Q7), and the divisions add at most N
+    // roundings, so |D(-x) -+ D(x)| <= 2 gamma_(K+N) sum_k |c_k| |f_k| / (den h^N). The tolerance
+    // (K + N + 2) eps sum_k |c_k| |f_k| / (den h^N), with the f_k the computed values (the same in both runs),
+    // covers it while n u << 1.
+    template<typename S, int N, typename T>
+    void check_stencil_symmetry(Parity const &f, int draw, T const &x, T const &h, std::string const &type,
+        Tally &tally)
+    {
+        auto const fn = [f](T const &t) { return parity_value(f, t); };
+        auto const d = dv::derivative_of<S, N>(fn, dv::Options<T>{ .step = h });
+        auto const at_x = d(x);
+        T const minus_x = T(-x);
+        auto const at_minus_x = d(minus_x);
+        constexpr bool mirrored = std::same_as<S, dv::Central<2>> && N <= 2;
+        T tolerance = T(0);
+        if constexpr (!mirrored) {
+            T const weighted =
+                weighted_magnitude<S, N>([&fn](T const &t) { return nxx::math::abs(T(fn(t))); }, x, h);
+            tolerance = T(T(node_count<S, N> + N + 2) * std::numeric_limits<T>::epsilon() * weighted);
+        }
+        ++tally.checked;
+        T const expected = at_x ? T(T(mirror_sign<N>(f)) * at_x->value) : T(0);
+        if (at_x && at_minus_x && nxx::math::abs(T(at_minus_x->value - expected)) <= tolerance) return;
+        ++tally.failed;
+        FAIL_CHECK("draw ", draw, ": ", name(S{}), " N = ", N, " in ", type, ", x = ", text(x), ", h = ", text(h),
+            ", fn = ", text(f), ": at x ", at_x ? text(at_x->value) : std::string("a failure"), ", at -x ",
+            at_minus_x ? text(at_minus_x->value) : std::string("a failure"), ", tolerance ", text(tolerance));
+    }
+
+    // Symmetry of Ridders at one draw, from the default step, which depends on |x| only.
+    //
+    // Bit for bit for f' and f'': the levels are Central<2>'s two mirrored rules (above), the floors add the same two
+    // terms in the other order (addition is commutative bit for bit), and the tableau is odd in its entries
+    // ((r - p) / (f - 1) negated is (-r - (-p)) / (f - 1) exactly; distance and sum_fits are symmetric), so the
+    // mirrored run takes the same path. The tolerance is 0.
+    //
+    // f''' and f'''': their levels use the five-point rules, whose sums at -x round differently, and a difference of
+    // one rounding can flip a stall or a best-entry comparison, so the mirrored run can take another path and the two
+    // results differ by the size of the estimates (the research's Pitfall 6). Their bound is k (e_x + e_-x), with k
+    // the per-draw cap of Q8's answer: the two exact derivatives are equal or opposite, so the bound holds whenever
+    // each call's error is within k times its estimate. Until the user has seen the calibration run the ratio
+    // |D(-x) -+ D(x)| / (e_x + e_-x) is recorded, not checked.
+    template<int N, typename T>
+    void check_ridders_symmetry(Parity const &f, int draw, T const &x, std::string const &type, Tally &tally,
+        RatioTable &ratios)
+    {
+        auto const fn = [f](T const &t) { return parity_value(f, t); };
+        auto const d = dv::derivative_of<dv::Ridders, N>(fn, dv::Options<T>{});
+        auto const at_x = d(x);
+        T const minus_x = T(-x);
+        auto const at_minus_x = d(minus_x);
+        ++tally.checked;
+        if (!at_x || !at_minus_x) {
+            ++tally.failed;
+            FAIL_CHECK("draw ", draw, ": Ridders N = ", N, " in ", type, ", x = ", text(x), ", fn = ", text(f),
+                ": a call failed, at x ", outcome(at_x), ", at -x ",
+                outcome(at_minus_x));
+            return;
+        }
+        T const expected = T(T(mirror_sign<N>(f)) * at_x->value);
+        if constexpr (N <= 2) {
+            if (at_minus_x->value == expected) return;
+            ++tally.failed;
+            FAIL_CHECK("draw ", draw, ": Ridders N = ", N, " in ", type, ", x = ", text(x), ", fn = ", text(f),
+                ": at x ", text(at_x->value), ", at -x ", text(at_minus_x->value), ", not mirrored bit for bit");
+        } else {
+            T const estimates = T(*at_x->abs_error + *at_minus_x->abs_error);
+            record(ratios[0][N - 1], draw, ratio(T(at_minus_x->value - expected), estimates),
+                "symmetry, Ridders N = " + std::to_string(N) + " in " + type + ", x = " + text(x) + ", fn = "
+                    + text(f));
+        }
+    }
+
+    // The symmetry case in one type: per draw one fn, x and h; the 20 central rules, and Ridders at f' to f'''' in
+    // the first draws.ridders draws.
+    template<typename T>
+    void symmetry_in(std::string const &type, Draws draws)
+    {
+        std::mt19937_64 engine(seed); // NOLINT(bugprone-random-generator-seed): fixed, so that the case is repeatable
+        Tally tally;
+        RatioTable ratios{};
+        for (int draw = 0; draw < draws.stencils; ++draw) {
+            Parity const f{ .c0 = integer(engine(), -3, 3),
+                .c1 = integer(engine(), -3, 3),
+                .d16 = integer(engine(), 1, 32),
+                .odd = integer(engine(), 0, 1) == 1 };
+            T const x = sixteenths<T>(integer(engine(), 4, 48)); // x in [1/4, 3]
+            T const h = half_power<T>(integer(engine(), 2, 6)); // h = 2^-s, s from 2 to 6
+            auto visit = [&](auto rule, auto order) {
+                check_stencil_symmetry<decltype(rule), decltype(order)::value>(f, draw, x, h, type, tally);
+            };
+            for_each_central_rule(visit);
+            if (draw < draws.ridders) {
+                check_ridders_symmetry<1>(f, draw, x, type, tally, ratios);
+                check_ridders_symmetry<2>(f, draw, x, type, tally, ratios);
+                check_ridders_symmetry<3>(f, draw, x, type, tally, ratios);
+                check_ridders_symmetry<4>(f, draw, x, type, tally, ratios);
+            }
+        }
+        print_ratios<dv::Ridders>(ratios, "symmetry", type);
+        INFO("symmetry in ", type, ": ", tally.failed, " of ", tally.checked, " checks failed");
+        CHECK(tally.checked == 20 * draws.stencils + 4 * draws.ridders);
+        CHECK(tally.failed == 0);
+    }
+
+    // ---- 3. Linearity ----
+
+    // r(t) = (c0 + c1 t + c2 t^2) / (1 + d t^2), d = d16 / 16 > 0: smooth on the real line, in + - * / only.
+    struct Rational
+    {
+        int c0 = 0;
+        int c1 = 0;
+        int c2 = 0;
+        int d16 = 1;
+    };
+
+    template<typename T>
+    T rational_value(Rational const &r, T const &t)
+    {
+        T const t2 = T(t * t);
+        return T(T(T(r.c0) + T(r.c1) * t + T(r.c2) * t2) / T(T(1) + T(T(r.d16) / T(16)) * t2));
+    }
+
+    std::string text(Rational const &r)
+    {
+        return "(" + std::to_string(r.c0) + " + " + std::to_string(r.c1) + " t + " + std::to_string(r.c2)
+             + " t^2) / (1 + " + std::to_string(r.d16) + "/16 t^2)";
+    }
+
+    // One draw of the linearity case: fn = a f + b g, with a and b integers from 1 to 3 with a drawn sign.
+    struct Combination
+    {
+        Rational f;
+        Rational g;
+        int a = 1;
+        int b = 1;
+    };
+
+    // fn's value as the test computes it: fl(fl(a F) + fl(b G)), with F and G the computed values of f and g.
+    template<typename T>
+    T combination_value(Combination const &c, T const &t)
+    { return T(T(T(c.a) * rational_value(c.f, t)) + T(T(c.b) * rational_value(c.g, t))); }
+
+    // |a F| + |b G|, the magnitude fn's rounding is relative to.
+    template<typename T>
+    T combination_magnitude(Combination const &c, T const &t)
+    {
+        T const af = T(T(c.a) * rational_value(c.f, t));
+        T const bg = T(T(c.b) * rational_value(c.g, t));
+        return T(nxx::math::abs(af) + nxx::math::abs(bg));
+    }
+
+    std::string text(Combination const &c)
+    { return std::to_string(c.a) + " f + " + std::to_string(c.b) + " g, f = " + text(c.f) + ", g = " + text(c.g); }
+
+    // Linearity of a stencil at one draw (docs/deriv/PHASE10.2_API.md, Tests, 3).
+    //
+    // fn's value at a point, H_k = fl(fl(a F_k) + fl(b G_k)), is within gamma_2 (|a F_k| + |b G_k|) of a F_k + b G_k,
+    // with F_k and G_k the values of f and g (the same computed values in the three calls). Each of the three results
+    // is within gamma_(K+N) of its weighted sum's terms (as for symmetry), and the combination a D(f) + b D(g) in T
+    // adds gamma_2 of its two terms. Together, |D(fn) - (a D(f) + b D(g))| <= (2 gamma_(K+N) (1 + gamma_2) +
+    // gamma_2) sum_k |c_k| (|a| |F_k| + |b| |G_k|) / (den h^N) + gamma_2 (|a D(f)| + |b D(g)|). The tolerance
+    // (K + N + 3) eps sum_k |c_k| (|a| |F_k| + |b| |G_k|) / (den h^N) + 2 eps (|a D(f)| + |b D(g)|) covers it while
+    // n u << 1.
+    template<typename S, int N, typename T>
+    void check_stencil_linearity(Combination const &c, int draw, T const &x, T const &h, std::string const &type,
+        Tally &tally)
+    {
+        dv::Options<T> const options{ .step = h };
+        auto const sum = dv::derivative_of<S, N>([c](T const &t) { return combination_value(c, t); }, options)(x);
+        auto const df = dv::derivative_of<S, N>([c](T const &t) { return rational_value(c.f, t); }, options)(x);
+        auto const dg = dv::derivative_of<S, N>([c](T const &t) { return rational_value(c.g, t); }, options)(x);
+        ++tally.checked;
+        if (sum && df && dg) {
+            T const af = T(T(c.a) * df->value);
+            T const bg = T(T(c.b) * dg->value);
+            T const combined = T(af + bg);
+            T const eps = std::numeric_limits<T>::epsilon();
+            T const weighted =
+                weighted_magnitude<S, N>([&c](T const &t) { return combination_magnitude(c, t); }, x, h);
+            T const tolerance = T(T(node_count<S, N> + N + 3) * eps * weighted
+                                  + T(2) * eps * T(nxx::math::abs(af) + nxx::math::abs(bg)));
+            if (nxx::math::abs(T(sum->value - combined)) <= tolerance) return;
+            ++tally.failed;
+            FAIL_CHECK("draw ", draw, ": ", name(S{}), " N = ", N, " in ", type, ", x = ", text(x), ", h = ",
+                text(h), ", fn = ", text(c), ": D(fn) ", text(sum->value), ", a D(f) + b D(g) ", text(combined),
+                ", tolerance ", text(tolerance));
+            return;
+        }
+        ++tally.failed;
+        FAIL_CHECK("draw ", draw, ": ", name(S{}), " N = ", N, " in ", type, ", x = ", text(x), ", h = ", text(h),
+            ", fn = ", text(c), ": a call failed");
+    }
+
+    // Linearity of an extrapolation at one draw, from the default step. The three runs take different paths through
+    // the tableau (the summed function's levels differ by rounding), so the results differ by the size of the
+    // estimates. Their bound (docs/deriv/PHASE10.2_API.md, Tests, the per-draw bound of Q8): the exact derivatives
+    // satisfy (a f + b g)^(N) = a f^(N) + b g^(N), so by the triangle inequality |D(fn) - (a D(f) + b D(g))| <=
+    // k (e1 + |a| e2 + |b| e3) whenever each call's error is within k times its estimate, and the combination in T
+    // adds 2 eps (|a D(f)| + |b D(g)|). Until the user has seen the calibration run the ratio of the difference less
+    // that rounding to e1 + |a| e2 + |b| e3 is recorded, not checked.
+    //
+    // The bound assumes that fn's computed value is within a few eps of |fn|, but where a f and b g nearly cancel,
+    // fn's rounding is relative to |a F| + |b G|, not to |fn|. So a draw is rejected for this method and order, before
+    // its calls, where |a F| + |b G| > 8 |fn| at x or at x +- R, with R this method's own initial reach; the rejection
+    // is counted, and linearity_in fails where more than a fifth of the draws are rejected.
+    template<typename M, int N, typename T>
+    void check_extrapolation_linearity(Combination const &c, int draw, T const &x, std::string const &type,
+        Tally &tally, RatioTable &ratios)
+    {
+        if constexpr (!left_out_of_linearity<M, N, T>) {
+            Ratios &r = ratios[method_index(M{})][N - 1];
+            T const reach = initial_reach<M, N>(x);
+            auto const cancels = [&c](T const &t) {
+                return combination_magnitude(c, t) > T(T(8) * nxx::math::abs(combination_value(c, t)));
+            };
+            if (cancels(x) || cancels(T(x - reach)) || cancels(T(x + reach))) {
+                ++r.rejected;
+                return;
+            }
+            dv::Options<T> const options{};
+            auto const sum = dv::derivative_of<M, N>([c](T const &t) { return combination_value(c, t); }, options)(x);
+            auto const df = dv::derivative_of<M, N>([c](T const &t) { return rational_value(c.f, t); }, options)(x);
+            auto const dg = dv::derivative_of<M, N>([c](T const &t) { return rational_value(c.g, t); }, options)(x);
+            ++tally.checked;
+            if (!sum || !df || !dg) {
+                ++tally.failed;
+                FAIL_CHECK("draw ", draw, ": ", name(M{}), " N = ", N, " in ", type, ", x = ", text(x), ", fn = ",
+                    text(c), ": a call failed, D(fn) ", outcome(sum), ", D(f) ",
+                    outcome(df), ", D(g) ", outcome(dg));
+                return;
+            }
+            T const af = T(T(c.a) * df->value);
+            T const bg = T(T(c.b) * dg->value);
+            T const rounding = T(T(2) * std::numeric_limits<T>::epsilon() * T(nxx::math::abs(af) + nxx::math::abs(bg)));
+            T const difference = nxx::math::abs(T(sum->value - T(af + bg)));
+            T const beyond = difference > rounding ? T(difference - rounding) : T(0);
+            T const estimates = T(*sum->abs_error + T(c.a < 0 ? -c.a : c.a) * *df->abs_error
+                                  + T(c.b < 0 ? -c.b : c.b) * *dg->abs_error);
+            record(r, draw, ratio(beyond, estimates),
+                "linearity, " + name(M{}) + " N = " + std::to_string(N) + " in " + type + ", x = " + text(x)
+                    + ", fn = " + text(c));
+        }
+    }
+
+    Rational draw_rational(std::mt19937_64 &engine) // cppcheck-suppress constParameterReference ; engine() is not const
+    {
+        return Rational{ .c0 = integer(engine(), -3, 3),
+            .c1 = integer(engine(), -3, 3),
+            .c2 = integer(engine(), -3, 3),
+            .d16 = integer(engine(), 1, 32) };
+    }
+
+    // An integer from 1 to 3 with a drawn sign.
+    int signed_factor(std::uint64_t bits)
+    { return (bits % 2 == 0 ? 1 : -1) * integer(bits / 2, 1, 3); }
+
+    // The linearity case in one type: per draw one fn, x and h; the 68 stencil rules, and the 12 extrapolations in
+    // the first draws.ridders draws.
+    //
+    // The stencils keep every draw: their tolerance is built on |a F_k| + |b G_k|, so cancellation in fn does not
+    // break it. The Ridders methods reject draws with cancellation, each for itself (check_extrapolation_linearity),
+    // and the case fails for a method, order and type where more than a fifth of its draws are rejected, so that a
+    // filter that rejects nearly everything is seen. The user's decision of 2026-12-18 at Step 1's Task 3 checkpoint
+    // changed this rule (docs/deriv/PHASE10.2_API.md, Tests, Linearity): as first approved, one filter with the
+    // largest reach of the twelve methods rejected whole draws, stencils included, with a guard of a tenth, and it
+    // rejected 172 of 1,000 draws in double and 8 of 50 in every other type.
+    template<typename T>
+    void linearity_in(std::string const &type, Draws draws)
+    {
+        std::mt19937_64 engine(seed); // NOLINT(bugprone-random-generator-seed): fixed, so that the case is repeatable
+        Tally tally;
+        RatioTable ratios{};
+        for (int draw = 0; draw < draws.stencils; ++draw) {
+            Combination c{ .f = draw_rational(engine), .g = draw_rational(engine) };
+            c.a = signed_factor(engine());
+            c.b = signed_factor(engine());
+            T const x = sixteenths<T>(integer(engine(), 4, 48)); // x in [1/4, 3]
+            T const h = half_power<T>(integer(engine(), 2, 6)); // h = 2^-s, s from 2 to 6
+            auto visit = [&](auto rule, auto order) {
+                check_stencil_linearity<decltype(rule), decltype(order)::value>(c, draw, x, h, type, tally);
+            };
+            for_each_rule(visit);
+            if (draw < draws.ridders) {
+                auto extrapolate = [&](auto method, auto order) {
+                    check_extrapolation_linearity<decltype(method), decltype(order)::value>(c, draw, x, type, tally,
+                        ratios);
+                };
+                for_each_extrapolation(extrapolate);
+            }
+        }
+        print_ratios<dv::Ridders>(ratios, "linearity", type);
+        print_ratios<dv::ForwardRidders>(ratios, "linearity", type);
+        print_ratios<dv::BackwardRidders>(ratios, "linearity", type);
+        for (std::size_t m = 0; m < ratios.size(); ++m) {
+            for (std::size_t n = 0; n < ratios[m].size(); ++n) {
+                Ratios const &r = ratios[m][n];
+                // Left out of linearity in this type: no draw was judged or rejected (a failed call fails the case).
+                if (r.draws + r.rejected == 0) continue;
+                INFO("linearity in ", type, ", method ", m, " (Ridders, Forward, Backward), N = ", n + 1, ": ",
+                    r.rejected, " of ", draws.ridders, " draws rejected for cancellation");
+                CHECK(5 * r.rejected <= draws.ridders);
+            }
+        }
+        INFO("linearity in ", type, ": ", tally.failed, " of ", tally.checked, " checks failed");
         CHECK(tally.checked > 0);
         CHECK(tally.failed == 0);
     }
 
-    // The draws per type (docs/deriv/PHASE10.2_API.md, Tests, "Draws and run time", the table; Q3's answer).
-    constexpr int exactness_draws_double = 1000;
-
-    // The fixed instance (docs/deriv/PHASE10.2_API.md, Tests, "Fixed instances"): Central<4> f' of t^4 at 1 with
-    // h = 1/2 is 4. The values at 0, 1/2, 3/2, 2 are 0, 1/16, 81/16, 16, exact; the sum in node order with the
-    // numerators {1, -8, 8, -1} is 0 - 1/2 + 81/2 - 16 = 24, exact at every step; the divisor 12 times 1/2 is 6;
-    // 24 / 6 = 4.
+    // The fixed instances (docs/deriv/PHASE10.2_API.md, Tests, "Fixed instances"), each value derived by hand.
+    constexpr auto square = [](double const &t) { return t * t; };
+    constexpr auto cube = [](double const &t) { return t * t * t; };
     constexpr auto fourth_power = [](double const &t) { return t * t * t * t; };
+    constexpr auto two_squares_less_cube = [](double const &t) { return 2 * (t * t) - t * t * t; };
+
+    // Exactness: Central<4> f' of t^4 at 1 with h = 1/2 is 4. The values at 0, 1/2, 3/2, 2 are 0, 1/16, 81/16, 16,
+    // exact; the sum in node order with the numerators {1, -8, 8, -1} is 0 - 1/2 + 81/2 - 16 = 24, exact at every
+    // step; the divisor 12 times 1/2 is 6; 24 / 6 = 4.
     static_assert(dv::derivative<dv::Central<4>>(fourth_power, 1.0, { .step = 0.5 })->value == 4.0);
+
+    // Symmetry: Central<2> f'' of t^4 at 1 and at -1 with h = 1/2 are both 12.5. The values at 1/2, 1, 3/2 are 1/16,
+    // 1 and 81/16; the first differences 65/16 / (1/2) = 65/8 and 15/16 / (1/2) = 15/8; their difference 25/4 over
+    // (1/2 + 1/2) / 2 = 1/2 is 25/2, every step exact (f''(1) = 12, and the rule's error h^2 f''''/12 = 1/2).
+    static_assert(dv::derivative<dv::Central<2>, 2>(fourth_power, 1.0, { .step = 0.5 })->value == 12.5);
+    static_assert(dv::derivative<dv::Central<2>, 2>(fourth_power, -1.0, { .step = 0.5 })->value == 12.5);
+
+    // Linearity: Central<2> f' at 1 with h = 1/2 of t^2 is 2 and of t^3 is 3.25 ((27/8 - 1/8) / 1), and of
+    // 2 t^2 - t^3 it is (9/8 - 3/8) / 1 = 0.75 = 2 * 2 - 3.25, every step exact.
+    static_assert(dv::derivative(square, 1.0, { .step = 0.5 })->value == 2.0);
+    static_assert(dv::derivative(cube, 1.0, { .step = 0.5 })->value == 3.25);
+    static_assert(dv::derivative(two_squares_less_cube, 1.0, { .step = 0.5 })->value == 2 * 2.0 - 3.25);
 
 } // namespace
 
@@ -234,5 +778,28 @@ TEST_CASE("deriv: property: a stencil is exact on polynomials of its degree")
     MESSAGE("seed ", seed);
     // The fixed instance at run time, beside its static_assert above.
     CHECK(dv::derivative<dv::Central<4>>(fourth_power, 1.0, { .step = 0.5 })->value == 4.0);
-    exactness_in<double>("double", exactness_draws_double);
+    for_each_type([](auto tag, std::string const &type, Draws draws) {
+        exactness_in<typename decltype(tag)::type>(type, draws.stencils);
+    });
+}
+
+TEST_CASE("deriv: property: central rules are symmetric for even and odd functions")
+{
+    MESSAGE("seed ", seed);
+    CHECK(dv::derivative<dv::Central<2>, 2>(fourth_power, 1.0, { .step = 0.5 })->value == 12.5);
+    CHECK(dv::derivative<dv::Central<2>, 2>(fourth_power, -1.0, { .step = 0.5 })->value == 12.5);
+    for_each_type([](auto tag, std::string const &type, Draws draws) {
+        symmetry_in<typename decltype(tag)::type>(type, draws);
+    });
+}
+
+TEST_CASE("deriv: property: rules are linear in fn")
+{
+    MESSAGE("seed ", seed);
+    CHECK(dv::derivative(square, 1.0, { .step = 0.5 })->value == 2.0);
+    CHECK(dv::derivative(cube, 1.0, { .step = 0.5 })->value == 3.25);
+    CHECK(dv::derivative(two_squares_less_cube, 1.0, { .step = 0.5 })->value == 2 * 2.0 - 3.25);
+    for_each_type([](auto tag, std::string const &type, Draws draws) {
+        linearity_in<typename decltype(tag)::type>(type, draws);
+    });
 }

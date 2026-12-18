@@ -762,10 +762,19 @@ stencil rules and for `Ridders`, `ForwardRidders` and `BackwardRidders` at f' to
 `+ - * /`, (c0 + c1 t + c2 t^2) / (1 + d t^2) with integer c in -3 ... 3 and d = k / 16 > 0; a and b integers from
 1 to 3 with a drawn sign; fn = a f + b g computed in T. x = k / 16 in [1/4, 3]; the stencils' steps as for symmetry,
 the Ridders methods' default steps.
-- **Draws with cancellation are rejected.** The bounds below assume that fn's computed value is within a few eps of
-  |fn|, but where a f and b g nearly cancel, fn's rounding is relative to |a F| + |b G|, not to |fn|. A draw is
-  rejected, before any call, where |a F| + |b G| > 8 |fn| at x or at x +- K h0 (K h0 the reach of the initial step,
-  as for coverage); the case prints the count of rejected draws and fails if more than a tenth are rejected.
+- **Draws with cancellation are rejected, for the Ridders methods only** (the user's decision of 2026-12-18 at Step
+  1's Task 3 checkpoint, which changed this rule; below). The Ridders bound assumes that fn's computed value is within
+  a few eps of |fn|, but where a f and b g nearly cancel, fn's rounding is relative to |a F| + |b G|, not to |fn|. For
+  each Ridders method and order, a draw is rejected, before that method's calls, where |a F| + |b G| > 8 |fn| at x or
+  at x +- R, with R that method's own initial reach K h0 (`Ridders` f' max(|x|, 1) / 32, f'' max(|x|, 1) / 4, f'''
+  and f'''' max(|x|, 1) / 2; `ForwardRidders` and `BackwardRidders` N max(|x|, 1) / 32). The case prints the count
+  per method, order and type, and fails for a method, order and type where more than a fifth of its draws are
+  rejected. The stencils keep every draw: their tolerance below is already built on |a F_k| + |b G_k|.
+  - Why the rule changed. As first approved, one filter applied to every draw, stencils included, with R the largest
+    reach of all twelve methods (max(|x|, 1) / 2) and a guard of a tenth. On today's header with the document's draws
+    (GCC 16, Debug) it rejected 172 of 1,000 draws in double (17%) and 8 of 50 (16%) in each of the other five
+    types, so the case failed on its guard before any draw was judged. The user chose a filter per method, with each
+    method's own reach, and a guard of a fifth per method, order and type; the factor 8 stays.
 - **Stencils, within a rounding bound.** fn's value at a point, H_k = fl(fl(a F_k) + fl(b G_k)), is within gamma_2
   (|a F_k| + |b G_k|) of a F_k + b G_k, with F_k and G_k the values of f and g (the same computed values in the three
   calls). Each of the three results is within gamma_(K+N) of its weighted sum's terms (as above), and the
@@ -792,11 +801,18 @@ where no study exists:
 | `Ridders` | 1 | 4 (study: worst 3.6, PHASE3_API.md:194-195) | 4 (3.1, same place) | 6 (no study; the existing tests' factor, test_ridders.cpp:3, :770) |
 | `Ridders` | 2 | 4 (1.5, PHASE4_API.md:252) | 4 (1.4, :258) | 6 |
 | `Ridders` | 3 | 4 (2.0, PHASE4_API.md:253) | 4 (2.0 with the points' rounding in the floor, PHASE4_API.md:390-391) | 6 |
-| `Ridders` | 4 | 4 (0.94, PHASE4_API.md:254) | 4 (1.2, :260) | 6 |
+| `Ridders` | 4 | 4 (0.94, PHASE4_API.md:254) | 4 (1.2, :260) for symmetry and coverage; left out of linearity (the user's decision of 2026-12-18, below) | 6 |
 | `ForwardRidders`, `BackwardRidders` | 1 | 4 (2.6, PHASE5_API.md:130-131) | 6 (no study for float f') | 6 |
 | `ForwardRidders`, `BackwardRidders` | 2 | 4 (2.6 over 10,800 cases for f' to f'''', test_onesided.cpp:5-6) | 4 (4.0, test_onesided.cpp:237, PHASE5_API.md:232) | 6 |
 | `ForwardRidders`, `BackwardRidders` | 3 | 4 (as N = 2) | left out (27, PHASE5_API.md:174) | 6 |
 | `ForwardRidders`, `BackwardRidders` | 4 | 4 (as N = 2; 1.8 at the default start s/32, PHASE5_API.md:64) | left out (no study; the precision warning's noise, median error 1.8) | 6 |
+
+`Ridders` f'''' in float is left out of the linearity case, as the table leaves the one-sided methods in float
+above f'' out: the user's decision of 2026-12-18 at Step 1's Task 3 checkpoint. On linearity's draw 5 (x = 2.4375,
+fn = 2 f + 2 g, f = (-2 - t + t^2) / (1 + 5/16 t^2), g = (-2 - 2 t^2) / (1 + 7/16 t^2), a smooth rational) the call
+on fn ended in `not_converged`, while the calls on f and g succeeded. The user judged it correct behaviour in float
+above f', the regime of the precision warning, but it is a draw the linearity bound cannot judge. Symmetry and
+coverage keep `Ridders` f'''' in float.
 
 `BackwardRidders` is the forward method on fn(-t) by construction (`Mirrored`), so the forward figures apply. Every
 study's worst ratio is at most 4, so the cap is 4 for every double and float case; the headroom over the recorded
@@ -1066,6 +1082,12 @@ Q1 to Q8 keep their numbers in every later draft; a new question is appended.
   **Answer (2026-12-18):** as recommended: k is the per-draw cap of Q2's answer (4 for every double and float case
   the checks run, 6 for long double and the multiprecision types); D-09 and D-11 stand as written; the caps are
   written only after the user has seen Step 1's calibration run.
+  **Decisions at Step 1's Task 3 checkpoint (2026-12-18):** two findings of the first run on today's header changed
+  the linearity case. (A) The cancellation filter, as approved, rejected 172 of 1,000 draws in double and 8 of 50 in
+  each other type, against a guard of a tenth: the filter now applies to the Ridders methods only, each with its own
+  initial reach, and the guard is a fifth per method, order and type; the stencils keep every draw (Tests,
+  Linearity). (B) `Ridders` f'''' in float ended in `not_converged` on linearity's draw 5, a smooth rational: it is
+  left out of the linearity case (the table above).
 - **Q9. Where the two `value_of` checks that name `nxx::deriv::Estimate` go** (D-16). D-16 moves "the checks of
   `nxx::detail::value_of` into `tests/test_math.cpp`". Two of the nine (test_callables.cpp:441 and 446) check
   `value_of` against `nxx::deriv::Estimate<T>`; in test_math.cpp they would make math's tests include `deriv.hpp`, a
@@ -1109,7 +1131,9 @@ decision; the one that departs from D-01's letter is put to the user as Q10.
   The differential run).
 - **N4** (cancellation in a f + b g): adopted. Draws with |a F| + |b G| > 8 |fn| at x or x +- K h0 are rejected and
   counted (Tests, Linearity). The case also fails if more than a tenth of its draws are rejected, so that a filter
-  that rejects everything is seen: an addition of this draft.
+  that rejects everything is seen: an addition of this draft. Changed by the user on 2026-12-18 (Q8, the decisions
+  at Step 1's Task 3 checkpoint): the filter applies to the Ridders methods only, each with its own reach, and the
+  guard is a fifth per method, order and type.
 - **N5** (coverage poles outside the studies' regime): adopted. The pole's distance is d = k / 16 in [1/16, 4]
   besides twice the reach, and the pole draws count in the rate only (Tests, Coverage). The prototype as the source
   of the reference rate changes what D-11 cites, so it is one of Q2's alternatives, not an edit.
