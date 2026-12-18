@@ -25,6 +25,8 @@ mathematics.
 - The API of deriv, roots and quadrature conforms to the C++ design guide: `deriv`'s step in an options aggregate,
   `not_converged` for Ridders' untrusted estimate, `[[nodiscard]]` with reasons, `invalid_argument` in all three
   modules, the axioms of `nxx::real` documented with checked citations (Phase 10.1, `docs/PHASE10.1_API.md`)
+- The manual's roots chapter, rewritten to the theory cap and the budgets through the manual's workflow, released
+  with the Codex review's seven findings adopted (DOC-01, Phase 10, `docs/sphinx/PHASE10_PLAN.md`)
 
 ### Active
 
@@ -71,4 +73,4 @@ modules' `design.md` files and the pre-GSD plan, each with its date.
 | No versioned inline namespace for Numerixx 2 (D11) | 1.x and 2 are never used in one program; the full compatibility policy is Phase 13's | Stated in `docs/design.md` and README (Phase 10.1) |
 
 ---
-*Last updated: 2026-12-17 after Phase 10.1*
+*Last updated: 2026-12-18 after Phase 10*

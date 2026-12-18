@@ -11,7 +11,7 @@ it is discussed; its API is specified in `docs/<module>/PHASE<n>_API.md`.
 
 ### Documentation
 
-- [ ] **DOC-01**: A reader learns `nxx::roots` from its manual chapter alone: every page does its job within its
+- [x] **DOC-01**: A reader learns `nxx::roots` from its manual chapter alone: every page does its job within its
   budget, every number on a page comes from a program run as a test, and the chapter passed its review round
 - [ ] **DOC-02**: The same for `nxx::quadrature`'s chapter
 
@@ -39,7 +39,7 @@ Deferred to a later release: the backlog in `.planning/ROADMAP.md`.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| DOC-01 | Phase 10 | In progress |
+| DOC-01 | Phase 10 | Complete |
 | DOC-02 | Phase 11 | Pending |
 | BOOK-01 | Phase 12 | Pending |
 | REL-01 | Phase 13 | Pending |

@@ -31,7 +31,7 @@ at 10, so that the manual's Phase 10 keeps the number its commits and review fil
 **Milestone Goal:** deriv, roots and quadrature released with their manual chapters, the API reference and the book's
 first part; the scope of the release itself is decided in Phase 13.
 
-- [ ] **Phase 10: The roots chapter of the manual** - rewritten through the manual's workflow (stage 4 of 7 next)
+- [x] **Phase 10: The roots chapter of the manual** - rewritten through the manual's workflow (stage 4 of 7 next) (completed 2026-12-18)
 - [x] **Phase 10.1: API conformance with the C++ design guide** - the breaking API changes, every module at once (completed 2026-12-17)
 - [ ] **Phase 10.2: deriv internals in the design guide's form** - `detail` only, checked bit for bit
 - [ ] **Phase 11: The quadrature chapter of the manual** - the same workflow
@@ -49,7 +49,7 @@ first part; the scope of the release itself is decided in Phase 13.
   1. Every page within its budget or with the editor's reason in the plan; `numerixx_docs` builds with no warning
   2. Review round, decision letter and revision done (`docs/sphinx/reviews/P10-*.md`)
   3. All five toolchains, the site and the PDF, CI; the Codex review and its adopted findings
-**Plans:** 4/4 plans executed, the manual's stages 4 to 7, each ending at a checkpoint with the user
+**Plans:** 4/4 plans complete, the manual's stages 4 to 7, each ending at a checkpoint with the user
 
 Plans:
 **Wave 1**
@@ -162,7 +162,7 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 10. The roots chapter of the manual | v2.0 | 4/4 | In Progress | - |
+| 10. The roots chapter of the manual | v2.0 | 4/4 | Complete    | 2026-12-18 |
 | 10.1. API conformance with the C++ design guide | v2.0 | 10/10 | Complete    | 2026-12-17 |
 | 10.2. deriv internals in the design guide's form | v2.0 | 0/0 | Not started | - |
 | 11. The quadrature chapter of the manual | v2.0 | 0/0 | Not started | - |
