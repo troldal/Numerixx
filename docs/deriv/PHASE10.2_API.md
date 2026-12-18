@@ -608,7 +608,7 @@ list (Public API).
       Evidence: `sh .planning/scripts/check-toolchains.sh` at 164d463: gcc, clang, emscripten, cl and clang-cl each
       "pass (100% tests passed out of 74)", and gcc-lint, clang-lint, emscripten-lint, cl-lint and clang-cl-lint
       pass.
-- [ ] The user's approval
+- [x] The user's approval: "approve", 2026-12-18 (Plan 10.2-02, Task 5)
 
 **Step 2. The small items** (D-13, D-14, D-15)
 - [ ] A12 recorded as gone (986f4b7), with the scan above
