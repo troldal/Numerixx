@@ -49,11 +49,11 @@ first part; the scope of the release itself is decided in Phase 13.
   1. Every page within its budget or with the editor's reason in the plan; `numerixx_docs` builds with no warning
   2. Review round, decision letter and revision done (`docs/sphinx/reviews/P10-*.md`)
   3. All five toolchains, the site and the PDF, CI; the Codex review and its adopted findings
-**Plans:** 4 plans, the manual's stages 4 to 7, each ending at a checkpoint with the user
+**Plans:** 1/4 plans executed, the manual's stages 4 to 7, each ending at a checkpoint with the user
 
 Plans:
 **Wave 1**
-- [ ] 10-01-PLAN.md: stage 4, the edit: the plan's amendment for Phase 10.1, the check of a filled `best`, the pages to their budgets
+- [x] 10-01-PLAN.md: stage 4, the edit: the plan's amendment for Phase 10.1, the check of a filled `best`, the pages to their budgets
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 10-02-PLAN.md: stage 5, the review round by four reviewers and the editor's decision letter
@@ -162,7 +162,7 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 10. The roots chapter of the manual | v2.0 | 0/4 | In progress | - |
+| 10. The roots chapter of the manual | v2.0 | 1/4 | In Progress | - |
 | 10.1. API conformance with the C++ design guide | v2.0 | 10/10 | Complete    | 2026-12-17 |
 | 10.2. deriv internals in the design guide's form | v2.0 | 0/0 | Not started | - |
 | 11. The quadrature chapter of the manual | v2.0 | 0/0 | Not started | - |
