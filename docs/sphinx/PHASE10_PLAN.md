@@ -389,5 +389,5 @@ Commits to `dev` at the end of each stage the user approves.
 - [x] Draft and edit: every page within its budget or with the editor's reason here; `numerixx_docs` builds clean
   [41db947, then stage 4: 2baffa6, a46e119 and the commit of its Task 3; counts by count_words.py in "Stage 4: the
   edit", index.md over by 10 with its reason line; `numerixx_docs` and `numerixx_docs_pdf` with no warning]
-- [ ] Review round, decision letter and revision (`reviews/P10-*.md`)
+- [x] Review round, decision letter and revision (`reviews/P10-*.md`) [reviews 2fb1d2f; letter 19bdd50, the user's decisions a3e911b; U1 and U2 95bf117, U6 2860504; revision f60aa01; second round acd7331 (`P10-docs-reviewer-2.md`, `P10-numerics-2.md`), N2-2 in the commit of this box; test.sh 74/74, numerixx_docs with no warning, the budget check bad=0; the user approved the revision 2026-12-18]
 - [ ] Release: all five toolchains, site and PDF, CI; the Codex review and its adopted findings

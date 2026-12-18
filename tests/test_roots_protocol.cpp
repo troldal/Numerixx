@@ -490,7 +490,7 @@ namespace {
 
     static_assert(std::ranges::all_of(best_cases(), [](bool b) { return b; }));
 
-    // ---- best on a bracket wider than the largest value: its bound saturates ----------------------------------------
+    // ---- best on a bracket wider than the largest value: its bound can saturate -------------------------------------
 
     // A pin of what solve()'s Errors document, not a bound on a result's quality: where a checked bracket's ends lie
     // more than max apart, best's abs_error can be max, as a Root's can (solve()'s Accuracy), and then need not

@@ -153,7 +153,7 @@ f60aa01. Wording only; no check of a program changed.
 | Id | Done |
 |---|---|
 | N2-1 | `restricted-domain.md:98`: "From a guess above the root the step goes down, and can leave the domain: from $2 \times 10^{-12}$ this solve fails with `non_finite`, and so does the one on $\sqrt x - 10^{-6}$. In a bracket both converge." The comment of check 24 in `roots_restricted_domain.cpp` quotes the sentence as it now reads |
-| N2-2 | The main session's, after the user (a comment in `tests/test_roots_protocol.cpp`) |
+| N2-2 | Done by the main session after the user's approval (2026-12-18): the heading at `tests/test_roots_protocol.cpp:493` reads "its bound can saturate" |
 | D2-1 | `tolerances.md:44`: "... says only that it is near zero: with this `abs_tol`, Brent's method returns 0." (check 21 of `roots_tolerances.cpp`) |
 | D2-2 | `basics.md`: "in {cpp:struct}`nxx::roots::Failure`, a point of a bracket in which the solve had found a sign change before it failed ([Handle failures](roots/handle-failures.md#what-each-error-means))"; the paragraph reflowed to 120 columns |
 
