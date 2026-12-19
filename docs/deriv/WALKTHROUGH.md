@@ -1,7 +1,9 @@
 # A walkthrough of `include/numerixx/deriv.hpp`
 
 Status: describes `deriv.hpp` as of 5f84e14 and `math.hpp` as of cdf3214 (refreshed 2026-12-12). Later changes:
-`git log 5f84e14..HEAD -- include/numerixx/deriv.hpp include/numerixx/math.hpp`.
+`git log 5f84e14..HEAD -- include/numerixx/deriv.hpp include/numerixx/math.hpp`. Section 9, and the passages of
+Parts I and II on Ridders' engine, describe `deriv.hpp` as of 097adc6 (Phase 10.2), and their line numbers are of
+that header.
 
 ## How to read this document
 
@@ -123,7 +125,8 @@ UNDERNEATH     weight tables (make_table, built at compile time)    steps (scale
 - **The dispatch layer** validates the run-time inputs `x` and `h` once, supplies the default step when you pass
   none, and chooses the engine with `if constexpr`.
 - **The engines** compute the derivative. `stencil_derivative` does so in one pass, while `ridders` runs an adaptive
-  loop that calls `ridders_level` for the value of the base rule at each step.
+  loop over an explicit state, whose action `advance` tries one level at a time and calls `ridders_level` for the
+  value of the base rule at each step.
 - **The building blocks** are the functions that call `fn`. Each of them checks every value before it uses it, and
   returns, beside its result, the values and spacings from which the rounding estimate is computed.
 - **Underneath** lie the weight tables, the default steps, and arithmetic that never lets an overflow pass
@@ -320,35 +323,75 @@ rejects the lambda in a constant evaluation.
   x, if a value of `fn` is not finite, or if a sum or the final quotient would overflow.
 - *Gives.* The value alone, without an error estimate.
 
-**`ridders<S, N>(fn, x, h)`** (1423), which returns `std::expected<Estimate<T>, error>`.
+**`ridders<S, N>(fn, x, h)`** (2009), which returns `std::expected<Estimate<T>, Failure<T>>`.
 - *Purpose.* It runs Ridders' extrapolation from the initial step h, with the base S, which is `Central<2>` or
   `Forward<1>`.
-- *Does.* It evaluates fn(x) once, if the table of the base has the node 0, and then builds tableaux. At each level it
-  checks that the points can be formed and differ from each other, and stops at the resolution of x if they do not. It
-  asks `ridders_level` for the value of the base rule and its floor, extrapolates the row with r = 4^j for the central
-  base or 2^j for the one-sided base, and keeps the entry with the smallest error estimate. A tableau ends when an entry
-  equals its parent, or after two levels without improvement. When a level fails, the method discards the tableau and
-  starts a new one below the failing step. A finished tableau's result is *untrusted* when its error estimate is at
-  least a quarter of the value and far above its floor: the method keeps it as a fallback and starts a new tableau below
-  the smallest step it tried.
-- *Limits.* It uses at most `ridders_levels` = 32 levels in all, restarts included (1248).
-- *Gives.* The best entry, with an `abs_error` that is the largest of three quantities: the entry's change from its
-  parent, its floor, and its distance to the latest diagonal entry. If the levels run out during the restarts, it
-  gives the last untrusted result instead.
-- *Fails.* It returns `non_finite` if fn(x) is needed and is not finite, or if no tableau reached two finite levels.
+- *Does.* Before it calls `fn`, it asks `allows_two_levels` whether the steps from h on leave two consecutive levels,
+  and it refuses h if they do not. It then evaluates fn(x) once, if the table of the base has the node 0, builds a
+  `RiddersState<T>`, and calls the action `advance` until the action returns a result or the levels run out. Each
+  call of `advance` tries one level: it checks the step with `check_step`, asks `ridders_level` for the value of the
+  base rule and its floor, extrapolates the row with r = 4^j for the central base or 2^j for the one-sided base, and
+  keeps the entry with the smallest error estimate. A tableau ends when an entry equals its parent, after two levels
+  without improvement, when the levels run out, or at the resolution of x. When a level fails, the action discards
+  the tableau and starts a new one below the failing step. A finished tableau's result is *untrusted* when its error
+  estimate is at least a quarter of the value and far above its floor, and the action then keeps it and starts a new
+  tableau below the smallest step it tried.
+- *Limits.* It uses at most `ridders_levels` = 32 levels in all, restarts included (1457).
+- *Gives.* The best entry of the first tableau whose result passes the trust test, with an `abs_error` that is the
+  largest of three quantities: the entry's change from its parent, its floor, and its distance to the latest diagonal
+  entry.
+- *Fails.* It returns a `Failure<T>`. The reason is `invalid_argument` if h leaves no two consecutive levels, which
+  `ridders` finds before it calls `fn`. It is `non_finite` if fn(x) is needed and is not finite, or if no tableau
+  reached two finite levels. It is `not_converged` if a tableau gave a result but none passed the trust test before
+  the levels ran out or met the resolution of x, and only then is `best` filled, with the last untrusted result.
 
-**`ridders_level<S, N>(fn, x, f0, h)`** (1313), which returns `std::expected<Level<T>, error>`.
+**`allows_two_levels<S, N>(x, h)`** (1689), which returns `bool`, and **`check_step<S, N>(x, h)`** (1640), which
+returns a `step_check` (1612).
+- *Purpose.* `check_step` is the one check of a step, which the level loop and the walk before `fn` share, so that
+  the two cannot disagree. `allows_two_levels` is that walk.
+- *Does.* `check_step` derives the reach q and the range of nodes lo to hi from the table of S for N. It returns
+  `resolution` if the step is not positive or two neighbouring points coincide, `overflows` if a point or the
+  divisor would not be finite, and `passes` otherwise. `allows_two_levels` checks the steps h, h/2, h/4 and so on,
+  as the loop would try them, one level of the budget each, and returns `true` at the first two consecutive steps
+  that pass.
+- *Gives.* `allows_two_levels` returns `false` at the first step at the resolution of x, or when the budget is spent,
+  and `ridders` then refuses h.
+
+**`RiddersState<T>`** (1732) and **`Candidate<T>`** (1709).
+- *Purpose.* `RiddersState` is the state of one run of `ridders`: what changes from one level to the next, and
+  nothing else.
+- *Holds.* The two rows of the tableau, `previous` and `row`, each an array of 32 `Level<T>`, and the step of the
+  next level, `h`, with its index `i` in the tableau. It also holds the levels left, `budget`, the best entry so far,
+  `best`, which is a `Candidate<T>` with the entry's value, estimate and floor, the latest diagonal entry, `diagonal`,
+  the count of levels in a row without improvement, `stall`, and the last result that failed the trust test,
+  `untrusted`. x and fn(x) do not change during the run, so they are arguments of the action and not members.
+
+**`advance<S, N>(fn, x, f0, s)`** (1929), which returns `std::optional<Estimate<T>>`.
+- *Purpose.* It is the action: it tries one level at the step `s.h` and updates the state in place.
+- *Does.* It checks the step with `check_step`, spends one level of the budget, computes the level with
+  `ridders_level`, forms the new row with `extrapolate_row` (1777), and scans the row with `scan_row` (1820). When
+  the scan or the budget ends the tableau, `end_tableau` (1888) computes the result and applies the trust test. A
+  failed level, or an untrusted result, starts a new tableau below the last step tried, with `start_tableau` (1859).
+  Otherwise the action halves the step for the next level. At the resolution of x it spends no level, sets the
+  budget to 0 and ends the tableau.
+- *Gives.* The result, where a tableau ends with one that passes the trust test, and nothing otherwise.
+
+**`ridders_level<S, N>(fn, x, f0, h)`** (1522), which returns `std::expected<Level<T>, error>`.
 - *Purpose.* It computes one entry of column 0: the value of the base rule of order N at the step h, together with
-  its rounding floor, as a **`Level<T>`** (1275), which holds `value` and `floor`.
+  its rounding floor, as a **`Level<T>`** (1484), which holds `value` and `floor`. The rows of the state hold
+  `Level<T>` as well, so that every entry of the tableau carries its floor.
 - *Does.* For f' and f'' it works from the points as they were rounded, with `difference`, `difference_of`,
   `second_difference` or `second_difference_of`, and computes the floor with `rounding_floor` or `second_floor`. For
   f''' and f'''' it applies the table of the base with the nominal step through `weighted_sum`, and its floor then
   has two parts: the rounding of the values of `fn`, and the rounding of the points multiplied by the slope of `fn`.
-- *Needs.* `f0` = fn(x) when the table has the node 0, and points that `ridders` has already checked.
+- *Needs.* `f0` = fn(x) when the table has the node 0, and a step that `check_step` has passed.
+- *Fails.* It returns the error of the building block it calls, or `non_finite` where the quotient of its last branch
+  overflows.
 
-**`propagated_floor(f_new, f_old, r)`** (1379) computes the floor of an extrapolated entry from the floors of its
-two parents, as (r f_new + f_old) / (r - 1), saturated at every step. Only the one-sided methods use it, because
-their columns amplify rounding more; the central method takes the floor of the newest level instead.
+**`propagated_floor(f_new, f_old, factor)`** (1600) computes the floor of an extrapolated entry from the floors of
+its two parents, as (r f_new + f_old) / (r - 1) for the column factor r, saturated at every step. Only the one-sided
+methods use it, because their columns amplify rounding more. `extrapolate_row`, the one place that sets the floor of
+an entry, calls it for them, and it gives every entry of the central tableau the floor of the newest level instead.
 
 ## II.6 The building blocks
 
@@ -394,9 +437,10 @@ P + N - 1 integers around 0, leaving out 0 for odd N; `Forward<P>` uses 0 to P +
 
 **`scale(x)`** (574) returns max(|x|, 1), the scale on which the default steps assume that `fn` varies.
 **`stencil_step<P+N>(x)`** (598) returns eps^(1/(P+N)) times the scale, with the root computed by
-**`math::root_epsilon`** (`math.hpp:138`). The divisors of Ridders' initial steps are **`ridders_divisors`** (1258),
-{32, 4, 4, 4} for the orders 1 to 4, and **`one_sided_divisor`** (1268), 32 for every order. **`filled<N>(v)`** (1232)
-makes an array of N copies of v, so that T need not be default-constructible.
+**`math::root_epsilon`** (`math.hpp:138`). The divisors of Ridders' initial steps are **`ridders_divisors`** (1467),
+{32, 4, 4, 4} for the orders 1 to 4, and **`one_sided_divisor`** (1477), 32 for every order. **`filled<N>(v)`** (1441)
+makes an array of N copies of v, so that the element type need not be default-constructible. It takes any
+copy-constructible type, because the rows of Ridders' state hold `Level<T>`, which is not a real type.
 
 ## II.8 Overflow-safe arithmetic and rounding
 
@@ -491,13 +535,14 @@ floors.
 6. It would not compile. `exact_weights` fails, because the largest integer in the table, 6,222,216, needs 23 bits.
    The overload is removed, and no other overload matches the call.
 7. `largest_node` returns K, the node farthest from 0, which `ridders_level` uses for the rounding of the points.
-   `reach` returns max(2K, D), which `stencil_derivative` and `ridders` pass to `fits`.
+   `reach` returns max(2K, D), which `stencil_derivative` and `check_step` pass to `fits`.
 8. It calls `derivative_default` so that it never selects a deprecated twin. The warning would otherwise appear
    inside the algorithm that calls `d`, in a header, where you could not silence it at your own line.
 9. For `Ridders` it is the floor of the newest level. For `ForwardRidders` it is `propagated_floor` of the floors of
    the two parents, because the columns of the one-sided method, which divide by 2^j - 1, amplify rounding more.
-10. It returns the last untrusted result, whose `abs_error` is large: the caller sees an error estimate of at least a
-    quarter of the value.
+10. It returns a `Failure<T>` with the reason `not_converged`, whose `best` holds the last untrusted result, the one
+    from the smallest steps. Its `abs_error` is large, at least a quarter of the value, and the caller decides
+    whether to use it.
 
 ---
 
@@ -613,7 +658,7 @@ Qualifying the name prevents that.
 | 631-836   | overflow-safe arithmetic                                                    | 6       |
 | 838-1143  | building blocks: differences, rounding floors, weighted sums                | 7       |
 | 1145-1219 | `stencil_derivative`: the fixed-step methods                                | 8       |
-| 1221-1575 | Ridders: constants, `Level`, `ridders_level`, `propagated_floor`, `ridders` | 9       |
+| 1433-2038 | Ridders: constants, `Level`, `check_step`, the state, `advance`, `ridders`   | 9       |
 | 1577-1640 | `Mirrored`, `derivative_with_step`                                          | 10, 2   |
 | 1644-1705 | `default_step`, `derivative_default`                                        | 5, 2    |
 | 1707-1824 | the four public `derivative` overloads                                      | 2       |
@@ -2248,10 +2293,11 @@ values. The rounding of the points adds about `S / 2 * eps * |x f'| / h^N`, the 
 
 ---
 
-## 9. Ridders' extrapolation (lines 1224-1578)
+## 9. Ridders' extrapolation (lines 1433-2038)
 
 This is the most complex part of the file. A short summary of the tableau the code builds comes first, then the
-pieces, then the main function from top to bottom, then three worked examples.
+pieces, then the main function from top to bottom with its state, its action and the action's helpers, then three
+worked examples.
 
 ### What the code implements
 
@@ -2276,12 +2322,12 @@ of `h` only, and `2^j` for the forward base, whose error has every power.
 The method estimates the error of every entry, keeps the entry with the smallest estimate, and stops when further
 levels only add rounding. Each halving of `h` multiplies the base rule's rounding by `2^N`.
 
-### The constants (1224-1268)
+### The constants (1433-1477)
 
-**The code** (deriv.hpp, lines 1232-1237, 1248-1268):
+**The code** (deriv.hpp, lines 1441-1446, 1457, 1467, 1477):
 
 ```cpp
-template<std::size_t N, real T>
+template<std::size_t N, std::copy_constructible T>
 constexpr std::array<T, N> filled(T const &v)
 {
     return [&v]<std::size_t... I>(std::index_sequence<I...>) { return std::array<T, N>{ ((void)I, v)... }; }(
@@ -2295,20 +2341,24 @@ inline constexpr std::array<int, 4> ridders_divisors{ 32, 4, 4, 4 };
 inline constexpr int one_sided_divisor = 32;
 ```
 
-- **`filled<N>(v)` (1232-1237)** returns a `std::array<T, N>` with every element equal to `v`.
+- **`filled<N>(v)` (1441-1446)** returns a `std::array<T, N>` with every element equal to `v`.
 
   **C++ note: why not `std::array<T, 32> a{};`?** That needs `T` to be default-constructible, which `nxx::real` does
   not require. `filled` builds the array by repeating `v` through a parameter pack: `((void)I, v)...` expands to
   `v, v, v, ...`, once per index in `std::make_index_sequence<N>`. The `(void)I,` part only uses `I` to make the
   expansion happen.
-- **`ridders_levels = 32` (1248)** is the total number of levels the method may compute, *including restarts*. It
+
+  The function needs nothing of its element type but copies of `v`, so its constraint is `std::copy_constructible`
+  rather than `real`. `ridders` calls it for the two rows of its state, whose elements are `Level<T>`, a value with
+  its floor, and `Level<T>` is not a real type.
+- **`ridders_levels = 32` (1457)** is the total number of levels the method may compute, *including restarts*. It
   caps the cost, but it is only a guard: the comment notes that a typical f' result takes 5 to 11 levels. With 2
   evaluations per level for central f', that caps the cost at 64. The other limits are in the comment.
 - **`ridders_divisors`, `one_sided_divisor`** are the initial steps from section 5.
 
-### `Level<T>` and `ridders_level<S, N>` (1275-1364): one entry of column 0
+### `Level<T>` and `ridders_level<S, N>` (1484-1585): one entry of column 0
 
-**The code** (deriv.hpp, lines 1275-1283, 1313-1364):
+**The code** (deriv.hpp, lines 1484-1492, 1522-1585):
 
 ```cpp
 template<real T>
@@ -2322,59 +2372,73 @@ struct Level
 template<typename S, int N, real T, typename F>
 constexpr std::expected<Level<T>, error> ridders_level(F &fn, T const &x, T const &f0, T const &h)
 {
-    constexpr bool central = std::same_as<S, Central<2>>;
-    if constexpr (N == 1 && central) {
-        auto const d = detail::difference(fn, T(x - h), T(x + h));
-        if (!d) return std::unexpected(d.error());
-        return Level<T>{ d->value, detail::rounding_floor(*d) };
+    // In every branch fn is called before the chain (inside difference, second_difference or weighted_sum,
+    // or directly for f_1 and f_2), so the order of its calls is that of the code; the continuations capture
+    // data only, never fn. transform where the level only wraps the difference, and_then where it can still
+    // fail (the last branch, whose quotient can overflow).
+    if constexpr (constexpr bool central = std::same_as<S, Central<2>>; N == 1 && central) {
+        return detail::difference(fn, T(x - h), T(x + h)).transform([](Difference<T> const &d) -> Level<T> {
+            return Level<T>{ .value = d.value, .floor = detail::rounding_floor(d) };
+        });
     } else if constexpr (N == 1) {
         T const x_1 = T(x + h);
         T const dx = T(x_1 - x);
         T const f_1 = static_cast<T>(std::invoke(fn, x_1));
-        auto const d = detail::difference_of(f0, f_1, dx);
-        if (!d) return std::unexpected(d.error());
-        return Level<T>{ d->value, detail::rounding_floor(*d) };
+        return detail::difference_of(f0, f_1, dx).transform([](Difference<T> const &d) -> Level<T> {
+            return Level<T>{ .value = d.value, .floor = detail::rounding_floor(d) };
+        });
     } else if constexpr (N == 2 && central) {
-        auto const d = detail::second_difference(fn, x, f0, T(x - h), T(x + h));
-        if (!d) return std::unexpected(d.error());
-        return Level<T>{ d->value, detail::second_floor(*d, f0) };
+        return detail::second_difference(fn, x, f0, T(x - h), T(x + h))
+            .transform([&f0](SecondDifference<T> const &d) -> Level<T> {
+                return Level<T>{ .value = d.value, .floor = detail::second_floor(d, f0) };
+            });
     } else if constexpr (N == 2) {
         T const x_1 = T(x + h);
         T const x_2 = T(x + T(2) * h);
         T const f_1 = static_cast<T>(std::invoke(fn, x_1));
         T const f_2 = static_cast<T>(std::invoke(fn, x_2));
-        auto const d = detail::second_difference_of(f0, f_1, f_2, T(x_1 - x), T(x_2 - x_1));
-        if (!d) return std::unexpected(d.error());
-        return Level<T>{ d->value, detail::second_floor(*d, f_1) };
+        return detail::second_difference_of(f0, f_1, f_2, T(x_1 - x), T(x_2 - x_1))
+            .transform([&f_1](SecondDifference<T> const &d) -> Level<T> {
+                return Level<T>{ .value = d.value, .floor = detail::second_floor(d, f_1) };
+            });
     } else {
         constexpr auto table = detail::make_table<N>(S{});
         constexpr int k_max = detail::largest_node(table);
+        // The sum of the weights' magnitudes, in units of 1 / denominator.
+        constexpr int weights =
+            std::ranges::fold_left(table.numerators, 0, [](int w, int c) { return w + (c < 0 ? -c : c); });
         std::optional<T> const cached = f0;
-        auto const s = detail::weighted_sum<true>(fn, table, x, h, cached);
-        if (!s) return std::unexpected(s.error());
-        constexpr int weights = [](auto const &t) {
-            int w = 0;
-            for (int const c : t.numerators) w += c < 0 ? -c : c;
-            return w;
-        }(table);
-        T const eps = std::numeric_limits<T>::epsilon();
-        T const slope = central
-                            ? detail::saturating_quotient(detail::distance(s->f_plus, s->f_minus), T(T(2) * h))
-                            : detail::saturating_quotient(detail::distance(s->f_plus, f0), h);
-        T const spread = T(T(eps / T(2)) * T(math::abs(x) + T(k_max) * h)) * T(weights);
-        T const divisor = T(table.denominator) * h;
-        T const value = detail::divide_by_powers<N, false>(s->value, divisor, h);
-        T const rounding = detail::divide_by_powers<N, true>(s->magnitude, divisor, h);
-        T const points =
-            detail::divide_by_powers<N, true>(detail::saturating_product(spread, slope), divisor, h);
-        if (!math::isfinite(value)) return std::unexpected(error::non_finite); // the quotient overflowed
-        return Level<T>{ value, detail::saturating_sum(rounding, points) };
+        // The continuation captures x, h and f0 by reference, and copies the constexpr integers it converts
+        // to T into init-captures, as in stencil_derivative: a multiprecision T's constructor binds its
+        // argument to a reference, which odr-uses a constexpr local, while for double it does not. The names
+        // differ from the locals', since an init-capture of the same name shadows it (a Clang warning).
+        // central is only read, which needs no capture. fn is never captured.
+        return detail::weighted_sum<true>(fn, table, x, h, cached)
+            .and_then([&x, &h, &f0, denominator = table.denominator, largest_k = k_max, weight_sum = weights](
+                          WeightedSum<T> const &s) -> std::expected<Level<T>, error> {
+                T const eps = std::numeric_limits<T>::epsilon();
+                T const slope = central
+                                    ? detail::saturating_quotient(detail::distance(s.f_plus, s.f_minus),
+                                          T(T(2) * h))
+                                    : detail::saturating_quotient(detail::distance(s.f_plus, f0), h);
+                T const spread = T(T(eps / T(2)) * T(math::abs(x) + T(largest_k) * h)) * T(weight_sum);
+                T const divisor = T(denominator) * h;
+                T const value = detail::divide_by_powers<N, false>(s.value, divisor, h);
+                T const rounding = detail::divide_by_powers<N, true>(s.magnitude, divisor, h);
+                T const points =
+                    detail::divide_by_powers<N, true>(detail::saturating_product(spread, slope), divisor, h);
+                // A quotient that is not finite overflowed: non_finite.
+                if (!math::isfinite(value)) return std::unexpected(error::non_finite);
+                return Level<T>{ .value = value, .floor = detail::saturating_sum(rounding, points) };
+            });
     }
 }
 ```
 
-A `Level` is the base rule's estimate at one step (`value`) and its rounding floor (`floor`). `ridders_level`
-computes it. The base `S` is `Central<2>` or `Forward<1>`, and there are five cases, all chosen at compile time:
+A `Level` holds the base rule's estimate at one step, `value`, and its rounding floor, `floor`. `ridders_level`
+computes one, and the two rows of the tableau that `ridders` keeps are arrays of `Level<T>` as well, so that every
+entry of the tableau carries its floor beside its value. The base `S` is `Central<2>` or `Forward<1>`, and the
+function has five branches, which `if constexpr` chooses at compile time:
 
 | Case             | Rule                                                                                | Rounding floor               |
 |------------------|-------------------------------------------------------------------------------------|------------------------------|
@@ -2384,448 +2448,597 @@ computes it. The base `S` is `Central<2>` or `Forward<1>`, and there are five ca
 | N = 2, forward   | `second_difference_of(f0, fn(x + h), fn(x + 2h), ...)`: the middle point is `x + h` | `second_floor(d, fn(x + h))` |
 | N = 3 or 4, both | `weighted_sum<true>` over S's table, with the nominal step                          | two parts, below             |
 
-For f' and f'' it reuses the building blocks of section 7, with the true spacing and offsets. The comment records
-what the nominal step cost in the prototype: the worst case was 22 times the error estimate instead of 3.6 for
-central f', and 8.7 instead of 1.4 for float f''.
+The first `if constexpr` declares `central` in its init-statement, and the name is visible in every branch of the
+chain, the last one included. For f' and f'' the level comes from the building blocks of section 7, which divide by
+the true spacing and offsets of the points as they were rounded. With the nominal step instead, the prototype's worst
+case was 22 times the error estimate rather than 3.6 for central f', and 8.7 rather than 1.4 for float f'' (the
+function's comment).
 
-**The floor for f''' and f''''** has two parts.
+Each branch passes on the `std::expected` of its building block with a continuation attached, so that a failure goes
+through unchanged and only a value becomes a `Level`. Where the level only wraps the difference, the continuation is
+`transform` (section 2), whose function cannot fail. The last branch can still fail after the sum, because its
+quotient can overflow, so its continuation is `and_then`.
 
-- **`rounding`: `fn`'s own rounding.** `sum_k |w_k| eps |f_k|` (the magnitude from `weighted_sum<true>`), divided by
-  `denominator * h^N`.
-- **`points`: the rounding of the points.** These rules use the nominal step, so each point `x + k h` is off by up to
-  half an ulp: about `eps/2 * (|x| + K h)`, with K the largest node. That moves `fn`'s value there by about that much
-  times the slope `f'`. Summed with the weights, it is
+**C++ note: `and_then`.** `e.and_then(f)` calls `f` with the value of `e` and returns what `f` returns, which is
+itself a `std::expected`, so `f` can fail. If `e` holds an error, `f` is not called, and the error is returned.
+`transform` differs only in that it wraps the result of `f` as the value.
+
+Every branch calls `fn` before its continuation runs, inside `difference`, `second_difference` or `weighted_sum`, or
+directly for `f_1` and `f_2`, and no continuation captures `fn`. So `fn` is called in the order in which the code
+reads.
+
+Each `Level` is built with designated initialisers, as in `Level<T>{ .value = d.value, .floor = ... }`.
+
+**C++ note: designated initialisers.** C++20 lets you initialise an aggregate by the names of its members, in the
+order of their declaration. A value then cannot land in the wrong member unnoticed, and a member that you leave out
+takes its default member initialiser, which the state below relies on.
+
+The floor of the last branch, for f''' and f'''', has two parts.
+
+- `rounding` is the rounding of `fn` itself: `sum_k |w_k| eps |f_k|`, the magnitude that `weighted_sum<true>`
+  returns, divided by `denominator * h^N`.
+- `points` is the rounding of the points. These rules use the nominal step, so each point `x + k h` is off by up to
+  half an ulp, about `eps/2 * (|x| + K h)` with K the largest node, and that moves the value of `fn` there by about
+  as much times the slope `f'`. Summed with the weights, it is
 
   ```
   eps/2 * (|x| + K h) * |f'| * sum_k |w_k|   /  (denominator * h^N)
   ```
 
-  The slope `f'` is estimated from values the sum already has: `(f(x+h) - f(x-h)) / 2h` centrally, `(f(x+h) - f(x))
-  / h` forward. That is what `f_minus` and `f_plus` in `WeightedSum` are for.
+  The slope `f'` is estimated from values that the sum already has, `(f(x+h) - f(x-h)) / 2h` centrally and
+  `(f(x+h) - f(x)) / h` forward, which is what `f_minus` and `f_plus` in `WeightedSum` are for.
 
-Every step saturates, and the two parts are added with `saturating_sum`. The comment gives the measured effect of
-the second part: the prototype's central f''' of `exp(10x)` on [1, 3] was covered by the estimate (estimate at least
-the actual error) in 96.3% of the cases without it, and 99.0% with it.
+Every step saturates, and `saturating_sum` adds the two parts. The second part was measured in the prototype: its
+central f''' of `exp(10x)` on [1, 3] was covered by the estimate, which means that the estimate was at least the
+actual error, in 96.3% of the cases without the second part and in 99.0% with it.
 
-**A naming detail.** Inside this branch, `constexpr int k_max = detail::largest_node(table);` (1342) is K, the
-largest node, not the `q` returned by the function `detail::reach()`. (Until 5f84e14 the local was called `reach`,
-which shadowed the function's name.) `weights` is the sum of absolute numerators, computed by a small `constexpr`
-lambda.
+In this branch `k_max` (1556) is K, the largest node, and not the `q` that the function `detail::reach()` returns.
+Until 5f84e14 the local was called `reach`, which hid the name of the function. `weights` is the sum of the
+magnitudes of the numerators, which `std::ranges::fold_left`, the C++23 algorithm that folds a range from the left,
+computes at compile time.
 
-### `propagated_floor(f_new, f_old, r)` (1379-1386): the floor of an extrapolated entry
+The continuation of this branch captures `x`, `h` and `f0` by reference, and it copies the three integers that it
+converts to `T` into init-captures of their own, `denominator`, `largest_k` and `weight_sum`. A lambda may read the
+value of a `constexpr` local without capturing it, but the constructor of a multiprecision `T` binds its argument to
+a reference, and a reference needs the local itself, which the lambda can reach only through a capture. For `double`
+the conversion only reads the value. The init-captures have new names because an init-capture with the name of the
+local would hide the local, which Clang warns about. `central` is only read, so it needs no capture.
 
-An entry is `A[i][j] = (r a - b) / (r - 1)`, where `a = A[i][j-1]` and `b = A[i-1][j-1]` (the difference form,
-rearranged). If `a` carries a rounding error of up to `fa` and `b` up to `fb`, then `A[i][j]` carries up to
-`(r fa + fb) / (r - 1)`. The function computes that, saturating each step:
+### `propagated_floor(f_new, f_old, factor)` (1600-1607): the floor of an extrapolated entry
+
+An entry is `A[i][j] = (r a - b) / (r - 1)`, where `a = A[i][j-1]` and `b = A[i-1][j-1]`, which is the difference form
+rearranged. If `a` carries a rounding error of up to `fa` and `b` one of up to `fb`, then `A[i][j]` carries up to
+`(r fa + fb) / (r - 1)`. The function computes that, with `factor` for r, and saturates each step:
 
 ```cpp
 template<real T>
 constexpr T propagated_floor(T const &f_new, T const &f_old, T const &factor)
 {
-    T const largest = (std::numeric_limits<T>::max)();
+    T largest = (std::numeric_limits<T>::max)();
     T const sum = detail::saturating_sum(detail::saturating_product(f_new, factor), f_old);
     if (sum == largest) return largest;
     return T(sum / T(factor - T(1)));
 }
 ```
 
-The middle line matters. If the sum saturated to `max`, dividing it by `r - 1` would give a large but finite number
-that *looks* like a real floor. Keeping `max` keeps the meaning "unknown".
+If the sum saturated to `max`, dividing it by `r - 1` would give a large but finite number that would pass for a real
+floor, so the function returns `max` itself, and the floor keeps its meaning, "unknown". Unrolled, an entry is a
+combination of levels whose coefficients alternate in sign, so the recursion gives exactly `sum |c_k| floor_k`, the
+first-order bound on the rounding of the entry.
 
-The comment notes why this is exact rather than just a bound: unrolled, each entry is a combination of levels whose
-coefficients alternate in sign, so the formula gives exactly `sum |coefficient_k| * floor_k`.
+`extrapolate_row` (below), the one place that sets the floor of an entry, calls `propagated_floor` for the one-sided
+methods only. Their columns divide by `2^j - 1`, which is small (1, 3, 7, ...), so by the time the rounding of the
+newest level reaches a useful entry it has grown about 3.5 times, while the central columns divide by `4^j - 1` (3,
+15, 63, ...) and let it grow only about 1.4 times. The central tableau therefore gives every entry the floor of the
+newest level, and it computes no propagated floor at all.
 
-**Who uses it.** Only the one-sided methods (see "Find the best entry" below). Their columns divide by `2^j - 1`,
-which is small (1, 3, 7, ...), so rounding is amplified about 3.5 times by the time it reaches a useful entry. In the
-central tableau, dividing by `4^j - 1` (3, 15, 63, ...) amplifies it only about 1.4 times.
+### `ridders<S, N>(fn, x, h)` (2009-2038), from top to bottom
 
-### `ridders<S, N>(fn, x, h)` (1423-1578), from top to bottom
+`ridders` runs one tableau after another, each one level after another, until a tableau ends with a result that
+passes the trust test, or until the levels run out. The code is written as a state and one action. Everything that
+changes from one level to the next is held in one aggregate, `RiddersState<T>`, and one function, the action
+`advance<S, N>`, tries one level and updates the state, with four helpers for its steps: `extrapolate_row`,
+`scan_row`, `end_tableau` and `start_tableau`. `ridders` itself only refuses an initial step that can give no
+tableau, evaluates fn(x), builds the state and calls the action until the action returns a result. So one level of
+the method is one call of `advance`, which you can read from top to bottom, and the members of the state are all
+that one level hands on to the next. The idea is that of the Elm architecture as the library Lager uses it, a model
+that only an update applied to an action changes. The header writes it by hand, with no dependency, and the action
+updates the state in place through a reference instead of returning a new state, so that the two rows of 32 levels
+are not copied at every level. quadrature's Romberg method has the same form.
 
-**The code** (deriv.hpp, lines 1423-1578). The whole function comes first; the steps below go through it piece by piece,
-and their fragments are shortened, with checks summarised as comments:
+**The code** (deriv.hpp, lines 2009-2038):
 
 ```cpp
 template<typename S, int N, real T, typename F>
-constexpr std::expected<Estimate<T>, error> ridders(F &fn, T const &x, T const &h)
+constexpr std::expected<Estimate<T>, Failure<T>> ridders(F &fn, T const &x, T const &h)
 {
+    // A failure without an estimate: every way out but an untrusted result.
+    auto const failure = [](error reason) {
+        return std::unexpected(Failure<T>{ .reason = reason, .best = std::nullopt });
+    };
     constexpr auto table = detail::make_table<N>(S{});
-    constexpr std::size_t size = table.nodes.size();
-    // The points of a level reach x +- K h (K = 1 or 2 centrally, N forward).
-    constexpr int q = detail::reach(table);
-    constexpr bool one_sided = table.nodes[0] == 0;
-    constexpr int ratio = one_sided ? 2 : 4;
-    // The nodes and 0 are the consecutive integers lo ... hi for both bases: these points must differ.
-    constexpr int lo = table.nodes[0] < 0 ? table.nodes[0] : 0;
-    constexpr int hi = table.nodes[size - 1] > 0 ? table.nodes[size - 1] : 0;
-    constexpr bool needs_f0 = [](auto const &t) {
-        for (int const k : t.nodes)
-            if (k == 0) return true;
-        return false;
-    }(table);
+    constexpr bool needs_f0 = std::ranges::find(table.nodes, 0) != table.nodes.end();
+    // Before fn is first called: a step that leaves no two consecutive levels cannot give a tableau, whatever
+    // fn returns, so it is refused as the caller's argument.
+    if (!detail::allows_two_levels<S, N>(x, h)) return failure(error::invalid_argument);
     // fn(x) is part of every level where the table has node 0 (even N centrally, always forward): evaluated
     // once, and kept across restarts. If it is not finite, no step avoids it.
     T const f0 = needs_f0 ? static_cast<T>(std::invoke(fn, x)) : T(0);
-    if (!math::isfinite(f0)) return std::unexpected(error::non_finite);
-    auto const point = [&x](T const &step, int k) -> T {
-        if (k == 0) return x;
-        return T(x + T(k) * step);
-    };
+    if (!math::isfinite(f0)) return failure(error::non_finite);
 
-    std::array<T, ridders_levels> prev = detail::filled<ridders_levels>(T(0));
-    std::array<T, ridders_levels> row = prev;
-    // The floors of the entries, carried through the tableau; used by the one-sided methods only.
-    std::array<T, ridders_levels> floor_prev = prev;
-    std::array<T, ridders_levels> floor_row = prev;
-    std::optional<Estimate<T>> fallback; // the last untrusted result, if the levels run out
-    T h_start = h;
+    RiddersState<T> s{ .previous = detail::filled<ridders_levels>(Level<T>{ .value = T(0), .floor = T(0) }),
+                       .row = detail::filled<ridders_levels>(Level<T>{ .value = T(0), .floor = T(0) }),
+                       .h = h };
+    // Each pass spends one level of the budget (ridders_levels, 32) or, at the resolution of x, sets it to 0,
+    // and nothing raises it: so the loop ends after at most 32 passes.
+    while (s.budget > 0)
+        if (std::optional<Estimate<T>> r = detail::advance<S, N>(fn, x, f0, s)) return *std::move(r);
+    // No result passed the trust test. If a tableau gave one, the caller gets it with the failure, and decides.
+    if (s.untrusted) return std::unexpected(Failure<T>{ .reason = error::not_converged, .best = s.untrusted });
+    // Reached only after a level went non-finite: the steps allow two consecutive levels (the walk before fn),
+    // so it was a value of fn or an overflow of the computation that took them away.
+    return failure(error::non_finite);
+}
+```
+
+The parts of the function follow in its order: the top, the state, the loop and the action, then the check of a step
+and the four helpers in the order of the method, and last the two returns after the loop.
+
+#### The top: the refusal before fn, and fn(x) (2012-2024)
+
+The lambda `failure` builds the `Failure<T>` for every way out that has no estimate to offer, so its `best` is empty.
+Of the table of the base, `ridders` needs one fact, `needs_f0`: whether the table has the node 0, which
+`std::ranges::find` decides at compile time. That is the case for even N centrally and for every N forward.
+
+Before `fn` is called for the first time, `allows_two_levels` walks the steps that the loop would try (the check of
+a step, below). A tableau needs two consecutive levels, and what `fn` returns can only take levels away. If the steps
+themselves allow no two, no value of `fn` could help, so `ridders` returns `invalid_argument`, an argument for the
+caller to correct, and `fn` is never called. The rule is the library's own and not part of Ridders' method
+(`docs/PHASE10.1_API.md`, Behaviour B).
+
+Where the table has the node 0, fn(x) is part of every level, and since it does not depend on the step, `ridders`
+evaluates it here once, and every level and every restart reuses it. If it is not finite, no step avoids it, and the
+call fails with `non_finite` at once. Where the table has no node 0, `f0` is `T(0)`, which the levels do not use.
+
+#### `RiddersState<T>` and `Candidate<T>` (1709-1761): the state
+
+**The code** (deriv.hpp, lines 1709-1720, 1732-1761):
+
+```cpp
+template<real T>
+struct Candidate
+{
+    T value;
+
+    T estimate;
+
+    T floor;
+};
+
+template<real T>
+struct RiddersState
+{
+    std::array<Level<T>, ridders_levels> previous;
+
+    std::array<Level<T>, ridders_levels> row;
+
+    T h;
+
+    std::size_t i = 0;
+
     int budget = ridders_levels;
 
-    while (budget > 0) {
-        // One tableau, from h_start. The best entry and the stall counter belong to it.
-        bool have_best = false;
-        bool restart = false;
-        bool resolution = false;
-        T best = T(0);
-        T best_error = T(0);
-        T best_floor = T(0);
-        T diagonal = T(0);
-        int stall = 0;
-        T h_i = h_start;
-        for (std::size_t i = 0; budget > 0; ++i, h_i = T(h_i / T(2))) {
-            // Checked before evaluating, and after the overflow check, so that the points are only formed when
-            // they are finite: below the resolution of x the points coincide, and a tiny h could underflow to
-            // 0. Neighbouring points must differ too (at h near 0.6 ulp, x + h and x + 2h round to the same
-            // value).
-            bool const fit = detail::fits(x, h_i, q);
-            bool coincide = false;
-            if (fit)
-                for (int k = lo; k < hi && !coincide; ++k) coincide = point(h_i, k) == point(h_i, k + 1);
-            if (!(h_i > T(0)) || coincide) {
-                resolution = true;
-                break;
-            }
-            --budget;
-            std::expected<Level<T>, error> const level =
-                fit ? detail::ridders_level<S, N>(fn, x, f0, h_i)
-                    : std::expected<Level<T>, error>(std::unexpect, error::non_finite);
-            bool finite = level.has_value();
-            if (finite) {
-                row[0] = level->value;
-                floor_row[0] = level->floor;
-                T factor = T(1);
-                // Both the difference and the sum are checked before they are formed: finite entries of
-                // opposite sign can differ by more than max.
-                for (std::size_t j = 1; j <= i; ++j) {
-                    factor = T(factor * T(ratio));
-                    finite = detail::sum_fits(row[j - 1], T(T(0) - prev[j - 1]));
-                    if (!finite) break;
-                    T const correction = T((row[j - 1] - prev[j - 1]) / (factor - T(1)));
-                    finite = detail::sum_fits(row[j - 1], correction);
-                    if (!finite) break;
-                    row[j] = T(row[j - 1] + correction);
-                    floor_row[j] = detail::propagated_floor(floor_row[j - 1], floor_prev[j - 1], factor);
-                }
-            }
-            // fn is not finite within reach of x (or an entry would exceed max): every earlier level's
-            // interval contained the bad point, so the whole tableau goes, and a new one starts below the
-            // failing step.
-            if (!finite) {
-                restart = true;
-                h_start = T(h_i / T(2));
-                break;
-            }
+    std::optional<Candidate<T>> best{};
 
-            // The estimate of an extrapolated entry is its change from its diagonal parent (the textbook
-            // successive-approximation estimate), but never less than the rounding floor: the minimum of noisy
-            // differences is biased low. Without the floor, the estimate was below the actual error in 58% of
-            // the prototype's random cases. An entry equal to its parent ends the tableau: nothing is left to
-            // learn (a derivative that is exactly 0 then costs 4 to 6 evaluations instead of 64).
-            bool improved = false;
-            bool exact = false;
-            for (std::size_t j = 1; j <= i; ++j) {
-                T const entry_floor = one_sided ? floor_row[j] : level->floor;
-                T const change = detail::distance(row[j], prev[j - 1]);
-                if (change == T(0)) {
-                    best = row[j];
-                    best_error = entry_floor;
-                    best_floor = entry_floor;
-                    have_best = exact = true;
-                    break;
-                }
-                T const estimate = change < entry_floor ? entry_floor : change;
-                if (!have_best || estimate < best_error) {
-                    best = row[j];
-                    best_error = estimate;
-                    best_floor = entry_floor;
-                    have_best = improved = true;
-                }
-            }
-            diagonal = row[i];
-            std::swap(prev, row);
-            std::swap(floor_prev, floor_row);
-            if (exact) break;
-            // Each halving multiplies the rounding error of D_i by 2^N, so once two levels improve nothing,
-            // more levels only add rounding. One level is not enough: in the prototype a Runge-function case
-            // then stopped early with an error of 3.7e-5.
-            if (i > 0) {
-                stall = improved ? 0 : stall + 1;
-                if (stall == 2) break;
-            }
-        }
-        if (restart) continue;
-        if (!have_best) break; // the resolution of x or the level cap came before two successful levels
+    T diagonal = T(0);
 
-        // The best entry must also agree with the most recent diagonal entry, which catches one that only
-        // looked good (aliasing). This cut the prototype's uncovered cases from 3.9% to under 1%.
-        T const disagreement = detail::distance(best, diagonal);
-        T const abs_error = best_error < disagreement ? disagreement : best_error;
-        Estimate<T> const result{ best, abs_error };
+    int stall = 0;
 
-        // At most two correct bits, and more error than rounding explains: fn misbehaves within h_start without
-        // producing a non-finite value (a pole near x, aliasing, or, for a one-sided base, fn varying on a
-        // scale far below h_start), so start again. A derivative that is 0 has an estimate near the floor and
-        // is not affected. In the prototype, the factor 1 instead of 4 left 11 of 400 poles 1/(x - a)
-        // uncovered for f' (32 for f''), 4 and 16 none; 16 to 256 for the floor gave identical results.
-        // Written with divisions, which cannot overflow: the floor, and so the estimate, saturates at max.
-        bool const untrusted = abs_error >= T(math::abs(best) / T(4)) && T(abs_error / T(64)) > best_floor;
-        if (!untrusted || resolution) return result;
-        fallback = result;
-        // The new tableau starts below the smallest step this one tried, h_i (the loop ended on a stall or
-        // exact agreement, before h_i was halved), as after a non-finite level: restarting at h_start / 2
-        // re-evaluated the same large steps, and the levels ran out before the step reached fn's scale. With
-        // it, central Ridders missed poles 1e-3 and 1e-4 from x (f'' to f'''' off by 1 to 11, uncovered) and
-        // the one-sided methods failed at sqrt and log at 1e-6 and 1e-8. A case the slower descent handled can
-        // lose up to 8 times in accuracy; restarts overlapping one or two levels did worse on every measure.
-        h_start = T(h_i / T(2));
+    std::optional<Estimate<T>> untrusted{};
+};
+```
+
+The members, and why each of them is in the state:
+
+- `previous` and `row` are the previous row of the current tableau, `A[i-1][0..i-1]`, and its current row,
+  `A[i][0..i]`. Each new entry needs only its left neighbour in the same row and its diagonal parent in the previous
+  row, so two rows suffice, and the action swaps them after each level. Each entry is a `Level<T>`, its value with
+  its floor, and each row has `ridders_levels` entries, as many as a tableau can have levels.
+- `h` is the step of the next level. The first step of a tableau is not a member, because every step the run tries
+  is half the step tried before it, whether the level continues the tableau or starts a new one, so the next step is
+  all that the state needs.
+- `i` is the index of the next level in the current tableau, which tells `extrapolate_row` and `scan_row` how many
+  entries the new row has.
+- `budget` counts the levels left to attempt, restarts included, from `ridders_levels` down.
+- `best` is the best entry of the current tableau, a `Candidate<T>`. It is empty until the second level of the
+  tableau, the first with an extrapolated entry. A `Candidate` holds the value of the entry, its error estimate,
+  which the scan compares, and its floor, which the trust test compares.
+- `diagonal` is `A[i][i]` of the last level formed, the most extrapolated entry, which the best entry must agree
+  with at the end of the tableau.
+- `stall` counts the levels in a row that improved no estimate.
+- `untrusted` is the last result that failed the trust test. It is kept when a new tableau starts, and if no result
+  passes the test, the caller receives it in the `Failure`.
+
+`x` and fn(x) are not members: they stay the same for the whole run, so they are arguments of `advance`, as `fn` is.
+
+`ridders` builds the state once, with a designated initialiser that names `previous`, `row` and `h`, the members
+without a default member initialiser. Every other member has one, so the initialiser can leave it out. The rows start
+as 32 levels of value 0 and floor 0, and no level reads an entry before a level of its own tableau has written it:
+level `i` reads `previous[0..i-1]`, which level `i - 1` wrote, and writes `row[0..i]`, and a new tableau starts again
+at `i = 0`. So the rows are never reset.
+
+#### The loop, and why it ends (2029-2032)
+
+```cpp
+    // Each pass spends one level of the budget (ridders_levels, 32) or, at the resolution of x, sets it to 0,
+    // and nothing raises it: so the loop ends after at most 32 passes.
+    while (s.budget > 0)
+        if (std::optional<Estimate<T>> r = detail::advance<S, N>(fn, x, f0, s)) return *std::move(r);
+```
+
+Each pass of the loop is one call of the action, and the loop returns the first result that the action returns. It
+ends because every pass either spends one level of the budget or, at the resolution of `x`, sets the budget to 0,
+and nothing raises it, so the loop runs at most 32 passes.
+
+**C++ note: a declaration as the condition.** The `if` declares `r` and tests it by converting it to `bool`, and a
+`std::optional` converts to `true` when it holds a value. `*std::move(r)` then moves the `Estimate` out of the
+optional instead of copying it.
+
+#### `advance<S, N>(fn, x, f0, s)` (1929-1957): one level
+
+**The code** (deriv.hpp, lines 1929-1957):
+
+```cpp
+template<typename S, int N, real T, typename F>
+constexpr std::optional<Estimate<T>> advance(F &fn, T const &x, T const &f0, RiddersState<T> &s)
+{
+    // Checked before evaluating (check_step(), which the walk before fn shares). At the resolution of x the
+    // levels end, and the step uses none of the budget; a step whose points do not fit uses one level and
+    // gives none.
+    step_check const check = detail::check_step<S, N>(x, s.h);
+    if (check == step_check::resolution) {
+        s.budget = 0; // no smaller step exists, so the run ends after this tableau
+        return detail::end_tableau(s);
     }
-    if (fallback) return *fallback;
-    return std::unexpected(error::non_finite);
+    --s.budget;
+    std::expected<Level<T>, error> const level =
+        check == step_check::passes ? detail::ridders_level<S, N>(fn, x, f0, s.h)
+                                    : std::expected<Level<T>, error>(std::unexpect, error::non_finite);
+    // fn is not finite within reach of x (or an entry would exceed max): every earlier level's interval
+    // contained the bad point, so the whole tableau goes, and a new one starts below the failing step.
+    if (!level || !detail::extrapolate_row<S>(s, *level)) {
+        detail::start_tableau(s);
+        return std::nullopt;
+    }
+    bool const ends = detail::scan_row(s);
+    s.diagonal = s.row[s.i].value;
+    std::ranges::swap(s.previous, s.row);
+    if (ends || s.budget == 0) return detail::end_tableau(s);
+    s.h = T(s.h / T(2));
+    ++s.i;
+    return std::nullopt;
 }
 ```
 
-The function runs one tableau after another (restarts), each one level after another, until it can return a
-result it trusts or runs out of levels.
+The action works in the order of the method.
 
-#### Setup (1426-1456)
+1. **The check of the step.** `check_step` (below) finds whether the step `s.h` passes, overflows or lies at the
+   resolution of `x`. The step is checked before anything is evaluated, and by the same function that the walk
+   before `fn` calls, so that the walk and the loop cannot disagree about a step.
+2. **The resolution of x.** No smaller step exists there, so the action sets `s.budget = 0`, which ends the run
+   after this tableau, and it ends the tableau with `end_tableau`, whose trust test can still return a success. The
+   step uses none of the budget, since the decrement comes after this test.
+3. **The budget.** Every other step costs one level, a step whose points do not fit included.
+4. **The level.** Where the step passes, `ridders_level` computes the level. Where it overflows, which is possible
+   only for an `x` near `max` or a huge step, the action makes a `non_finite` level itself, without calling `fn`, so
+   that the step is handled like any other level that is not finite.
+5. **The new row.** `extrapolate_row` forms `A[i][0..i]` from the level and the previous row. `||` calls it only
+   for a level that holds a value, so `*level` is safe.
+6. **A level that is not finite**, or an entry that would exceed `max`, discards the whole tableau without a trust
+   test, and `start_tableau` starts a new one below the failing step. Typically `fn` returned NaN or inf at one of
+   the points, as when the points of `log` reach below 0. The levels go from large steps to small ones, so the
+   interval around `x` of every earlier level contained the bad point as well: their values came from a function
+   that is not smooth there, and an extrapolation built on them means nothing.
+7. **The scan.** `scan_row` updates the best entry and the count of stalls, and returns whether the tableau ends.
+8. **The diagonal and the swap.** The newest diagonal entry, `s.row[s.i].value`, is kept for the end of the
+   tableau. `std::ranges::swap` then exchanges the two rows element by element, so that the current row becomes the
+   previous one for the next level, and the old previous row becomes the space that the next level writes.
+9. **The stops.** If the scan ended the tableau, or the budget is spent, `end_tableau` ends it. Otherwise the action
+   halves `s.h` and moves on to the next index, and the next call tries the next level.
 
-Facts fixed at compile time, from S's table:
+Because the action halves `s.h` only when the tableau continues, `s.h` still holds the last step tried when a
+tableau ends, and `start_tableau` halves it for the next tableau. A level that is not finite leaves `s.h` at the
+failing step in the same way. So every step the run tries is half the step before it, the walk before `fn` can
+follow the same sequence, and a restart goes straight below the smallest step that the old tableau tried.
 
-- **`q = reach(table)`**, for `fits`.
-- **`one_sided = (table.nodes[0] == 0)`.** The forward table starts at node 0; the central one at -1 or -2.
-- **`ratio`:** 2 for one-sided, 4 for central. It is the base of `r = ratio^j`.
-- **`lo` and `hi`:** the lowest and highest node, with 0 included. All the points from `x + lo h` to `x + hi h`
-  must be distinct at every level; that is checked below.
-- **`needs_f0`:** whether the table has node 0. That is even N centrally, and always for forward.
+**C++ note: `std::unexpect`.** `std::expected<Level<T>, error>(std::unexpect, error::non_finite)` constructs the
+error state in place, and the tag `std::unexpect` selects that constructor. Both arms of the conditional operator
+then have the same type.
 
-The value at `x` comes first:
+#### `check_step<S, N>(x, h)` and `allows_two_levels<S, N>(x, h)` (1612-1702): which steps can be used
 
-```cpp
-T const f0 = needs_f0 ? static_cast<T>(std::invoke(fn, x)) : T(0);
-if (!math::isfinite(f0)) return std::unexpected(error::non_finite);
-```
-
-If node 0 is used, `fn(x)` is evaluated **once** here and reused by every level and every restart: it doesn't depend
-on `h`. If it isn't finite, no step can help, so the method fails at once.
-
-Then the working storage:
-
-- **`prev`, `row`:** the previous and current rows of the tableau. Each new entry needs only its left neighbour (same
-  row) and its diagonal parent (previous row), so two rows suffice, swapped after each level.
-- **`floor_prev`, `floor_row`:** the same for the propagated floors (used by the one-sided methods).
-- **`fallback`:** the last result that wasn't trusted. It is returned if the levels run out.
-- **`h_start`:** the initial step of the current tableau.
-- **`budget`:** the levels left, starting at 32.
-
-#### The outer loop: one tableau per pass (1458-1575)
-
-It runs while budget remains. At the start of each pass it resets the per-tableau state:
-
-- `have_best`, `best`, `best_error`, `best_floor`: the best entry so far and its estimate;
-- `diagonal`: the latest diagonal entry;
-- `stall`: how many levels in a row brought no improvement;
-- the flags `restart` and `resolution`.
-
-#### The inner loop: one level per pass (1469-1549)
+**The code** (deriv.hpp, lines 1612-1619, 1640-1664, 1689-1702):
 
 ```cpp
-for (std::size_t i = 0; budget > 0; ++i, h_i = T(h_i / T(2))) {
-```
+enum class step_check {
+    passes,
+    overflows,
+    resolution
+};
 
-Level `i` uses the step `h_i = h_start / 2^i`. The halving happens at the *end* of each pass, which turns out to
-matter for restarts.
+template<typename S, int N, real T>
+constexpr step_check check_step(T const &x, T const &h)
+{
+    // static: MSVC cl evaluates a function's constexpr locals again on each call in constant evaluation, so
+    // the walk's up to 32 calls rebuilt the table and exceeded /constexpr:steps; static evaluates them once.
+    static constexpr auto table = detail::make_table<N>(S{});
+    static constexpr std::size_t size = table.nodes.size();
+    // The points of a level reach x +- K h (K = 1 or 2 centrally, N forward).
+    static constexpr int q = detail::reach(table);
+    // The nodes and 0 are the consecutive integers lo ... hi for both bases: these points must differ.
+    static constexpr int lo = table.nodes[0] < 0 ? table.nodes[0] : 0;
+    static constexpr int hi = table.nodes[size - 1] > 0 ? table.nodes[size - 1] : 0;
+    if (!(h > T(0))) return step_check::resolution;
+    if (!detail::fits(x, h, q)) return step_check::overflows;
+    auto const point = [&x, &h](int k) -> T {
+        if (k == 0) return x;
+        return T(x + T(k) * h);
+    };
+    // Every pair of neighbouring points before k differs. k runs once over the rule's nodes from lo to hi - 1,
+    // a fixed range of at most a few integers, so the loop ends. It stays a loop by the user's answer to Q5;
+    // adjacent_find over std::views::iota is deferred (docs/deriv/PHASE10.2_API.md, finding 9e).
+    for (int k = lo; k < hi; ++k)
+        if (point(k) == point(k + 1)) return step_check::resolution;
+    return step_check::passes;
+}
 
-**Step 1: can this step be used at all? (1474-1481)**
-
-```cpp
-bool const fit = detail::fits(x, h_i, q);
-bool coincide = false;
-if (fit)
-    for (int k = lo; k < hi && !coincide; ++k) coincide = point(h_i, k) == point(h_i, k + 1);
-if (!(h_i > T(0)) || coincide) { resolution = true; break; }
-```
-
-The step must be positive: after many halvings it could underflow to 0. And no two neighbouring points may
-coincide. When either fails, we've reached the **resolution** of `x`: the step can't get any smaller and remain
-meaningful. The flag `resolution` records that, and the tableau ends. The points are only formed when `fit` holds,
-so forming them can't overflow.
-
-**Step 2: compute the level (1482-1485)**
-
-```cpp
---budget;
-level = fit ? detail::ridders_level<S, N>(fn, x, f0, h_i) : (non_finite);
-```
-
-The level costs one unit of budget. A step too large to fit (only possible for `x` near `max`, or a huge `h`)
-counts as a non-finite level without calling `fn`. It is then handled like any other non-finite level, by
-restarting with a smaller step.
-
-**Step 3: extend the row (1486-1503)**
-
-```cpp
-row[0] = level->value;  floor_row[0] = level->floor;
-T factor = T(1);
-for (j = 1; j <= i; ++j) {
-    factor = factor * ratio;                              // r = ratio^j
-    // check that row[j-1] - prev[j-1] fits
-    T const correction = (row[j-1] - prev[j-1]) / (factor - 1);
-    // check that row[j-1] + correction fits
-    row[j] = row[j-1] + correction;
-    floor_row[j] = propagated_floor(floor_row[j-1], floor_prev[j-1], factor);
+template<typename S, int N, real T>
+constexpr bool allows_two_levels(T const &x, T const &h)
+{
+    bool previous = false; // whether the step before this one passed
+    T h_i = h;
+    for (int budget = ridders_levels; budget > 0; --budget, h_i = T(h_i / T(2))) {
+        step_check const check = detail::check_step<S, N>(x, h_i);
+        if (check == step_check::resolution) return false;
+        bool const passes = check == step_check::passes;
+        if (passes && previous) return true;
+        previous = passes;
+    }
+    return false;
 }
 ```
 
-This is exactly the tableau formula from "What the code implements". Level `i` has `i + 1` entries, `row[0]` to
-`row[i]`. Both the
-difference and the sum are checked first: entries of opposite sign can be far apart.
+`step_check` names the three answers. `passes` means that a level can be formed: the step is positive, and its
+points fit and differ. `overflows` means that the step is too large for `x`, so that `fits` fails: the step gives no
+level, but a smaller step may. `resolution` means that the step is not positive or that neighbouring points
+coincide, which is the resolution of `x`, where the levels end.
 
-**Step 4: a non-finite level restarts the tableau (1507-1511)**
+`check_step` tests in an order that forms the points only where they are finite. It first tests `!(h > T(0))`,
+which a NaN fails as well, because after many halvings a tiny step can have underflowed to 0. Then `fits` tests that
+every point and the divisor are finite. Only then does the function form the points and compare each with its
+neighbour, from `x + lo h` to `x + hi h`, because below the resolution of `x` the points coincide, and at a step near
+0.6 ulp, `x + h` and `x + 2h` round to the same value. The lambda `point` returns `x` itself for the node 0, so that
+the point at 0 is exactly `x`. The loop over `k` runs over a few integers, and it stays a loop by the answer to Q5 in
+`docs/deriv/PHASE10.2_API.md`, which deferred `adjacent_find` over `std::views::iota`.
+
+The constants of the rule come from S and N in this one place: `q = reach(table)` for `fits`, and `lo` and `hi`, the
+lowest and the highest node with 0 included, so that `lo` to `hi` are consecutive integers for both bases. Since the
+walk before `fn` and the level loop both call `check_step`, they cannot use different constants. The five constants
+are `static constexpr`, which a `constexpr` function may declare since C++23, and the `static` is there for one
+compiler. MSVC cl evaluates the `constexpr` locals of a function again on each call in a constant evaluation, so the
+up to 32 calls of the walk rebuilt the table each time and exceeded the limit of cl on the steps of a constant
+evaluation (`/constexpr:steps`). A `static constexpr` local is evaluated once.
+
+`allows_two_levels` is the walk before `fn`. It tries the steps `h`, `h/2`, `h/4` and so on, as the loop would, each
+formed from the one before by halving in `T` and not as `h / 2^k`, because halving can round in a decimal `T`. Each
+step uses one of the `ridders_levels` that the loop may spend, whatever `fn` would return there, and a step that
+fails `fits` uses one and gives no level. Since `fits` only gets easier as `h` shrinks, such steps come first. The
+walk returns `true` at the first two consecutive steps that pass, and `false` at the first step at the resolution of
+`x`, which ends the loop as well, or when the budget is spent. So it refuses exactly the initial steps for which the
+loop could never form a tableau. Usually the first two steps pass, and the walk costs two checks.
+
+#### `extrapolate_row<S>(s, level)` (1777-1799): the new row
+
+**The code** (deriv.hpp, lines 1777-1799):
 
 ```cpp
-if (!finite) { restart = true; h_start = T(h_i / T(2)); break; }
-```
-
-Typically `fn` returned NaN or inf at one of the points, as when the points of `log` reach below 0. Why discard the
-*whole* tableau, not just this level? The levels go from large steps to small ones, and every earlier level spanned
-a *wider* interval around `x` than this one. If `fn` is bad somewhere within this level's interval, it was bad
-within theirs too: their values came from a function that isn't smooth there, and an extrapolation built on them
-means nothing. So a fresh tableau starts below the failing step, at `h_i / 2`.
-
-**Step 5: find the best entry (1518-1537)**
-
-```cpp
-for (j = 1; j <= i; ++j) {
-    T const entry_floor = one_sided ? floor_row[j] : level->floor;
-    T const change = detail::distance(row[j], prev[j - 1]);
-    if (change == T(0)) { best = row[j]; best_error = best_floor = entry_floor; exact = true; break; }
-    T const estimate = change < entry_floor ? entry_floor : change;
-    if (!have_best || estimate < best_error) { best = row[j]; best_error = estimate; best_floor = entry_floor;
-                                               improved = true; }
+template<typename S, real T>
+constexpr bool extrapolate_row(RiddersState<T> &s, Level<T> const &level)
+{
+    // Column j removes the h^(2j) term centrally (r = 4^j) and the h^j term one-sided (r = 2^j).
+    constexpr bool central = std::same_as<S, Central<2>>;
+    constexpr int ratio = central ? 4 : 2;
+    s.row[0] = level;
+    T factor = T(1);
+    // Both the difference and the sum are checked before they are formed: finite entries of opposite sign can
+    // differ by more than max. j runs once from 1 to i, so the loop ends.
+    for (std::size_t j = 1; j <= s.i; ++j) {
+        factor = T(factor * T(ratio));
+        if (!detail::sum_fits(s.row[j - 1].value, T(T(0) - s.previous[j - 1].value))) return false;
+        T const correction = T((s.row[j - 1].value - s.previous[j - 1].value) / (factor - T(1)));
+        if (!detail::sum_fits(s.row[j - 1].value, correction)) return false;
+        s.row[j].value = T(s.row[j - 1].value + correction);
+        if constexpr (central)
+            s.row[j].floor = level.floor;
+        else
+            s.row[j].floor = detail::propagated_floor(s.row[j - 1].floor, s.previous[j - 1].floor, factor);
+    }
+    return true;
 }
 ```
 
-For each new extrapolated entry, the method estimates its error and remembers the entry with the smallest estimate
-seen in this tableau.
+The function writes the new row `A[i][0..i]` of the state. `row[0]` is the level itself, value and floor. Each
+further entry is the tableau formula of "What the code implements", in Burden's difference form, with the factor
+`r = ratio^j`, which is `4^j` centrally and `2^j` for the forward base. Both the difference and the sum are checked
+with `sum_fits` before they are formed, because finite entries of opposite sign can differ by more than `max`, and
+the function returns `false` where an entry would exceed it, so that the action discards the tableau.
 
-- **The estimate is the change from the diagonal parent**, `|A[i][j] - A[i-1][j-1]|`. It is the textbook
-  a-posteriori estimate, and pessimistic: the parent is the less accurate of the two.
-- **The estimate is never below the floor.** The rounding noise in an entry is about its floor, so no estimate
-  smaller than that can be trusted. And the method picks the *smallest* of many noisy estimates, which biases the
-  choice towards estimates that are too low by chance. The comment gives the measurement: without the floor, the
-  estimate was below the actual error in 58% of the prototype's random cases.
-- **Which floor.** `entry_floor` is the propagated floor for the one-sided methods, and the newest level's own floor
-  for central `Ridders`, as tuned in Phase 3.
-- **Exact agreement ends the tableau.** If an entry equals its parent exactly (`change == 0`), there is nothing more
-  to learn. This happens for polynomials, and for a derivative that is exactly 0. The comment notes that such a
-  derivative then costs 4 to 6 evaluations instead of 64.
+This is the one place that sets the floor of an entry, and `if constexpr` chooses how. Centrally every entry takes
+the floor of the newest level, as chosen with the prototype in Phase 3. For the forward base the floor of each entry
+is `propagated_floor` of the floors of its left neighbour and its diagonal parent, with the same factor. So central
+Ridders computes no propagated floor, which it would never read, and the scan reads `entry.floor` for both bases.
 
-**Step 6: bookkeeping (1538-1541)**
+The base is told apart as in `ridders_level`, by `std::same_as<S, Central<2>>`. `ridders` serves the two bases
+`Central<2>` and `Forward<1>`, so every base that is not central is the forward one.
 
-```cpp
-diagonal = row[i];
-std::swap(prev, row);  std::swap(floor_prev, floor_row);
-if (exact) break;
-```
+#### `scan_row(s)` (1820-1843): the best entry, and the stalls
 
-`row[i]`, the last entry of the row, is the newest diagonal entry, the most extrapolated one. It is kept for the
-check after the tableau. The swap makes the current row the "previous" one for the next level; the old previous row
-becomes scratch space.
-
-**Step 7: the stall rule (1545-1548)**
+**The code** (deriv.hpp, lines 1820-1843):
 
 ```cpp
-if (i > 0) { stall = improved ? 0 : stall + 1; if (stall == 2) break; }
+template<real T>
+constexpr bool scan_row(RiddersState<T> &s)
+{
+    bool improved = false;
+    // j runs once from 1 to i, so the loop ends.
+    for (std::size_t j = 1; j <= s.i; ++j) {
+        Level<T> const &entry = s.row[j];
+        T const change = detail::distance(entry.value, s.previous[j - 1].value);
+        if (change == T(0)) {
+            s.best = Candidate<T>{ .value = entry.value, .estimate = entry.floor, .floor = entry.floor };
+            return true;
+        }
+        T const estimate = change < entry.floor ? entry.floor : change;
+        if (!s.best || estimate < s.best->estimate) {
+            s.best = Candidate<T>{ .value = entry.value, .estimate = estimate, .floor = entry.floor };
+            improved = true;
+        }
+    }
+    if (s.i > 0) {
+        s.stall = improved ? 0 : s.stall + 1;
+        if (s.stall == 2) return true;
+    }
+    return false;
+}
 ```
 
-If two levels in a row bring no better estimate, rounding has started to win, and more levels will only make it
-worse: each halving multiplies the rounding of `D` by `2^N`. So the tableau ends. Why two and not one? The comment
-records a Runge-function case that stopped too early, with an error of 3.7e-5, when one level was allowed.
+For each new extrapolated entry, with `j` from 1 to `i`, the scan estimates the error of the entry and keeps the
+entry with the smallest estimate seen in this tableau.
 
-#### After a tableau (1550-1575)
+- The estimate is the change from the diagonal parent, `|A[i][j] - A[i-1][j-1]|`. It is the textbook a posteriori
+  estimate, and it is pessimistic, because the parent is the less accurate of the two.
+- The estimate is never below the floor of the entry. The rounding noise in an entry is about its floor, so a
+  smaller estimate cannot be trusted, and since the scan picks the smallest of many noisy estimates, its choice leans
+  towards estimates that are too low by chance. Without the floor, the estimate was below the actual error in 58% of
+  the prototype's random cases.
+- `!s.best ||` stores the first entry that the scan of a tableau reads, so a tableau has a best entry from its second
+  level on. `||` evaluates its right side only where a best entry exists, so `s.best->estimate` is safe. The strict
+  `<` keeps the first of two equal estimates.
+- An entry equal to its parent, `change == T(0)`, ends the tableau, because nothing is left to learn. It is stored
+  with its floor as both its estimate and its floor. This happens for polynomials and for a derivative that is
+  exactly 0, which then costs 4 to 6 evaluations instead of 64. The function returns before it counts a stall.
+
+Each halving of the step multiplies the rounding of the base rule by `2^N`, so once two levels in a row improve no
+estimate, more levels only add rounding, and the scan returns `true` to end the tableau. One level is not enough: in
+the prototype, a Runge-function case then stopped early, with an error of 3.7e-5. The first level of a tableau has no
+extrapolated entry, so it can improve nothing, and the scan does not count it (`s.i > 0`).
+
+#### `end_tableau(s)` (1888-1908): the diagonal check and the trust test
+
+**The code** (deriv.hpp, lines 1888-1908):
 
 ```cpp
-if (restart) continue;          // a non-finite level: start the next tableau (h_start was set in step 4)
-if (!have_best) break;          // not even two levels: give up
+template<real T>
+constexpr std::optional<Estimate<T>> end_tableau(RiddersState<T> &s)
+{
+    if (!s.best) {
+        // A tableau has a best entry from its second level on, and advance() ends one after its first level
+        // only at the resolution of x or with the budget spent, both with the budget at 0.
+        assert(s.budget == 0);
+        return std::nullopt;
+    }
+    Candidate<T> const &best = *s.best;
+    T const disagreement = detail::distance(best.value, s.diagonal);
+    T const abs_error = best.estimate < disagreement ? disagreement : best.estimate;
+    Estimate<T> result{ .value = best.value, .abs_error = abs_error };
+    if (bool const untrusted =
+            abs_error >= T(math::abs(best.value) / T(4)) && T(abs_error / T(64)) > best.floor;
+        !untrusted)
+        return result;
+    s.untrusted = result;
+    detail::start_tableau(s);
+    return std::nullopt;
+}
 ```
 
-`have_best` needs at least two levels, because the first level has no extrapolated entry. It can be false when the
-resolution of `x` was reached almost at once, or the budget ran out.
+A tableau without a best entry gives nothing. That happens only with the budget at 0, because a tableau has a best
+entry from its second level on, and the action ends a tableau after its first level only at the resolution of `x` or
+with the budget spent, both of which leave the budget at 0. The run then ends. The `assert` states that fact, which
+only a mistake in this file could break.
 
-**The diagonal check (1555-1557):**
+The best entry must also agree with the most recent diagonal entry, and the larger of its estimate and its distance
+to that entry is the `abs_error` of the result. An entry can look good by accident, when two neighbouring entries
+agree while both are wrong. This is aliasing, which is typical for oscillating functions, and the agreement with the
+latest, most extrapolated entry catches most of it: it cut the prototype's uncovered cases from 3.9% to under 1%.
+
+A result is untrusted when both conditions of the test hold:
+
+1. `abs_error >= |best| / 4`: the estimated error is at least a quarter of the value, so the result has at most two
+   correct bits by its own estimate.
+2. `abs_error / 64 > best.floor`: the estimated error is more than 64 times what rounding explains. So it is not
+   rounding that went wrong, and `fn` misbehaves within the first step of the tableau without producing a value that
+   is not finite: a pole near `x`, aliasing, or, for a one-sided method, `fn` varying on a scale far below that step.
+
+The second condition protects a derivative that is 0 or tiny. Its estimate is about its floor, so the condition fails
+and the result is accepted, although the first condition holds. The test divides rather than multiplies, because the
+floor may be `max`, and `64 * best.floor` could overflow, while a division cannot. In the prototype, the factor 1
+instead of 4 left 11 of 400 poles `1/(x - a)` uncovered for f', and 32 for f'', where the factors 4 and 16 left none.
+For the floor, the factors 16 to 256 gave identical results.
+
+A trusted result is returned, and `advance` and `ridders` return it in turn. An untrusted one is kept in
+`s.untrusted`, and `start_tableau` starts a new tableau below the last step tried. If levels remain, the run goes
+on. If the budget is spent, or the tableau ended at the resolution of `x`, the loop ends, and the caller receives the
+untrusted result as the `best` of a `not_converged` failure. Where the levels end makes no difference to that, since
+otherwise the same function would alternate between a result and a failure as the initial step halves.
+
+**C++ note: `if` with an initialiser.** `if (bool const untrusted = ...; !untrusted)` declares `untrusted` for the
+`if` statement alone and then tests the condition after the semicolon, so the name does not reach the rest of the
+function.
+
+#### `start_tableau(s)` (1859-1866): where a new tableau starts
+
+**The code** (deriv.hpp, lines 1859-1866):
 
 ```cpp
-T const disagreement = detail::distance(best, diagonal);
-T const abs_error = best_error < disagreement ? disagreement : best_error;
+template<real T>
+constexpr void start_tableau(RiddersState<T> &s)
+{
+    s.h = T(s.h / T(2));
+    s.i = 0;
+    s.best.reset();
+    s.stall = 0;
+}
 ```
 
-The best entry must also agree with the most recent diagonal entry. An entry can look good by accident: two
-neighbouring entries happen to agree while both are wrong. This is aliasing, which is typical for oscillating
-functions. Requiring agreement with the latest, most extrapolated entry catches most such cases; the comment says it
-cut the prototype's uncovered cases from 3.9% to under 1%.
+A new tableau starts with the next step below the last one tried, at index 0, with no best entry and no stalls. The
+function is the one place that says so, for both ways to a new tableau, a level that is not finite (in `advance`) and
+a result that fails the trust test (in `end_tableau`), and in both `s.h` is the last step tried.
 
-**The untrusted test (1565):**
+This "fast descent" came in Phase 5, for all three Ridders methods. Restarting at half the first step of the previous
+tableau evaluated the same large steps again, and the levels ran out before the step reached the scale of `fn`.
+Measured in the prototype, that slower descent missed poles 1e-3 and 1e-4 from `x` with central Ridders, where f'' to
+f'''' were off by 1 to 11 and uncovered, and the one-sided methods failed at `sqrt` and `log` at 1e-6 and 1e-8. A case
+that the slower descent handled can lose up to 8 times in accuracy, and restarts that overlap one or two levels did
+worse on every measure.
+
+The rows are not reset, since a level reads only entries that its own tableau has written (the state, above).
+`diagonal` is written by the levels of the new tableau before its end reads it, and `untrusted` is kept.
+
+#### The two last returns (2033-2037)
 
 ```cpp
-bool const untrusted = abs_error >= T(math::abs(best) / T(4)) && T(abs_error / T(64)) > best_floor;
+    // No result passed the trust test. If a tableau gave one, the caller gets it with the failure, and decides.
+    if (s.untrusted) return std::unexpected(Failure<T>{ .reason = error::not_converged, .best = s.untrusted });
+    // Reached only after a level went non-finite: the steps allow two consecutive levels (the walk before fn),
+    // so it was a value of fn or an overflow of the computation that took them away.
+    return failure(error::non_finite);
 ```
 
-A result is **untrusted** when both of these hold:
-
-1. **`abs_error >= |best| / 4`.** The estimated error is at least a quarter of the value, so the result has at most
-   two correct bits by its own estimate.
-2. **`abs_error / 64 > best_floor`.** The estimated error is more than 64 times what rounding explains. So it isn't
-   rounding that went wrong; `fn` must be doing something within the tableau's steps that the method can't follow.
-   That could be a pole close to `x`, aliasing, or, for a one-sided method, `fn` varying on a scale far below
-   `h_start`.
-
-Condition 2 protects a derivative that is truly 0 or tiny. Its estimate is about its floor, so it fails condition
-2 and is accepted even though condition 1 holds. The tests are written with divisions rather than multiplications
-(`abs_error / 64`, not `64 * best_floor`) because the floor may be `max` and a multiplication could overflow. The
-comment records how the factors 4 and 64 were chosen.
-
-**Return, or restart (1566-1574):**
-
-```cpp
-if (!untrusted || resolution) return result;
-fallback = result;
-h_start = T(h_i / T(2));
-```
-
-A trusted result is returned. An untrusted one is also returned if the tableau ended at the resolution of `x`: no
-smaller step is possible, so there is nothing to retry.
-
-Otherwise the result is kept as a `fallback`, and a new tableau starts **below the smallest step this tableau
-tried**. Here the detail from the top of the inner loop matters: the loop ended with `break` (on a stall or exact
-agreement), and `break` skips the `h_i` halving in the `for` header. So `h_i` still holds the smallest step that was
-actually evaluated, and `h_i / 2` is the next one down.
-
-This "fast descent" was added in Phase 5, for all three Ridders methods. Before it, the restart was at
-`h_start / 2`, which re-evaluated almost the same large steps again and ran out of budget before reaching the scale
-of a pole close to `x`. The comment lists what that broke (central Ridders missed poles 1e-3 and 1e-4 from `x`; the
-one-sided methods failed for `sqrt` and `log` at 1e-6 and 1e-8) and what was tried instead.
-
-**The end (1576-1577):** when the budget is spent, the last untrusted result is better than nothing, so it is
-returned if there is one. Otherwise the call fails with `non_finite`.
+When the loop ends without a result, no result of a tableau passed the trust test. If a tableau gave one, the last
+of them, from the smallest steps, goes to the caller in a `Failure` with the reason `not_converged`, and its
+`abs_error` is at least a quarter of its value as computed in `T`, so the caller decides whether it is accurate
+enough. Otherwise the call fails with `non_finite` and an empty `best`. The walk before `fn` made sure that the steps
+allow two consecutive levels, so a value of `fn`, or an overflow of the computation, must have taken them away.
 
 ### Worked example 1: a smooth function, f' of exp at x = 1 from h = 1/32
 
@@ -2918,7 +3131,7 @@ tableau 1:  h = 1/32     D = +1,025       (the points straddle the pole: x + h =
             h = 1/256    D = +70,132      two levels without improvement: stop
             best = +5,142, abs_error = 88,400
             untrusted: 88,400 >= |5,142| / 4 = 1,286, and 88,400 / 64 = 1,381 > floor (9e-13)
-            -> fallback = this result; restart at h_i / 2 = 1/512
+            -> kept in s.untrusted; restart at s.h / 2 = 1/512
 tableau 2:  h = 1/512    D = +355,278     (x + h = 1.00195, still beyond the pole)
             h = 1/1024   D = -21,586,298  (now below the pole, but very close to it)
             h = 1/2048   D = -1,313,057
@@ -3170,7 +3383,7 @@ and a power-of-two `h`, the rule stays exact for polynomials.
 
 The bad point is within this level's interval around `x`, and every earlier level used a larger step, so its
 interval contained the bad point too. Their values came from a function that isn't smooth there, and the
-extrapolation built on them is meaningless. The next tableau starts at `h_i / 2`.
+extrapolation built on them is meaningless. The next tableau starts at half the failing step (`start_tableau`).
 </details>
 
 <details><summary>5. Why does the one-sided engine carry floors through the tableau (<code>propagated_floor</code>), while the central one uses the newest level's floor?</summary>
@@ -3189,10 +3402,11 @@ For f', nowhere: `Central<2>`'s f' table has no node 0, so `needs_f0` is false. 
 
 <details><summary>7. Why is <code>BackwardRidders</code> not simply <code>ridders&lt;Backward&lt;1&gt;, N&gt;</code>?</summary>
 
-The engine's one-sided logic tests that the first node is 0 (for `one_sided`, the ratio 2, the propagated floor),
-and estimates the slope forward from `f(x)` and `f(x + h)`. A backward table has neither. The mirror reuses the
-forward engine unchanged and still passes `fn` exactly the points `x - k h`. A `Backward<1>` table would also sum
-its terms in a different order and round differently.
+The engine tells its two bases apart by `std::same_as<S, Central<2>>` (in `ridders_level` and `extrapolate_row`), so
+every other base takes the forward branches: the levels of f' and f'' form the points `x + h` and `x + 2h` themselves,
+and the floor of f''' and f'''' estimates the slope forward from `f(x)` and `f(x + h)`. A backward table has neither
+point. The mirror reuses the forward engine unchanged and still passes `fn` exactly the points `x - k h`. A
+`Backward<1>` table would also sum its terms in a different order and round differently.
 </details>
 
 <details><summary>8. A half-precision type has 11 significant bits. What stops <code>derivative&lt;Central&lt;10&gt;, 4&gt;</code> from compiling for it, and why isn't it a hard error?</summary>
@@ -3213,14 +3427,15 @@ larger of the two.
 
 <details><summary>10. In worked example 3, why did the second tableau start at 1/512 and not at 1/64?</summary>
 
-The first tableau ended on a stall at h_i = 1/256: the `break` skips the halving in the loop header, so `h_i` is the
-smallest step tried. The restart is at `h_i / 2 = 1/512`. Restarting at `h_start / 2 = 1/64` would re-evaluate steps
-that are known to straddle the pole and spend the budget before reaching the pole's scale.
+The first tableau ended on a stall at the step 1/256. The action halves `s.h` only when the tableau continues, so
+`s.h` still holds the smallest step tried, and `start_tableau` halves it: the restart is at 1/512. Restarting at half
+the first step of the first tableau, 1/64, would re-evaluate steps that are known to straddle the pole and spend the
+budget before reaching the pole's scale.
 </details>
 
 <details><summary>11. Why is a derivative that is exactly 0 not flagged as untrusted, although its error estimate is far more than a quarter of |0|?</summary>
 
-The untrusted test also needs `abs_error / 64 > best_floor`. For a zero derivative the estimate is about the
+The untrusted test also needs `abs_error / 64 > best.floor`. For a zero derivative the estimate is about the
 rounding floor, so the second condition fails and the result is accepted. Usually the tableau has already ended on
 exact agreement (`change == 0`).
 </details>
