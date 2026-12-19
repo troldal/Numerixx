@@ -951,6 +951,17 @@ namespace {
             }
             W const error = nxx::math::abs(W(static_cast<W>(r->value) - closed_form<N, W>(g, kx)));
             W const estimate = static_cast<W>(*r->abs_error);
+            // A value or an estimate that is not finite would pass every comparison below, since each is false
+            // with a NaN: so it fails here, as a failed call does (C1 of the independent review,
+            // docs/deriv/PHASE10.2_API.md). The library returns non_finite for such a value; this catches a change
+            // of that contract.
+            if (!nxx::math::isfinite(error) || !nxx::math::isfinite(estimate)) {
+                ++tally.failed;
+                FAIL_CHECK("draw ", draw, ": ", name(M{}), " N = ", N, " in ", type, ", x = ", kx, "/16, fn = ",
+                    text(g, kx), ": the error ", static_cast<double>(error), " or the estimate ",
+                    static_cast<double>(estimate), " is not finite");
+                return;
+            }
             double ratio_now = 0;
             if (error > W(0))
                 ratio_now = estimate > W(0) ? static_cast<double>(W(error / estimate))
