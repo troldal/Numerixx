@@ -766,9 +766,17 @@ list (Public API).
       `tests/test_callables.cpp`; the one removed line of `tests/test_deriv_of.cpp` is a comment line; and
       `tests/CMakeLists.txt` still lists the 25 other test sources it listed at 4a12dc0 and still registers
       `numerixx_tests`.
-- [ ] The push, with the user's approval
-- [ ] CI on the push
-- [ ] The independent Codex review of the phase's commits, each finding reproduced before it is acted on
+- [x] The push, with the user's approval
+      Evidence: the user's "push" at Plan 10.2-06, Task 2 (2026-12-19). e925841 pushed by refspec
+      (`git push origin e925841:refs/heads/dev`, not forced) after `git fetch origin` showed origin/dev, f45d4e1, an
+      ancestor of it: "f45d4e1..e925841"; a second fetch gave origin/dev = e925841. e925841 differs from the tested
+      967e716 in this document only.
+- [x] CI on the push
+      Evidence: run 50528780541 (event push, head e925841), the push's only run, no manual run: jobs gcc, clang,
+      emscripten, windows (cl) and docs, each "success"; conclusion "success".
+- [x] The independent Codex review of the phase's commits, each finding reproduced before it is acted on
+      Evidence: The independent review, below: two findings, C1 and C2, both of a test and both reproduced; nothing
+      under `include/` or `tests/` changed by the record.
 - [ ] The adopted findings, proposed to the user where they change `include/`, and recorded here
 - [ ] The backlog
 - [ ] The user's approval
@@ -1351,7 +1359,85 @@ decision; the one that departs from D-01's letter is put to the user as Q10.
 
 ## The independent review
 
-Filled at the close.
+By Codex (gpt-6.1-sol, reasoning effort high, CLI 0.174.0, read-only) on 2026-12-19, in Plan 10.2-06, on the range
+4a12dc0..e925841: the phase as pushed. Against this document, `docs/design.md`, `docs/deriv/design.md` and the rules
+of `CLAUDE.md`, with the ten points the plan names (the results of `detail::ridders` against the form at 4a12dc0,
+the floors, the asserts, `noexcept`, the monadic propagation, the designated initialisers and the two named
+algorithms, the property tests, the split of the callables file, section 9 of `docs/deriv/WALKTHROUGH.md`, and the
+rest of the diff). The command, from the project root: `codex exec -s read-only --ephemeral --color never -o <file>
+"<prompt>" < /dev/null`. Its output and the prompt are in `.scratch/phase10.2-codex/` (`codex_review.md`,
+`prompt.txt`; git-ignored). Codex was told not to read `.scratch/`, `build/`, `.planning/reports/` or the phase's
+review reports, summaries and validation file. It ran no build: both findings are derived from the source.
+
+It reported two findings, both of the coverage property in `tests/test_deriv_properties.cpp`, and established no
+fault of the header. Each finding was reproduced before anything was decided, with GCC 16 under the tests' flags,
+on a scratch copy of the test file. The copy changes the value that `check_coverage` (952) reads, which simulates a
+regression of the library, and runs only the coverage case. The programs are beside the output: `c0.cpp`, the copy
+unchanged; `c1.cpp`, `c2.cpp` and `c2_control.cpp`, the mutations; `c0f.cpp`, `c1f.cpp` and `c2f.cpp`, the same on a
+copy with both proposed fixes. The fixes are proposals for the user (Plan 10.2-06, Task 4); this record changes
+nothing under `include/` or `tests/`.
+
+- **C1** (Codex's rank 1, medium; a defect of a test). **The claim:** a successful result whose value is NaN
+  passes the coverage property. In `check_coverage` (`tests/test_deriv_properties.cpp`:952-969) the error is
+  |value - reference|, which is NaN; `ratio_now` stays 0, because it is set only when `error > W(0)`; `error >
+  estimate` is false, so the draw is no miss; and 0 is below every cap. A NaN estimate passes in the same way.
+  **Reproduced:** `c1.cpp` replaces the value of every `Ridders` result in double (f' to f'''', 4,000 calls) by
+  NaN. The case passes, 22 of 22 assertions, and its report prints "1000 draws, 0 above factor 1, the largest ratio
+  0" for each order. The library itself does not return such a result: a value of fn or a quotient that is not
+  finite is `error::non_finite` (`deriv.hpp` 1096-1099, 1183-1194, 1300-1306, 1394, 1425). So the gap is in the
+  test's power to notice a regression of that contract, and no result of the library changes.
+  **Proposed fix** (`tests/test_deriv_properties.cpp` only, lines added): after the estimate is formed, a draw whose
+  error or estimate is not finite (`nxx::math::isfinite` in W) fails the case with its draw, method, order and
+  function, as a failed call does. `c1f.cpp`: the same mutation then fails 4,000 checks; `c0f.cpp`, the unchanged
+  library, passes.
+- **C2** (Codex's rank 2, medium; a gap of a test, by the approved design). **The claim:** for a method, order
+  and type with no study rate, a pole draw is checked only for a successful call: the pole draws are exempt from
+  the per-draw cap (966), and the rate (1040-1052) is checked only where `study_rate` is above 0. So a wrong value
+  at a pole draw cannot fail the case. Codex names this a consequence of Q2's answer ("the pole draws count in the
+  rate and are not capped"), not a departure from it. **Reproduced:** `c2.cpp` replaces the value of every
+  `ForwardRidders` f'' result in double at a pole draw by 0. The case passes, 22 of 22 assertions, while its report
+  counts 343 draws above factor 1 and a largest pole ratio of 1.1e9. `c2_control.cpp`, the same at the other draws,
+  fails 651 checks (the cap). **Its extent:** no rate is checked in long double and the three 50-digit types, for
+  the one-sided methods above f' in double, and for the one-sided methods in float. So in those cases, which are 58
+  of the 68 methods, orders and types, the pole draws, a third of the draws (`family` 2 of 0 to 2), check nothing
+  but success. **What bounds them:** no study recorded a worst ratio at a pole (Tests, Coverage). But Step 1's
+  calibration run measured 0.62 as the largest pole ratio on the five toolchains (Questions for the user, Q3's
+  decisions), and this run on GCC gives 0.623 (`Ridders` f' in double) and at most 0.381 in float, 0.337 in long
+  double, 0.105 in the binary 50-digit types and 2e-5 in `cpp_dec_float_50`. That measurement is the case's own,
+  not a source, so a cap on the pole draws is the user's decision and not a bound this record sets.
+  **Proposed fix**, for the user to choose: (a) the pole draws held to the same per-draw cap as the other draws
+  (4, or 6 where no study exists), by removing the exemption at 966. The measured 0.62 is a sixth of the cap. The
+  cap then rests on the user's choice of Q2 and on the calibration run, as the other draws' cap does. This changes
+  Q2's answer for the pole draws, and the test's comments (20-21, 965, 998-999) and Tests, Coverage, change with it.
+  `c2f.cpp`: the mutation then fails 344 checks; `c0f.cpp` passes on GCC. (b) No change: Q2's answer stands, and this
+  record says that the uncapped pole draws check success only where no rate applies.
+
+**Found correct**, by Codex, with the lines it read (as of e925841):
+- The control flow and results of `detail::ridders` against 4a12dc0's (1693-1851 then; 1733-2037 now). The trust
+  test still runs where the budget is spent; a failed level or a row that overflows discards the tableau without
+  it; the resolution of x ends the run after the current best is considered; exact agreement is tested before a
+  stall is counted; stalls are counted from level 1; equal estimates keep the earlier candidate; continuing and
+  restarting halve the step by the same `T(h / T(2))`, also for decimal T.
+- The floors (1601-1607, 1778-1842, 1860-1865): central entries take the newest level's floor, forward entries
+  keep the old propagation; every value and floor read was written first; after a restart, level 0 overwrites its
+  entry before a later level reads it.
+- The asserts (889-1036, 1091-1242, 1289-1308, 1641-1663, 1891-1895, 2090, 2180): no input of a public call breaks
+  one, since values that are not finite are refused before floors are formed.
+- `noexcept` (236-321, 610, 1321-1340): the eight functions that carry it work on integers, enumerations, integer
+  tables and `numeric_limits` constants, and call neither fn nor an operation of T.
+- The monadic propagation (1382-1428, 1522-1583, 2096-2112): no continuation captures fn; fn is called in the old
+  order; no expression template is held past its operands.
+- The designated initialisers and the two algorithms (801-803, 1100, 1195, 1310, 1412-1414, 1559, 1829-1834,
+  2026-2028): every required member is given; `adjacent_find` reports the first offending pair, as the old loop
+  did; the folds work on integer tables, with `long long` and `int` initial values, as the old sums did.
+- The property tests apart from C1 and C2: positive draw counts, the raw `mt19937_64` output with no standard
+  distribution, exact rational references for exactness, closed forms in a wider type for coverage, and weights of
+  Numerixx used only to scale tolerances.
+- The split of the callables file: all 78 `static_assert`s of `tests/test_callables.cpp` are kept (compared with
+  whitespace normalised), both run-time cases keep their checks, and deriv's test no longer includes roots.
+- Section 9 of `docs/deriv/WALKTHROUGH.md` (2297-3050): the quoted code and line references match the header.
+- The boundary: the header's diff lies in the include list and `detail`; the other headers are unchanged; no new
+  floating literal, `auto` on an arithmetic expression, unqualified internal call, throw, catch or platform facility.
 
 ## Deferred
 
