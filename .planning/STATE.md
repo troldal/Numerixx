@@ -5,16 +5,16 @@ milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.2"
 current_phase_name: deriv internals in the design guide's form
 status: executing
-stopped_at: Completed 10.2-04-PLAN.md (Step 3 approved 2026-12-18)
-last_updated: "2026-12-18T21:25:06.295Z"
-last_activity: 2026-12-18
+stopped_at: Completed 10.2-05-PLAN.md (Step 4 approved 2026-12-19)
+last_updated: "2026-12-19T08:19:10.313Z"
+last_activity: 2026-12-19
 last_activity_desc: Phase 10.2 execution started
-state_head: 79552c051cd0de78cbf8313150459b3af9523391
+state_head: 5ea509abf76d4ac32b260e7f7ba00e29b2a8edeb
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 20
-  completed_plans: 18
+  completed_plans: 19
   percent: 33
 ---
 
@@ -31,9 +31,9 @@ published mathematics.
 ## Current Position
 
 Phase: 10.2 (deriv internals in the design guide's form) — EXECUTING
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Ready to execute
-Last activity: 2026-12-18 — Phase 10.2 execution started
+Last activity: 2026-12-19 — Phase 10.2 execution started
 
 Progress: [███░░░░░░░] 33%
 
@@ -89,6 +89,10 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.2]: At Step 2's Task 5 checkpoint (2026-12-18) the user chose explicit init-captures (option B) for the two and_then continuations in place of [&]: runtime locals by reference, the constexpr integers copied as denominator, largest_k, weight_sum (distinct names: Clang -Wshadow-uncaptured-local); Step 2 approved
 - [Phase 10.2]: Step 3 (Plan 04) is approved by the user (2026-12-18): detail::ridders is one while loop over RiddersState<T> with the action advance<S, N> and the helpers extrapolate_row, scan_row, end_tableau and start_tableau; the rows hold Level<T>; the suppression on ridders is gone; a differential run on 560,976 generated cases found every result bit for bit that of 4a12dc0
 - [Phase 10.2]: At Step 3's checkpoint (2026-12-18) the user chose option A for MSVC cl's /constexpr:steps failure in tests/test_onesided.cpp 568-569: the five constant locals of check_step<S, N> are static constexpr (097adc6), since cl re-evaluates a function's constexpr locals on each call in constant evaluation; a departure from the document's plain constexpr lines, recorded in docs/deriv/PHASE10.2_API.md
+- [Phase 10.2]: 10.2-05: all 7 findings of the Codex language review adopted, none declined
+- [Phase 10.2]: 10.2-05: of the walkthrough fact check's 21 findings, 17 corrected against the header, 4 declined with evidence (B10, B13, B14, B19)
+- [Phase 10.2]: 10.2-05: deferred item 9's trigger reworded by Q6: the sentence on cl waits for the next change of the header's public text
+- [Phase 10.2]: 10.2-05: Step 4 (the walkthrough's Ridders part) approved by the user, 2026-12-19
 
 ### Pending Todos
 
@@ -109,8 +113,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-18T21:25:06.015Z
-**Stopped at:** Completed 10.2-04-PLAN.md (Step 3 approved 2026-12-18)
+**Last session:** 2026-12-19T08:19:10.033Z
+**Stopped at:** Completed 10.2-05-PLAN.md (Step 4 approved 2026-12-19)
 **Resume file:** None
 
 ## Performance Metrics
@@ -135,3 +139,4 @@ The backlog in ROADMAP.md.
 | Phase 10.2 P02 | 2h 20m | 5 tasks | 11 files |
 | Phase 10.2 P03 | 95min | 5 tasks | 4 files |
 | Phase 10.2 P04 | 2h 40min | 4 tasks | 4 files |
+| Phase 10.2 P05 | 36 min | 4 tasks | 7 files |

@@ -751,7 +751,7 @@ list (Public API).
       Ridders part's rewrite with its commits and lists what still waits (the walkthrough's other sections and their
       older line references, `docs/deriv/DERIV_TUTORIAL.md`); item 9's trigger is reworded to the next change of the
       header's public text.
-- [ ] The user's approval
+- [x] The user's approval: "approve", 2026-12-19 (Plan 10.2-05, Task 4)
 
 **The close.** (D-18)
 - [ ] The five toolchains with the static analysis (`sh .planning/scripts/check-toolchains.sh`)
