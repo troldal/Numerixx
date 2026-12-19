@@ -724,13 +724,33 @@ list (Public API).
 - [x] The user's approval: "approve", 2026-12-18 (Plan 10.2-04, Task 4), with the cl fix of option A (097adc6)
 
 **Step 4. The Ridders part of `docs/deriv/WALKTHROUGH.md`** (D-17)
-- [ ] The rewrite of section 9's subsections on `Level<T>`, `propagated_floor` and `ridders<S, N>`, the paragraphs
+- [x] The rewrite of section 9's subsections on `Level<T>`, `propagated_floor` and `ridders<S, N>`, the paragraphs
       on `check_step` and `allows_two_levels` (their new signatures, S1), and the sentences of Parts I and II on the
       changed shape, with line references into the new header
-- [ ] The independent Codex language review of the rewritten part
-- [ ] The voice pass on its findings, wording only
-- [ ] The fact check of the pass's diff
-- [ ] Deferred item 6 of Phase 10.1 narrowed (and item 9 by Q6's answer)
+      Evidence: 174f7b2. Section 9 (lines 1433-2038 of the header at 097adc6) has a part for each of the state, the
+      loop, `advance` and its four helpers, `check_step` with `allows_two_levels`, and the two last returns; its code
+      blocks are the header's lines without their doc comments. Parts I and II: the status lines, I.3's engines, II.5's
+      Ridders entries, II.7, II.10's answers 7 and 10, the map's row; worked example 3's restart; section 14's answers
+      4, 7, 10 and 11. The line-reference check (each heading's name declared within its range): 10 headings, 0
+      missing. `include/` and `tests/` unchanged.
+- [x] The independent Codex language review of the rewritten part
+      Evidence: c059fa1, `.planning/reports/DERIV-WALKTHROUGH-RIDDERS-LANGUAGE.md` (read-only, with
+      `.planning/reports/` and `.scratch/` closed to it): 7 findings, all minor or editorial, every quotation found in
+      the document.
+- [x] The voice pass on its findings, wording only
+      Evidence: d7208ff, `.planning/reports/DERIV-WALKTHROUGH-RIDDERS-VOICE.md`: 7 findings adopted, 0 declined;
+      twelve sentences in ten places, no code block changed.
+- [x] The fact check of the pass's diff
+      Evidence: `.planning/reports/DERIV-WALKTHROUGH-RIDDERS-FIDELITY.md` (Codex, read-only, and the executor's own
+      reading). The pass's diff: 12 sentences, 0 changed in fact, nothing put back. The rewritten ranges: 21
+      findings, 17 corrected against the header (B16 checked by hand, B17 and B18 reproduced with the library), 4
+      declined (B10 by the header's own comment, B13, B14 and B19 by the history and `docs/deriv/design.md`). After
+      the corrections: code blocks identical, the line-reference check 10 headings and 0 missing, ASCII.
+- [x] Deferred item 6 of Phase 10.1 narrowed (and item 9 by Q6's answer)
+      Evidence: `.planning/phases/10.1-api-conformance-with-the-c-design-guide/deferred-items.md`: item 6 records the
+      Ridders part's rewrite with its commits and lists what still waits (the walkthrough's other sections and their
+      older line references, `docs/deriv/DERIV_TUTORIAL.md`); item 9's trigger is reworded to the next change of the
+      header's public text.
 - [ ] The user's approval
 
 **The close.** (D-18)

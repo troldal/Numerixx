@@ -100,6 +100,16 @@ Found while executing a plan, outside its scope, and not fixed there.
    - **Step 5 (Plan 07) added to it, 2026-12-17:** the walkthrough's `static_assert` at line 525 (section A), on the
      central difference of x * x at 3, gives its step of 0.5 by position; README's example makes the same call in the
      options form since da2b812. The user's decision at Step 5's approval: it stays for the same pass.
+   - **Narrowed by Phase 10.2 (Plan 10.2-05), 2026-12-19:** the walkthrough's Ridders part, section 9 and the
+     passages of Parts I and II on Ridders' engine (the status lines, I.3's engines, II.5's Ridders entries, II.7,
+     II.10's answers 7 and 10, the map's row, worked example 3's restart and section 14's answers 4, 7, 10 and 11),
+     was rewritten against the header after Step 3 (097adc6), with its line numbers (174f7b2), reviewed for language
+     by Codex (c059fa1), given a voice pass (d7208ff) and checked for facts against the header (the fidelity commit
+     of Plan 10.2-05; `.planning/reports/DERIV-WALKTHROUGH-RIDDERS-*.md`). The rest still waits for the pass after
+     the phase: the walkthrough's other sections, with their line references into the header before the Doxygen
+     pass (the code ranges at its lines 1047, 1345, 1370, 1755 and 2179 among them), `derivative_default`, the
+     positional step and `std::expected<Estimate<T>, error>` there (I.5, I.7's answer 6, section 10), and
+     `docs/deriv/DERIV_TUTORIAL.md`.
 7. **The book's chapters show the positional step until Phase 12** (Q6, as item 5): Step 4 changed the example
    sources only (89ade5d). Five lines of two quoted snippets are wrapped to stay within the listings' 60 characters
    (`02-taylor-steps.cpp`, the snippet `forward-vs-central`, now 8 lines for 4; `03-rounding-noise.cpp`, the snippet
@@ -121,6 +131,9 @@ Found while executing a plan, outside its scope, and not fixed there.
    does not avoid the sum, and the paragraph gets its sentence on cl with the next change of the header's text.
    Step 5 (Plan 07) changed `math.hpp` and not `deriv.hpp`; the user's decision at Step 5's approval (2026-12-17):
    the sentence stays deferred.
+   Phase 10.2 changed only `detail` code and its comments, not the header's public text, and by Q6's answer
+   (`docs/deriv/PHASE10.2_API.md`, 2026-12-18) the trigger is reworded: the sentence on cl comes with the next change
+   of the header's public text.
 
 ## From Plan 07 (2026-12-17)
 

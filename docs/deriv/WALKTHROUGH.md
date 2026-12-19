@@ -328,32 +328,33 @@ rejects the lambda in a constant evaluation.
   `Forward<1>`.
 - *Does.* Before it calls `fn`, it asks `allows_two_levels` whether the steps from h on leave two consecutive levels,
   and it refuses h if they do not. It then evaluates fn(x) once, if the table of the base has the node 0, builds a
-  `RiddersState<T>`, and calls the action `advance` until the action returns a result or the levels run out. Each
-  call of `advance` tries one level: it checks the step with `check_step`, asks `ridders_level` for the value of the
-  base rule and its floor, extrapolates the row with r = 4^j for the central base or 2^j for the one-sided base, and
-  keeps the entry with the smallest error estimate. A tableau ends when an entry equals its parent, after two levels
-  without improvement, when the levels run out, or at the resolution of x. When a level fails, the action discards
-  the tableau and starts a new one below the failing step. A finished tableau's result is untrusted when its error
-  estimate is at least a quarter of the value and far above its floor, and the action then keeps it and starts a new
-  tableau below the smallest step it tried.
+  `RiddersState<T>`, and calls the action `advance` until the action returns a result or the levels run out. Each call
+  of `advance` tries one level: it checks the step with `check_step`, asks `ridders_level` for the value of the base
+  rule and its floor, extrapolates the row with r = 4^j for the central base or 2^j for the one-sided base, and keeps
+  the entry with the smallest error estimate, or an entry that equals its parent. A tableau ends when an entry equals
+  its parent, after two levels without improvement, when the levels run out, or at the resolution of x. When a level
+  fails, the action discards the tableau and starts a new one below the failing step. A finished tableau's result is
+  untrusted when its error estimate is at least a quarter of the value's magnitude and far above its floor, and the
+  action then keeps it and starts a new tableau below the smallest step it tried.
 - *Limits.* It uses at most `ridders_levels` = 32 levels in all, restarts included (1457).
 - *Gives.* The best entry of the first tableau whose result passes the trust test, with an `abs_error` that is the
   largest of three quantities: the entry's change from its parent, its floor, and its distance to the latest diagonal
-  entry.
+  entry, each distance saturated at the largest value of T.
 - *Fails.* It returns a `Failure<T>`. The reason is `invalid_argument` if h leaves no two consecutive levels, which
   `ridders` finds before it calls `fn`. It is `non_finite` if fn(x) is needed and is not finite, or if no tableau
-  reached two finite levels. It is `not_converged` if a tableau gave a result but none passed the trust test before
-  the levels ran out or met the resolution of x, and only then is `best` filled, with the last untrusted result.
+  reached two consecutive levels whose entries are finite. It is `not_converged` if a tableau gave a result but
+  none passed the trust test before the levels ran out or met the resolution of x, and only then is `best` filled,
+  with the last untrusted result.
 
 **`allows_two_levels<S, N>(x, h)`** (1689), which returns `bool`, and **`check_step<S, N>(x, h)`** (1640), which
 returns a `step_check` (1612).
 - *Purpose.* `check_step` is the one check of a step, which the level loop and the walk before `fn` share, so that
   the two cannot disagree. `allows_two_levels` is that walk.
 - *Does.* `check_step` derives the reach q and the range of nodes lo to hi from the table of S for N. It returns
-  `resolution` if the step is not positive or two neighbouring points coincide, `overflows` if a point or the
-  divisor would not be finite, and `passes` otherwise. `allows_two_levels` checks the steps h, h/2, h/4 and so on,
-  as the loop would try them, one level of the budget each, and returns `true` at the first two consecutive steps
-  that pass.
+  `resolution` if the step is not positive or two neighbouring points coincide, `overflows` if `fits` refuses the
+  step, which it does with a margin, so that the points and the divisor stay finite, and `passes` otherwise.
+  `allows_two_levels` checks the steps h, h/2, h/4 and so on, as the loop would try them, one level of the budget
+  each, and returns `true` at the first two consecutive steps that pass.
 - *Gives.* `allows_two_levels` returns `false` at the first step at the resolution of x, or when the budget is spent,
   and `ridders` then refuses h.
 
@@ -541,8 +542,8 @@ floors.
 9. For `Ridders` it is the floor of the newest level. For `ForwardRidders` it is `propagated_floor` of the floors of
    the two parents, because the columns of the one-sided method, which divide by 2^j - 1, amplify rounding more.
 10. It returns a `Failure<T>` with the reason `not_converged`, whose `best` holds the last untrusted result, the one
-    from the smallest steps. Its `abs_error` is large, at least a quarter of the value, and the caller decides
-    whether to use it.
+    from the smallest steps. Its `abs_error` is large, at least a quarter of the value's magnitude as computed in
+    `T`, and the caller decides whether to use it.
 
 ---
 
@@ -2319,8 +2320,8 @@ in the previous row. That is why the code keeps just two rows. The last entry of
 entry**, the most extrapolated one. The factor is `4^j` for the central base, whose error has even powers
 of `h` only, and `2^j` for the forward base, whose error has every power.
 
-The method estimates the error of every entry, keeps the entry with the smallest estimate, and stops when further
-levels only add rounding. Each halving of `h` multiplies the base rule's rounding by `2^N`.
+The method estimates the error of every extrapolated entry, keeps the entry with the smallest estimate, and stops
+when further levels only add rounding. Each halving of `h` multiplies the base rule's rounding by `2^N`.
 
 ### The constants (1433-1477)
 
@@ -2352,9 +2353,10 @@ inline constexpr int one_sided_divisor = 32;
   rather than `real`. `ridders` calls it for the two rows of its state, whose elements are `Level<T>`, a value with
   its floor, and `Level<T>` is not a real type.
 - **`ridders_levels = 32` (1457)** is the total number of levels the method may compute, including restarts. It
-  caps the cost, but it is only a guard: a typical f' result takes 5 to 11 levels (the comment). With 2 evaluations
-  per level for central f', that caps the cost at 64. The other limits are in the comment.
-- **`ridders_divisors`, `one_sided_divisor`** are the initial steps from section 5.
+  caps the cost, but it is only a guard: a typical f' result in double and float takes 5 to 11 levels (the
+  comment). With 2 evaluations per level for central f', that caps the cost at 64. The other limits are in the
+  comment.
+- **`ridders_divisors`, `one_sided_divisor`** are the divisors of the default initial steps from section 5.
 
 ### `Level<T>` and `ridders_level<S, N>` (1484-1585): one entry of column 0
 
@@ -2475,8 +2477,10 @@ takes its default member initialiser, which the state below relies on.
 
 The floor of the last branch, for f''' and f'''', has two parts.
 
-- `rounding` is the rounding of `fn` itself: `sum_k |w_k| eps |f_k|`, the magnitude that `weighted_sum<true>`
-  returns, divided by `denominator * h^N`.
+- `rounding` is the rounding of `fn` itself: `sum_k |w_k| value_rounding(f_k)`, the magnitude that
+  `weighted_sum<true>` returns, divided by `denominator * h^N`. `value_rounding(f)` is `eps |f|` for a normal value,
+  and at least the spacing of the numbers below the normal range (section 6), so the sum is `sum_k |w_k| eps |f_k|`
+  wherever the values of `fn` are normal.
 - `points` is the rounding of the points. These rules use the nominal step, so each point `x + k h` is off by up to
   half an ulp, about `eps/2 * (|x| + K h)` with K the largest node, and that moves the value of `fn` there by about
   this displacement times the slope `f'`. Summed with the weights, it is
@@ -2485,8 +2489,9 @@ The floor of the last branch, for f''' and f'''', has two parts.
   eps/2 * (|x| + K h) * |f'| * sum_k |w_k|   /  (denominator * h^N)
   ```
 
-  The slope `f'` is estimated from values that the sum already has, `(f(x+h) - f(x-h)) / 2h` centrally and
-  `(f(x+h) - f(x)) / h` forward, which is what `f_minus` and `f_plus` in `WeightedSum` are for.
+  The magnitude of the slope `f'` is estimated from values that the sum already has, `|f(x+h) - f(x-h)| / 2h`
+  centrally and `|f(x+h) - f(x)| / h` forward, with `distance` and `saturating_quotient`, which saturate at `max`.
+  That is what `f_minus` and `f_plus` in `WeightedSum` are for.
 
 Every step saturates, and `saturating_sum` adds the two parts. The second part was measured in the prototype: its
 central f''' of `exp(10x)` on [1, 3] was covered by the estimate, which means that the estimate was at least the
@@ -2534,17 +2539,17 @@ newest level, and it computes no propagated floor at all.
 
 ### `ridders<S, N>(fn, x, h)` (2009-2038), from top to bottom
 
-`ridders` runs one tableau after another, each one level after another, until a tableau ends with a result that
-passes the trust test, or until the levels run out. The code is written as a state and one action. Everything that
-changes from one level to the next is held in one aggregate, `RiddersState<T>`, and one function, the action
-`advance<S, N>`, tries one level and updates the state, with four helpers for its steps: `extrapolate_row`,
-`scan_row`, `end_tableau` and `start_tableau`. `ridders` itself only refuses an initial step that can give no
-tableau, evaluates fn(x), builds the state and calls the action until the action returns a result. So one level of
-the method is one call of `advance`, which you can read from top to bottom, and the members of the state are all
-that one level hands on to the next. The idea follows the Elm architecture as the library Lager uses it, in which
-only an update applied to an action changes the model. The header implements it by hand, with no dependency, and
-the action updates the state in place through a reference instead of returning a new state, so that the two rows of
-32 levels are not copied at every level. quadrature's Romberg method has the same form.
+`ridders` runs one tableau after another, each one level after another, until a tableau ends with a result that passes
+the trust test, or until the levels run out. The code is written as a state and one action. Everything that changes from
+one level to the next is held in one aggregate, `RiddersState<T>`, and one function, the action `advance<S, N>`, tries
+one level and updates the state, with four helpers for its steps: `extrapolate_row`, `scan_row`, `end_tableau` and
+`start_tableau`. `ridders` itself only refuses an initial step that can give no tableau, evaluates fn(x) where the table
+needs it, builds the state, and calls the action until the action returns a result or the budget is spent, when it
+returns a failure. So one level of the method is one call of `advance`, which you can read from top to bottom, and the
+members of the state are all that one level hands on to the next. The idea follows the Elm architecture as the library
+Lager uses it, in which only an update applied to an action changes the model. The header implements it by hand, with no
+dependency, and the action updates the state in place through a reference instead of returning a new state, so that the
+two rows of 32 levels are not copied at every level. quadrature's Romberg method has the same form.
 
 **The code** (deriv.hpp, lines 2009-2038):
 
@@ -2736,9 +2741,10 @@ The action works in the order of the method.
    for a level that holds a value, so `*level` is safe.
 6. **A level that is not finite.** For such a level, or for an entry that would exceed `max`, the action discards
    the whole tableau without a trust test, and `start_tableau` starts a new one below the failing step. Typically
-   `fn` returned NaN or inf at one of the points, as when the points of `log` reach below 0. The levels go from large
-   steps to small ones, so the interval around `x` of every earlier level contained the bad point as well: their
-   values came from a function that is not smooth there, and an extrapolation built on them means nothing.
+   `fn` returned NaN or inf at one of the points, as when the points of `log` reach below 0. Then the levels go from
+   large steps to small ones, so the interval around `x` of every earlier level contained the bad point as well:
+   their values came from a function that is not smooth there, and an extrapolation built on them means nothing. A
+   level whose arithmetic overflowed, with every value of `fn` finite, is discarded in the same way.
 7. **The scan.** `scan_row` updates the best entry and the count of stalls, and returns whether the tableau ends.
 8. **The diagonal and the swap.** The newest diagonal entry, `s.row[s.i].value`, is kept for the end of the
    tableau. `std::ranges::swap` then exchanges the two rows element by element, so that the current row becomes the
@@ -2813,13 +2819,13 @@ points fit and differ. `overflows` means that the step is too large for `x`, so 
 level, but a smaller step may. `resolution` means that the step is not positive or that neighbouring points
 coincide, which is the resolution of `x`, where the levels end.
 
-`check_step` tests in an order that forms the points only where they are finite. It first tests `!(h > T(0))`,
-which a NaN fails as well, because after many halvings a tiny step can have underflowed to 0. Then `fits` tests that
-every point and the divisor are finite. Only then does the function form the points and compare each with its
-neighbour, from `x + lo h` to `x + hi h`, because below the resolution of `x` the points coincide, and at a step near
-0.6 ulp, `x + h` and `x + 2h` round to the same value. The lambda `point` returns `x` itself for the node 0, so that
-the point at 0 is exactly `x`. The loop over `k` runs over a few integers, and it stays a loop by the answer to Q5 in
-`docs/deriv/PHASE10.2_API.md`, which deferred `adjacent_find` over `std::views::iota`.
+`check_step` tests in an order that forms the points only where they are finite. It first tests `!(h > T(0))`, which a
+NaN fails as well, because after many halvings a tiny step can have underflowed to 0. Then `fits` tests, with a margin
+(section 6), that every point and the divisor are finite. Only then does the function form the points and compare each
+with its neighbour, from `x + lo h` to `x + hi h`, because below the resolution of `x` the points coincide, and at a
+step near 0.6 ulp, `x + h` and `x + 2h` round to the same value. The lambda `point` returns `x` itself for the node 0,
+so that the point at 0 is exactly `x`. The loop over `k` runs over a few integers, and it stays a loop by the answer to
+Q5 in `docs/deriv/PHASE10.2_API.md`, which deferred `adjacent_find` over `std::views::iota`.
 
 The constants of the rule come from S and N in this one place: `q = reach(table)` for `fits`, and `lo` and `hi`, the
 lowest and the highest node with 0 included, so that `lo` to `hi` are consecutive integers for both bases. Since the
@@ -2913,10 +2919,11 @@ constexpr bool scan_row(RiddersState<T> &s)
 ```
 
 For each new extrapolated entry, with `j` from 1 to `i`, the scan estimates the error of the entry and keeps the
-entry with the smallest estimate seen in this tableau.
+entry with the smallest estimate seen in this tableau, unless an entry equals its parent: the scan then stores that
+entry, whatever the best entry before it was (the last item below).
 
-- The estimate is the change from the diagonal parent, `|A[i][j] - A[i-1][j-1]|`. It is the textbook a posteriori
-  estimate, and it is pessimistic, because the parent is the less accurate of the two.
+- The estimate is the change from the diagonal parent, `|A[i][j] - A[i-1][j-1]|`. It is the textbook
+  successive-approximation estimate, an estimate of the error and not a bound on it.
 - The estimate is never below the floor of the entry. The rounding noise in an entry is about its floor, so a
   smaller estimate cannot be trusted, and since the scan picks the smallest of many noisy estimates, its choice leans
   towards estimates that are too low by chance. Without the floor, the estimate was below the actual error in 58% of
@@ -2926,7 +2933,8 @@ entry with the smallest estimate seen in this tableau.
   `<` keeps the first of two equal estimates.
 - An entry equal to its parent, `change == T(0)`, ends the tableau, because nothing is left to learn. It is stored
   with its floor as both its estimate and its floor. This happens for polynomials and for a derivative that is
-  exactly 0, which then costs 4 to 6 evaluations instead of 64. The function returns before it counts a stall.
+  exactly 0, which by the function's comment then costs 4 to 6 evaluations instead of 64. A case that agrees exactly
+  only in a later column costs more. The function returns before it counts a stall.
 
 Each halving of the step multiplies the rounding of the base rule by `2^N`, so once two levels in a row improve no
 estimate, more levels only add rounding, and the scan returns `true` to end the tableau. One level is not enough: in
@@ -2966,21 +2974,21 @@ entry from its second level on, and the action ends a tableau after its first le
 with the budget spent, both of which leave the budget at 0. The run then ends. The `assert` states that fact, which
 only a mistake in this file could break.
 
-The best entry must also agree with the most recent diagonal entry, and the larger of its estimate and its distance
-to that entry is the `abs_error` of the result. An entry can look good by accident, when two neighbouring entries
-agree while both are wrong. This is aliasing, which is typical for oscillating functions, and the agreement with the
-latest, most extrapolated entry catches most of it: it cut the share of the prototype's cases whose estimate fell
-below the actual error from 3.9% to under 1%.
+The best entry must also agree with the most recent diagonal entry, and the larger of its estimate and its distance to
+that entry, which `distance` saturates at `max`, is the `abs_error` of the result. An entry can look good by accident,
+when two neighbouring entries agree while both are wrong. This is aliasing, which is typical for oscillating functions,
+and the agreement with the latest, most extrapolated entry catches most of it: it cut the share of the prototype's cases
+whose estimate fell below the actual error from 3.9% to under 1%.
 
 A result is untrusted when both conditions of the test hold:
 
-1. `abs_error >= |best| / 4`: the estimated error is at least a quarter of the value, so the result has at most two
-   correct bits by its own estimate.
+1. `abs_error >= |best| / 4`: the estimated error is at least a quarter of the value's magnitude, as computed in `T`,
+   so the result has at most two correct bits by its own estimate.
 2. `abs_error / 64 > best.floor`: the estimated error is more than 64 times what rounding explains. So it is not
    rounding that went wrong, and `fn` misbehaves within the first step of the tableau without producing a value that
    is not finite: a pole near `x`, aliasing, or, for a one-sided method, `fn` varying on a scale far below that step.
 
-The second condition protects a derivative that is 0 or tiny. Its estimate is about its floor, so the condition fails
+The second condition protects a derivative that is 0 or tiny. Where its estimate is about its floor, the condition fails
 and the result is accepted, although the first condition holds. The test divides rather than multiplies, because the
 floor may be `max`, and `64 * best.floor` could overflow, while a division cannot. In the prototype, the factor 1
 instead of 4 left the estimate below the actual error for 11 of 400 poles `1/(x - a)` with f', and for 32 with f'',
@@ -3382,9 +3390,10 @@ and a power-of-two `h`, the rule stays exact for polynomials.
 
 <details><summary>4. In <code>ridders</code>, a level is non-finite. Why throw away the whole tableau and not just that level?</summary>
 
-The bad point is within this level's interval around `x`, and every earlier level used a larger step, so its
-interval contained the bad point too. Their values came from a function that is not smooth there, and the
-extrapolation built on them is meaningless. The next tableau starts at half the failing step (`start_tableau`).
+Where a value of `fn` was not finite, the bad point is within this level's interval around `x`, and every earlier level
+used a larger step, so its interval contained the bad point too. Their values came from a function that is not smooth
+there, and the extrapolation built on them is meaningless. The next tableau starts at half the failing step
+(`start_tableau`).
 </details>
 
 <details><summary>5. Why does the one-sided engine carry floors through the tableau (<code>propagated_floor</code>), while the central one uses the newest level's floor?</summary>
@@ -3405,9 +3414,10 @@ For f', nowhere: `Central<2>`'s f' table has no node 0, so `needs_f0` is false. 
 
 The engine tells its two bases apart by `std::same_as<S, Central<2>>` (in `ridders_level` and `extrapolate_row`), so
 every other base takes the forward branches: the levels of f' and f'' form the points `x + h` and `x + 2h` themselves,
-and the floor of f''' and f'''' estimates the slope forward from `f(x)` and `f(x + h)`. A backward table has neither
-point. The mirror reuses the forward engine unchanged and still passes `fn` exactly the points `x - k h`. A
-`Backward<1>` table would also sum its terms in a different order and round differently.
+and the floor of f''' and f'''' estimates the slope forward from `f(x)` and `f(x + h)`. A backward table has no node
+above 0, so it has none of the points `x + h` and `x + 2h`. The mirror reuses the forward engine unchanged and still
+passes `fn` exactly the points `x - k h`. A `Backward<1>` table would also sum its terms in a different order and round
+differently.
 </details>
 
 <details><summary>8. A half-precision type has 11 significant bits. What stops <code>derivative&lt;Central&lt;10&gt;, 4&gt;</code> from compiling for it, and why isn't it a hard error?</summary>
@@ -3430,14 +3440,14 @@ larger of the two.
 
 The first tableau ended on a stall at the step 1/256. The action halves `s.h` only when the tableau continues, so
 `s.h` still holds the smallest step tried, and `start_tableau` halves it: the restart is at 1/512. Restarting at half
-the first step of the first tableau, 1/64, would re-evaluate steps that are known to straddle the pole and spend the
-budget before reaching the pole's scale.
+the first step of the first tableau, 1/64, would evaluate again steps that are known to straddle the pole, and spend
+levels of the budget on them.
 </details>
 
 <details><summary>11. Why is a derivative that is exactly 0 not flagged as untrusted, although its error estimate is far more than a quarter of |0|?</summary>
 
-The untrusted test also needs `abs_error / 64 > best.floor`. For a zero derivative the estimate is about the
-rounding floor, so the second condition fails and the result is accepted. Usually the tableau has already ended on
+The untrusted test also needs `abs_error / 64 > best.floor`. For a zero derivative whose estimate is about the
+rounding floor, the second condition fails and the result is accepted. Usually the tableau has already ended on
 exact agreement (`change == 0`).
 </details>
 
