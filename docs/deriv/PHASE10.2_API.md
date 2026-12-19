@@ -754,7 +754,18 @@ list (Public API).
 - [x] The user's approval: "approve", 2026-12-19 (Plan 10.2-05, Task 4)
 
 **The close.** (D-18)
-- [ ] The five toolchains with the static analysis (`sh .planning/scripts/check-toolchains.sh`)
+- [x] The five toolchains with the static analysis (`sh .planning/scripts/check-toolchains.sh`)
+      Evidence at 967e716, the phase's last commit before this box (Plan 10.2-06, Task 1), 2026-12-19: gcc, clang,
+      emscripten, cl and clang-cl each "pass (100% tests passed out of 74)"; gcc-lint, clang-lint, emscripten-lint
+      and cl-lint (`lint_cppcheck`) and clang-cl-lint (`lint_full`) "pass"; exit status 0. The docs build
+      (`numerixx_docs`, gcc) on the same commit: "build succeeded.", no Doxygen or Sphinx warning. The phase's
+      boundary against 4a12dc0 on the same commit: every one of the 57 hunks of `deriv.hpp`'s diff lies inside a
+      `detail` block or the include list, none outside (Q6's sentence stays deferred, so no hunk is expected in the
+      public text); `math.hpp`, `roots.hpp` and `quadrature.hpp` unchanged. The tests: in the diff of `tests/`
+      (`--no-renames --numstat`) no test source or test header lost a line, apart from the removed
+      `tests/test_callables.cpp`; the one removed line of `tests/test_deriv_of.cpp` is a comment line; and
+      `tests/CMakeLists.txt` still lists the 25 other test sources it listed at 4a12dc0 and still registers
+      `numerixx_tests`.
 - [ ] The push, with the user's approval
 - [ ] CI on the push
 - [ ] The independent Codex review of the phase's commits, each finding reproduced before it is acted on
