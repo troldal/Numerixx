@@ -17,7 +17,7 @@
 //
 // Coverage compares the Ridders methods' actual error, against a closed form evaluated in a wider type, with their
 // estimate, as a rate (Q2): the misses at factor 1 must stay within a binomial margin of the rate the prototype's
-// studies recorded (docs/deriv/PHASE3_API.md, PHASE4_API.md, PHASE5_API.md), and no draw but a pole draw may
+// studies recorded (docs/deriv/PHASE3_API.md, PHASE4_API.md, PHASE5_API.md), and no draw, a pole draw included, may
 // exceed the same per-draw cap.
 //
 // The draws come from the engine's raw 64-bit values, which the standard fixes, and never through a standard
@@ -923,7 +923,7 @@ namespace {
         int misses = 0;          // draws whose actual error is above the estimate
         double worst = 0;        // the largest ratio of actual error to estimate, pole draws apart
         int worst_draw = -1;
-        double worst_pole = 0;   // the same over the pole draws, which no recorded figure bounds
+        double worst_pole = 0;   // the same over the pole draws, printed apart: no study recorded a figure for them
         int worst_pole_draw = -1;
     };
 
@@ -973,8 +973,11 @@ namespace {
                     "/16, fn = ", text(g, kx), ": ratio ", ratio_now);
             }
             bool const at_pole = g.family == 2;
-            // The per-draw cap (Q2's answer), for every draw but a pole draw, which no recorded figure bounds.
-            if (!at_pole && ratio_now > cap<M, N, T>()) {
+            // The per-draw cap (Q2's answer), for every draw, the pole draws included (C2 of the independent review,
+            // docs/deriv/PHASE10.2_API.md): the cap bounds the error over the estimate, which is the same claim at a
+            // pole. Without it a pole draw where no study rate applies would check nothing but success. Step 1's
+            // calibration run measured 0.62 as the largest pole ratio on the five toolchains, a sixth of the cap.
+            if (ratio_now > cap<M, N, T>()) {
                 ++tally.failed;
                 FAIL_CHECK("draw ", draw, ": ", name(M{}), " N = ", N, " in ", type, ", x = ", kx, "/16, fn = ",
                     text(g, kx), ": ratio ", ratio_now, " above the cap ", cap<M, N, T>());
@@ -1007,8 +1010,8 @@ namespace {
     // uncovered, which this rate would not reproduce. For Ridders the side is drawn.
     //
     // The rule (Q2's answer): the misses at factor 1 within the binomial margin of the study's rate, where a study
-    // recorded one; and no draw but a pole draw above the per-draw cap (cap(), check_coverage). The largest ratios are
-    // printed too, as in Step 1's calibration run.
+    // recorded one; and no draw, a pole draw included, above the per-draw cap (cap(), check_coverage). The largest
+    // ratios are printed too, as in Step 1's calibration run.
     template<typename T>
     void coverage_in(std::string const &type, int draws)
     {

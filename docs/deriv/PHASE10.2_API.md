@@ -975,8 +975,11 @@ the case PHASE5_API.md:280 records as uncovered, 2 of 400, which this rate would
 and orders: those of Q8's table that are not left out.
 - The poles are outside the studies' regime: the studies' pole cases (400 poles 1/(x - a) with a in (1/128, 1/32),
   PHASE3_API.md:196-197) are not of this form and recorded only that every one was covered, not a worst ratio. No
-  recorded figure bounds the pole draws' worst ratio, so they count in the rate and are printed, and are not held
-  to the per-draw cap.
+  recorded figure bounds the pole draws' worst ratio, so their largest ratio is printed apart. Since the close
+  (C2 of the independent review, adopted 2026-12-19) they are held to the per-draw cap like every other draw: the
+  cap bounds the error over the estimate, which is the same claim at a pole, and without it a pole draw where no
+  study rate applies checked nothing but success. Step 1's calibration run measured 0.62 as their largest ratio on
+  the five toolchains, a sixth of the cap. Before the close they counted in the rate only (Q2's answer).
 - The reference: the closed-form derivative evaluated in a wider type, an independent high-precision value: in double
   for float, in `cpp_bin_float_50` for double and long double, in `cpp_bin_float_100` for the three 50-digit types;
   the parameters and x are exact in both types. The error of the reference is then below 2^-50 of the value, far
@@ -996,7 +999,7 @@ and orders: those of Q8's table that are not left out.
   thousand runs and a rate clearly below the study's fails. For `Ridders` f' that is 15 misses of 1,000 in double
   (p = 0.993: 7 + 7.91 + 1 = 15.9) and 3 of 50 in float (p = 0.990: 0.5 + 2.11 + 1 = 3.6); for f'''' in double
   (p = 1.000) it is 1. Every draw above factor 1 is printed with its index and ratio.
-  Separately, no draw except a pole draw may exceed the per-draw cap of Q2's answer: the larger of 4 and the
+  Separately, no draw, a pole draw included (C2), may exceed the per-draw cap of Q2's answer: the larger of 4 and the
   study's worst ratio, which is 4 for every studied case, and 6 where no study exists. Where no
   study recorded a factor-1 rate (long double, the multiprecision types, the one-sided methods above f', and float
   f' one-sided), the cap alone applies.
@@ -1174,6 +1177,8 @@ Q1 to Q8 keep their numbers in every later draft; a new question is appended.
   **Answer (2026-12-18):** as recommended: a factor-1 rate with the binomial margin, every draw above factor 1
   printed; the per-draw cap is the larger of 4 and the study's worst ratio (4 for every studied case, 6 where no
   study exists); the pole draws count in the rate and are not capped.
+  **Changed at the close (2026-12-19):** the pole draws are held to the per-draw cap too, by the user's adoption of
+  C2(a) (The independent review).
 - **Q3. The draws and the budget** (D-12). The research measured about 20 s for the Ridders invariants at 50 draws
   in the three multiprecision types in GCC's Debug build, against D-12's "a few seconds". Recommended: 1,000 draws
   in double and 50 in float and long double for every property; in the three multiprecision types 50 draws for the
