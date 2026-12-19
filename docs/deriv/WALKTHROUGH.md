@@ -2,8 +2,8 @@
 
 Status: describes `deriv.hpp` as of 5f84e14 and `math.hpp` as of cdf3214 (refreshed 2026-12-12). Later changes:
 `git log 5f84e14..HEAD -- include/numerixx/deriv.hpp include/numerixx/math.hpp`. Section 9, and the passages of
-Parts I and II on Ridders' engine, describe `deriv.hpp` as of 097adc6 (Phase 10.2), and their line numbers are of
-that header.
+Parts I and II on Ridders' engine, are written against `deriv.hpp` as of 097adc6 (Phase 10.2), and their line
+numbers are those of that header.
 
 ## How to read this document
 
@@ -333,7 +333,7 @@ rejects the lambda in a constant evaluation.
   base rule and its floor, extrapolates the row with r = 4^j for the central base or 2^j for the one-sided base, and
   keeps the entry with the smallest error estimate. A tableau ends when an entry equals its parent, after two levels
   without improvement, when the levels run out, or at the resolution of x. When a level fails, the action discards
-  the tableau and starts a new one below the failing step. A finished tableau's result is *untrusted* when its error
+  the tableau and starts a new one below the failing step. A finished tableau's result is untrusted when its error
   estimate is at least a quarter of the value and far above its floor, and the action then keeps it and starts a new
   tableau below the smallest step it tried.
 - *Limits.* It uses at most `ridders_levels` = 32 levels in all, restarts included (1457).
@@ -2351,9 +2351,9 @@ inline constexpr int one_sided_divisor = 32;
   The function needs nothing of its element type but copies of `v`, so its constraint is `std::copy_constructible`
   rather than `real`. `ridders` calls it for the two rows of its state, whose elements are `Level<T>`, a value with
   its floor, and `Level<T>` is not a real type.
-- **`ridders_levels = 32` (1457)** is the total number of levels the method may compute, *including restarts*. It
-  caps the cost, but it is only a guard: the comment notes that a typical f' result takes 5 to 11 levels. With 2
-  evaluations per level for central f', that caps the cost at 64. The other limits are in the comment.
+- **`ridders_levels = 32` (1457)** is the total number of levels the method may compute, including restarts. It
+  caps the cost, but it is only a guard: a typical f' result takes 5 to 11 levels (the comment). With 2 evaluations
+  per level for central f', that caps the cost at 64. The other limits are in the comment.
 - **`ridders_divisors`, `one_sided_divisor`** are the initial steps from section 5.
 
 ### `Level<T>` and `ridders_level<S, N>` (1484-1585): one entry of column 0
@@ -2479,7 +2479,7 @@ The floor of the last branch, for f''' and f'''', has two parts.
   returns, divided by `denominator * h^N`.
 - `points` is the rounding of the points. These rules use the nominal step, so each point `x + k h` is off by up to
   half an ulp, about `eps/2 * (|x| + K h)` with K the largest node, and that moves the value of `fn` there by about
-  as much times the slope `f'`. Summed with the weights, it is
+  this displacement times the slope `f'`. Summed with the weights, it is
 
   ```
   eps/2 * (|x| + K h) * |f'| * sum_k |w_k|   /  (denominator * h^N)
@@ -2541,10 +2541,10 @@ changes from one level to the next is held in one aggregate, `RiddersState<T>`, 
 `scan_row`, `end_tableau` and `start_tableau`. `ridders` itself only refuses an initial step that can give no
 tableau, evaluates fn(x), builds the state and calls the action until the action returns a result. So one level of
 the method is one call of `advance`, which you can read from top to bottom, and the members of the state are all
-that one level hands on to the next. The idea is that of the Elm architecture as the library Lager uses it, a model
-that only an update applied to an action changes. The header writes it by hand, with no dependency, and the action
-updates the state in place through a reference instead of returning a new state, so that the two rows of 32 levels
-are not copied at every level. quadrature's Romberg method has the same form.
+that one level hands on to the next. The idea follows the Elm architecture as the library Lager uses it, in which
+only an update applied to an action changes the model. The header implements it by hand, with no dependency, and
+the action updates the state in place through a reference instead of returning a new state, so that the two rows of
+32 levels are not copied at every level. quadrature's Romberg method has the same form.
 
 **The code** (deriv.hpp, lines 2009-2038):
 
@@ -2734,11 +2734,11 @@ The action works in the order of the method.
    that the step is handled like any other level that is not finite.
 5. **The new row.** `extrapolate_row` forms `A[i][0..i]` from the level and the previous row. `||` calls it only
    for a level that holds a value, so `*level` is safe.
-6. **A level that is not finite**, or an entry that would exceed `max`, discards the whole tableau without a trust
-   test, and `start_tableau` starts a new one below the failing step. Typically `fn` returned NaN or inf at one of
-   the points, as when the points of `log` reach below 0. The levels go from large steps to small ones, so the
-   interval around `x` of every earlier level contained the bad point as well: their values came from a function
-   that is not smooth there, and an extrapolation built on them means nothing.
+6. **A level that is not finite.** For such a level, or for an entry that would exceed `max`, the action discards
+   the whole tableau without a trust test, and `start_tableau` starts a new one below the failing step. Typically
+   `fn` returned NaN or inf at one of the points, as when the points of `log` reach below 0. The levels go from large
+   steps to small ones, so the interval around `x` of every earlier level contained the bad point as well: their
+   values came from a function that is not smooth there, and an extrapolation built on them means nothing.
 7. **The scan.** `scan_row` updates the best entry and the count of stalls, and returns whether the tableau ends.
 8. **The diagonal and the swap.** The newest diagonal entry, `s.row[s.i].value`, is kept for the end of the
    tableau. `std::ranges::swap` then exchanges the two rows element by element, so that the current row becomes the
@@ -2969,7 +2969,8 @@ only a mistake in this file could break.
 The best entry must also agree with the most recent diagonal entry, and the larger of its estimate and its distance
 to that entry is the `abs_error` of the result. An entry can look good by accident, when two neighbouring entries
 agree while both are wrong. This is aliasing, which is typical for oscillating functions, and the agreement with the
-latest, most extrapolated entry catches most of it: it cut the prototype's uncovered cases from 3.9% to under 1%.
+latest, most extrapolated entry catches most of it: it cut the share of the prototype's cases whose estimate fell
+below the actual error from 3.9% to under 1%.
 
 A result is untrusted when both conditions of the test hold:
 
@@ -2982,8 +2983,8 @@ A result is untrusted when both conditions of the test hold:
 The second condition protects a derivative that is 0 or tiny. Its estimate is about its floor, so the condition fails
 and the result is accepted, although the first condition holds. The test divides rather than multiplies, because the
 floor may be `max`, and `64 * best.floor` could overflow, while a division cannot. In the prototype, the factor 1
-instead of 4 left 11 of 400 poles `1/(x - a)` uncovered for f', and 32 for f'', where the factors 4 and 16 left none.
-For the floor, the factors 16 to 256 gave identical results.
+instead of 4 left the estimate below the actual error for 11 of 400 poles `1/(x - a)` with f', and for 32 with f'',
+where the factors 4 and 16 left none. For the floor, the factors 16 to 256 gave identical results.
 
 A trusted result is returned, and `advance` and `ridders` return it in turn. An untrusted one is kept in
 `s.untrusted`, and `start_tableau` starts a new tableau below the last step tried. If levels remain, the run goes
@@ -3016,10 +3017,10 @@ a result that fails the trust test (in `end_tableau`), and in both `s.h` is the 
 
 This "fast descent" came in Phase 5, for all three Ridders methods. Restarting at half the first step of the previous
 tableau evaluated the same large steps again, and the levels ran out before the step reached the scale of `fn`.
-Measured in the prototype, that slower descent missed poles 1e-3 and 1e-4 from `x` with central Ridders, where f'' to
-f'''' were off by 1 to 11 and uncovered, and the one-sided methods failed at `sqrt` and `log` at 1e-6 and 1e-8. A case
-that the slower descent handled can lose up to 8 times in accuracy, and restarts that overlap one or two levels did
-worse on every measure.
+Measured in the prototype, that slower descent missed poles 1e-3 and 1e-4 from `x` with central Ridders, where the
+results of f'' to f'''' were off by 1 to 11 and their estimates did not cover the error, and the one-sided methods
+failed at `sqrt` and `log` at 1e-6 and 1e-8. A case that the slower descent handled can lose up to 8 times in
+accuracy, and restarts that overlap one or two levels did worse on every measure.
 
 The rows are not reset, since a level reads only entries that its own tableau has written (the state, above).
 `diagonal` is written by the levels of the new tableau before its end reads it, and `untrusted` is kept.
@@ -3382,7 +3383,7 @@ and a power-of-two `h`, the rule stays exact for polynomials.
 <details><summary>4. In <code>ridders</code>, a level is non-finite. Why throw away the whole tableau and not just that level?</summary>
 
 The bad point is within this level's interval around `x`, and every earlier level used a larger step, so its
-interval contained the bad point too. Their values came from a function that isn't smooth there, and the
+interval contained the bad point too. Their values came from a function that is not smooth there, and the
 extrapolation built on them is meaningless. The next tableau starts at half the failing step (`start_tableau`).
 </details>
 
