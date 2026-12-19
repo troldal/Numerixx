@@ -319,6 +319,12 @@ Doxygen pass. From the review of `deriv.hpp` against the user's C++ design guide
   `outward`; `quadrature`'s tanh-sinh and exp-sinh start, advance and report functions with their level lambdas
   (`exp_sinh_start` scores 104). Split each into named steps (E4), checked against the bit-for-bit tests, and drop
   its suppression. Until the user chooses it, or with the next phase that touches the function.
+- From Phase 10.2's Deferred (2026-12-19, `docs/deriv/PHASE10.2_API.md`; line numbers of `deriv.hpp` at 4a12dc0):
+  `make_table`'s loops for `Forward<P>` and `Backward<P>` as `std::iota` (697-739), not in the review;
+  `check_step`'s loop as `std::ranges::adjacent_find` over `std::views::iota` (9e), by Q5's answer; and one named
+  function for a rule's points in place of the three lambdas that form them (1359, 1601, and 9d's in
+  `stencil_derivative`'s `else` branch; S5). Until the user wants them, or with the next phase that touches the
+  function.
 
 ### Walkthroughs
 

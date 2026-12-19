@@ -1,10 +1,10 @@
 # Phase 10.2 API proposal: deriv internals in the design guide's form
 
-Status: approved by the user on 2026-12-18, Q1 to Q10 as recommended (draft 2), each answer recorded under its
-question (Questions for the user). Draft 1's review round (numerics, simplicity) is folded in: findings N1 to N11
-and S1 to S10, each adopted or answered (Decisions from the reviews). Every line number below is of
-`include/numerixx/deriv.hpp` at commit 4a12dc0 (the header has not changed since c776eeb), unless another file or
-commit is named.
+Status: closed 2026-12-19, the last commit of code 72cd8e7 (Plan 10.2-06; The close). Approved by the user on
+2026-12-18, Q1 to Q10 as recommended (draft 2), each answer recorded under its question (Questions for the user).
+Draft 1's review round (numerics, simplicity) is folded in: findings N1 to N11 and S1 to S10, each adopted or
+answered (Decisions from the reviews). Every line number below is of `include/numerixx/deriv.hpp` at commit 4a12dc0
+(the header has not changed since c776eeb), unless another file or commit is named.
 
 It builds on:
 - **`.planning/reports/DERIV-DESIGN-GUIDE-REVIEW.md`**, findings 5 to 12: `detail::ridders` in E4's form (5),
@@ -777,9 +777,20 @@ list (Public API).
 - [x] The independent Codex review of the phase's commits, each finding reproduced before it is acted on
       Evidence: The independent review, below: two findings, C1 and C2, both of a test and both reproduced; nothing
       under `include/` or `tests/` changed by the record.
-- [ ] The adopted findings, proposed to the user where they change `include/`, and recorded here
-- [ ] The backlog
-- [ ] The user's approval
+- [x] The adopted findings, proposed to the user where they change `include/`, and recorded here
+      Evidence: C1 (e136240) and C2 in form (a) (72cd8e7), both in `tests/test_deriv_properties.cpp`, none under
+      `include/` (The independent review). At 72cd8e7: the GCC test gate, "100% tests passed out of 74"; and
+      `sh .planning/scripts/check-toolchains.sh`: gcc, clang, emscripten, cl and clang-cl each "pass (100% tests
+      passed out of 74)"; gcc-lint, clang-lint, emscripten-lint and cl-lint (`lint_cppcheck`) and clang-cl-lint
+      (`lint_full`) "pass"; exit status 0. The push of the close and its CI run are recorded in
+      `10.2-06-SUMMARY.md`, since a commit cannot hold the run of its own push.
+- [x] The backlog
+      Evidence: `.planning/ROADMAP.md`, Design-guide conformance: its paragraph says the internals and the tests
+      went "to Phase 10.2, which delivered them", the entries on `deriv`'s internals and on the tests are gone, and
+      finding 14 (G9) stays (Step 3); the three items of Deferred that go to the backlog are added as one entry.
+- [x] The user's approval
+      Evidence: the user's reply "adopt-and-push" at Plan 10.2-06, Task 4 (2026-12-19), taken as the recommended
+      "C1, C2(a)" (The independent review).
 
 ## Tests
 
@@ -1379,8 +1390,17 @@ fault of the header. Each finding was reproduced before anything was decided, wi
 on a scratch copy of the test file. The copy changes the value that `check_coverage` (952) reads, which simulates a
 regression of the library, and runs only the coverage case. The programs are beside the output: `c0.cpp`, the copy
 unchanged; `c1.cpp`, `c2.cpp` and `c2_control.cpp`, the mutations; `c0f.cpp`, `c1f.cpp` and `c2f.cpp`, the same on a
-copy with both proposed fixes. The fixes are proposals for the user (Plan 10.2-06, Task 4); this record changes
-nothing under `include/` or `tests/`.
+copy with both proposed fixes. The fixes were proposals for the user (Plan 10.2-06, Task 4): the record of the
+findings (36867cf) changed nothing under `include/` or `tests/`. The line numbers in the two findings are of
+e925841.
+
+**The user's decision**: the reply "adopt-and-push" at the checkpoint of Plan 10.2-06, Task 4, on 2026-12-19,
+taken as the recommended "C1, C2(a)", since the reply named no finding and adopting none is a different option.
+C1 is adopted as proposed, and C2 in its form (a); C2's form (b) is not adopted. C2(a) changes Q2's answer for the
+pole draws: they are now held to the per-draw cap, because the cap bounds the error over the estimate, which is the
+same claim of an honest estimate at a pole as elsewhere. Each finding below ends with what was done. Both fixes are
+in `tests/test_deriv_properties.cpp`, a file new in this phase; nothing under `include/` changed at the close
+(`git diff e925841 72cd8e7 -- include` is empty), and the boundary of the close's first box still holds.
 
 - **C1** (Codex's rank 1, medium; a defect of a test). **The claim:** a successful result whose value is NaN
   passes the coverage property. In `check_coverage` (`tests/test_deriv_properties.cpp`:952-969) the error is
@@ -1395,6 +1415,8 @@ nothing under `include/` or `tests/`.
   error or estimate is not finite (`nxx::math::isfinite` in W) fails the case with its draw, method, order and
   function, as a failed call does. `c1f.cpp`: the same mutation then fails 4,000 checks; `c0f.cpp`, the unchanged
   library, passes.
+  **Adopted, fixed in e136240.** The mutation of `c1.cpp`, built against the committed file, fails 4,000 checks
+  ("is not finite"), and the unchanged copy passes; the GCC test gate and the five toolchains pass (The close).
 - **C2** (Codex's rank 2, medium; a gap of a test, by the approved design). **The claim:** for a method, order
   and type with no study rate, a pole draw is checked only for a successful call: the pole draws are exempt from
   the per-draw cap (966), and the rate (1040-1052) is checked only where `study_rate` is above 0. So a wrong value
@@ -1416,6 +1438,10 @@ nothing under `include/` or `tests/`.
   Q2's answer for the pole draws, and the test's comments (20-21, 965, 998-999) and Tests, Coverage, change with it.
   `c2f.cpp`: the mutation then fails 344 checks; `c0f.cpp` passes on GCC. (b) No change: Q2's answer stands, and this
   record says that the uncapped pole draws check success only where no rate applies.
+  **Adopted in form (a), fixed in 72cd8e7**; form (b) not adopted. The exemption is gone from the cap's test, and
+  the comments, Tests, Coverage and Q2's answer say so. The mutation of `c2.cpp`, built against the committed file,
+  fails 344 checks ("above the cap"); the unchanged copy passes; the GCC test gate and the five toolchains pass
+  (The close).
 
 **Found correct**, by Codex, with the lines it read (as of e925841):
 - The control flow and results of `detail::ridders` against 4a12dc0's (1693-1851 then; 1733-2037 now). The trust
