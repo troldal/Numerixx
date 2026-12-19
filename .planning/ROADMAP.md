@@ -126,7 +126,7 @@ floors for central Ridders; returned locals not `const` (A12); designated initia
   1. No public declaration changes; every change under `include/` proposed to and approved by the user
   2. Every existing test passes unchanged, the bit-for-bit Ridders results included
   3. All five toolchains, CI; the Codex review and its adopted findings
-**Plans:** 5/6 plans executed, in sequence, each ending at a checkpoint with the user
+**Plans:** 6/6 plans executed, in sequence, each ending at a checkpoint with the user
 
 Plans:
 **Wave 1**
@@ -146,7 +146,7 @@ Plans:
 - [x] 10.2-05-PLAN.md: Step 4: the Ridders part of `docs/deriv/WALKTHROUGH.md`, with its review
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 10.2-06-PLAN.md: the close: five toolchains, the push, CI, the Codex review, adopted fixes, the backlog
+- [x] 10.2-06-PLAN.md: the close: five toolchains, the push, CI, the Codex review, adopted fixes, the backlog
 
 ### Phase 11: The quadrature chapter of the manual
 **Goal**: The `nxx::quadrature` chapter through the same workflow
@@ -184,7 +184,7 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 |-------|-----------|----------------|--------|-----------|
 | 10. The roots chapter of the manual | v2.0 | 4/4 | Complete    | 2026-12-18 |
 | 10.1. API conformance with the C++ design guide | v2.0 | 10/10 | Complete    | 2026-12-17 |
-| 10.2. deriv internals in the design guide's form | v2.0 | 5/6 | In Progress | - |
+| 10.2. deriv internals in the design guide's form | v2.0 | 6/6 | In Progress | - |
 | 11. The quadrature chapter of the manual | v2.0 | 0/0 | Not started | - |
 | 12. From the deriv book to the general book | v2.0 | 0/0 | Not started | - |
 | 13. Release 2.0 | v2.0 | 0/0 | Not started | - |

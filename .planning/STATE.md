@@ -4,17 +4,17 @@ milestone: v2.0
 milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.2"
 current_phase_name: deriv internals in the design guide's form
-status: executing
-stopped_at: Completed 10.2-05-PLAN.md (Step 4 approved 2026-12-19)
-last_updated: "2026-12-19T08:19:10.313Z"
+status: verifying
+stopped_at: Completed 10.2-06-PLAN.md
+last_updated: "2026-12-19T20:42:54.896Z"
 last_activity: 2026-12-19
 last_activity_desc: Phase 10.2 execution started
-state_head: 5ea509abf76d4ac32b260e7f7ba00e29b2a8edeb
+state_head: ac0ec06c3d4644224345d91394f3465b76569cd1
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 20
-  completed_plans: 19
+  completed_plans: 20
   percent: 33
 ---
 
@@ -32,7 +32,7 @@ published mathematics.
 
 Phase: 10.2 (deriv internals in the design guide's form) — EXECUTING
 Plan: 6 of 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-19 — Phase 10.2 execution started
 
 Progress: [███░░░░░░░] 33%
@@ -93,6 +93,7 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.2]: 10.2-05: of the walkthrough fact check's 21 findings, 17 corrected against the header, 4 declined with evidence (B10, B13, B14, B19)
 - [Phase 10.2]: 10.2-05: deferred item 9's trigger reworded by Q6: the sentence on cl waits for the next change of the header's public text
 - [Phase 10.2]: 10.2-05: Step 4 (the walkthrough's Ridders part) approved by the user, 2026-12-19
+- [Phase 10.2]: Plan 10.2-06 (the close): five toolchains and lint passed at 967e716 and 72cd8e7; pushed f45d4e1..e925841 and e925841..2f9d68e by refspec, CI runs 50528780541 and 50536155327 success; Codex (gpt-6.1-sol, read-only) found no header fault and two test findings; the user adopted C1 and C2(a) (reply adopt-and-push, taken as the recommendation), both in tests/test_deriv_properties.cpp only (e136240, 72cd8e7); pole draws now held to the per-draw cap, a change of the Q2 answer — User reply at Task 4, 2026-12-19
 
 ### Pending Todos
 
@@ -113,8 +114,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-19T08:19:10.033Z
-**Stopped at:** Completed 10.2-05-PLAN.md (Step 4 approved 2026-12-19)
+**Last session:** 2026-12-19T20:42:54.607Z
+**Stopped at:** Completed 10.2-06-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -140,3 +141,4 @@ The backlog in ROADMAP.md.
 | Phase 10.2 P03 | 95min | 5 tasks | 4 files |
 | Phase 10.2 P04 | 2h 40min | 4 tasks | 4 files |
 | Phase 10.2 P05 | 36 min | 4 tasks | 7 files |
+| Phase 10.2 P06 | about 3 h | 5 tasks | 4 files |
