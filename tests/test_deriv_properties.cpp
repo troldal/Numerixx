@@ -135,7 +135,7 @@ namespace {
     // Calls f(S{}, std::integral_constant<int, N>{}) for N = 1 to 4: the four orders of one stencil or method, as
     // values, so that the visitor is a plain generic lambda.
     template<typename S, typename F>
-    void for_each_order(F &f)
+    constexpr void for_each_order(F &f)
     {
         [&f]<int... I>(std::integer_sequence<int, I...>) {
             (f(S{}, std::integral_constant<int, I + 1>{}), ...);
@@ -164,7 +164,7 @@ namespace {
 
     // The 12 extrapolations: Ridders, ForwardRidders and BackwardRidders at f' to f''''.
     template<typename F>
-    void for_each_extrapolation(F &f)
+    constexpr void for_each_extrapolation(F &f)
     {
         for_each_order<dv::Ridders>(f);
         for_each_order<dv::ForwardRidders>(f);
@@ -300,6 +300,40 @@ namespace {
     template<typename M, int N, typename T>
     constexpr bool left_out_of_linearity =
         left_out<M, N, T> || (std::same_as<T, float> && std::same_as<M, dv::Ridders> && N == 4);
+
+    // The number of the twelve extrapolations of for_each_extrapolation that coverage judges in type T, those that
+    // left_out does not leave out, and the same for linearity with left_out_of_linearity. The cases pin their counts
+    // of checks with these (coverage_in, linearity_in).
+    template<typename T>
+    constexpr int judged_in_coverage()
+    {
+        int count = 0;
+        auto visit = [&count](auto method, auto order) {
+            if constexpr (!left_out<decltype(method), decltype(order)::value, T>) ++count;
+        };
+        for_each_extrapolation(visit);
+        return count;
+    }
+
+    template<typename T>
+    constexpr int judged_in_linearity()
+    {
+        int count = 0;
+        auto visit = [&count](auto method, auto order) {
+            if constexpr (!left_out_of_linearity<decltype(method), decltype(order)::value, T>) ++count;
+        };
+        for_each_extrapolation(visit);
+        return count;
+    }
+
+    // The counts of Q8's table, by hand: coverage leaves out ForwardRidders and BackwardRidders at f''' and f'''' in
+    // float, so it judges 12 - 4 = 8 there; linearity also leaves out Ridders f'''' in float, 8 - 1 = 7; in every
+    // other type nothing is left out, 12. These are the independent anchor of the pins: a count taken from the same
+    // iteration alone would follow a method or an order dropped from it.
+    static_assert(judged_in_coverage<float>() == 8);
+    static_assert(judged_in_coverage<double>() == 12);
+    static_assert(judged_in_linearity<float>() == 7);
+    static_assert(judged_in_linearity<double>() == 12);
 
     // The per-draw cap k of Ridders' estimate, for coverage, symmetry and linearity alike (docs/deriv/PHASE10.2_API.md,
     // the table of Q8; the answers to Q2 and Q8, written after the user saw Step 1's calibration run on 2026-12-18):
@@ -801,9 +835,11 @@ namespace {
         print_ratios<dv::Ridders>(ratios, "linearity", type);
         print_ratios<dv::ForwardRidders>(ratios, "linearity", type);
         print_ratios<dv::BackwardRidders>(ratios, "linearity", type);
+        int rejected = 0; // the draws the cancellation filters rejected, over all methods and orders
         for (std::size_t m = 0; m < ratios.size(); ++m) {
             for (std::size_t n = 0; n < ratios[m].size(); ++n) {
                 Ratios const &r = ratios[m][n];
+                rejected += r.rejected;
                 // Left out of linearity in this type: no draw was judged or rejected (a failed call fails the case).
                 if (r.draws + r.rejected == 0) continue;
                 INFO("linearity in ", type, ", method ", m, " (Ridders, Forward, Backward), N = ", n + 1, ": ",
@@ -811,8 +847,15 @@ namespace {
                 CHECK(5 * r.rejected <= draws.ridders);
             }
         }
+        // The exact count (IN-03 of the code review): each of the 68 stencil rules once per draw, and each judged
+        // extrapolation once per draw of the first draws.ridders, as a check or as a draw its filter rejected. It
+        // fails where a method or an order is dropped from the iteration or by left_out_of_linearity, and where a
+        // path returns before the count.
+        constexpr int judged = judged_in_linearity<T>();
+        INFO("linearity in ", type, ": ", tally.checked, " checks and ", rejected, " rejected draws, expected 68 x ",
+            draws.stencils, " + ", judged, " x ", draws.ridders, " in all");
+        CHECK(tally.checked + rejected == 68 * draws.stencils + judged * draws.ridders);
         INFO("linearity in ", type, ": ", tally.failed, " of ", tally.checked, " checks failed");
-        CHECK(tally.checked > 0);
         CHECK(tally.failed == 0);
     }
 
@@ -1029,14 +1072,14 @@ namespace {
 
     // The pole's distance in sixteenths for method M and order N, from one raw draw: kd / 16 in [1/16, 4] and at
     // least twice the reach of the initial step, K h0 (initial_reach), so that the first level does not straddle the
-    // pole. With x = kx / 16 and s = max(|x|, 1) = s16 / 16, twice the reach in sixteenths is 2 K s16 / divisor.
+    // pole. The reach is the library's own: initial_reach reads dv::default_step, so the bound follows a change of the
+    // default step (IN-02 of the code review). Twice the reach in sixteenths is 32 K h0, computed in double from
+    // x = kx / 16, and exact there: x is dyadic, and h0 is max(|x|, 1) over a power of two.
     template<typename M, int N>
     int pole_distance(std::uint64_t bits, int kx)
     {
-        int const s16 = kx > 16 ? kx : 16;
-        int const divisor = std::same_as<M, dv::Ridders> && N >= 2 ? 4 : 32;
-        int const twice_reach = 2 * initial_nodes<M, N>() * s16;
-        int const lowest = (twice_reach + divisor - 1) / divisor; // rounded up
+        double const twice_reach = 32 * initial_reach<M, N>(sixteenths<double>(kx));
+        int const lowest = static_cast<int>(std::ceil(twice_reach)); // rounded up
         return integer(bits, lowest < 1 ? 1 : lowest, 64);
     }
 
@@ -1101,9 +1144,13 @@ namespace {
             }
         };
         for_each_extrapolation(rate);
+        // The exact count (IN-03 of the code review): each judged method and order once per draw. It fails where a
+        // method or an order is dropped from the iteration or by left_out, and where a path returns before the count.
+        constexpr int judged = judged_in_coverage<T>();
+        INFO("coverage in ", type, ": ", tally.checked, " checks, expected ", judged, " x ", draws);
+        CHECK(tally.checked == judged * draws);
         INFO("coverage in ", type, ": ", tally.failed, " of ", tally.checked,
             " checks failed (a call that failed, or a draw above the cap)");
-        CHECK(tally.checked > 0);
         CHECK(tally.failed == 0);
     }
 

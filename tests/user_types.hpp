@@ -10,7 +10,6 @@
 
 #include <compare>
 #include <limits>
-#include <type_traits>
 
 namespace user_types {
 
