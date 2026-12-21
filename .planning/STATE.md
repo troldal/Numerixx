@@ -4,17 +4,17 @@ milestone: v2.0
 milestone_name: First release of Numerixx 2 (In Progress)
 current_phase: "10.2"
 current_phase_name: deriv internals in the design guide's form
-status: executing
-stopped_at: Completed 10.2-08-PLAN.md
-last_updated: "2026-12-21T16:00:40.796Z"
+status: verifying
+stopped_at: Completed 10.2-09-PLAN.md; C3 and C4 of the second Codex review await the user's decision
+last_updated: "2026-12-21T16:45:45.971Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 10.2 execution started
-state_head: "0b34cbb0e819c2cb929a475245684ce13e0da6b3"
+state_head: b8a722e551b91d059bce9067b09044df1861ad90
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 23
-  completed_plans: 22
+  completed_plans: 23
   percent: 33
 ---
 
@@ -32,7 +32,7 @@ published mathematics.
 
 Phase: 10.2 (deriv internals in the design guide's form) — EXECUTING
 Plan: 9 of 9
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-21 — Phase 10.2 execution started
 
 Progress: [███░░░░░░░] 33%
@@ -97,6 +97,7 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.2]: WR-01's symmetry mutation leaves draws with fn identically 0 alone (old ratio() already returns infinity there); the gap is shown on 1,968 of 2,000 draws
 - [Phase 10.2]: 10.2-07: the user accepted (2026-12-21, reply accept) that the executor went on past the plan's stop condition: the 32 draws that failed the old file's NaN mutation have fn = 0 everywhere, so the old ratio() already returns infinity there; the scratch mutation skips them
 - [Phase 10.2]: G-10.2-4 (Plan 10.2-08, Task 1, 2026-12-21): the user's reply "drop": detail::ridders' comment no longer cites Sidi (2003); P1, P2, P4, P5 and P6 went into deriv.hpp as written
+- [Phase 10.2]: Plan 10.2-09, Task 2: the user's reply (2026-12-21) is "push-and-review": 3d2dd8b pushed by refspec (CI run 50844825500 success), then the read-only Codex review of 5d891cb..3d2dd8b; its findings C3 and C4 wait for the user's decision
 
 ### Pending Todos
 
@@ -117,8 +118,8 @@ The backlog in ROADMAP.md.
 
 ## Session
 
-**Last session:** 2026-12-21T16:00:40.363Z
-**Stopped at:** Completed 10.2-08-PLAN.md
+**Last session:** 2026-12-21T16:45:45.534Z
+**Stopped at:** Completed 10.2-09-PLAN.md; C3 and C4 of the second Codex review await the user's decision
 **Resume file:** None
 
 ## Performance Metrics
@@ -147,3 +148,4 @@ The backlog in ROADMAP.md.
 | Phase 10.2 P06 | about 3 h | 5 tasks | 4 files |
 | Phase 10.2 P07 | 39 min | 3 tasks | 3 files |
 | Phase 10.2 P08 | 50 min | 3 tasks | 4 files |
+| Phase 10.2 P09 | 45min | 4 tasks | 1 files |
