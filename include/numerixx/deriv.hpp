@@ -1772,12 +1772,12 @@ namespace nxx::deriv {
          * @tparam T The real type.
          * @param s The state, with i the level's index; its row is written.
          * @param level The level D_i.
-         * @return false where an entry would exceed max, so that the tableau must go.
+         * @return false where a difference of two parents or an entry would exceed max, so that the tableau must go.
          */
         template<typename S, real T>
         constexpr bool extrapolate_row(RiddersState<T> &s, Level<T> const &level)
         {
-            // Column j removes the h^(2j) term centrally (r = 4^j) and the h^j term one-sided (r = 2^j).
+            // Column j removes the h^(2j) term centrally (r = 4^j) and the h^j term one-sided (r = 2^j); see ridders().
             constexpr bool central = std::same_as<S, Central<2>>;
             constexpr int ratio = central ? 4 : 2;
             s.row[0] = level;
@@ -1964,14 +1964,16 @@ namespace nxx::deriv {
          * @brief Ridders' extrapolation of the rule of order N of the base S at x, from the initial step h:
          * `Central<2>` for `Ridders`, `Forward<1>` for the one-sided methods.
          *
-         * From Ridders (1982) and Richardson extrapolation with its a posteriori error estimate (Burden et al.,
-         * Numerical Analysis; Sidi, Practical Extrapolation Methods, 2003). The constants are our own, chosen with a
-         * prototype (docs/deriv/PHASE3_API.md, docs/deriv/PHASE4_API.md, docs/deriv/PHASE5_API.md): ratio 2, two
-         * levels of stall, the rounding floor, the untrusted-result test; the same for every order and base.
+         * From Ridders (1982) and Richardson extrapolation (Burden et al., Numerical Analysis, 10th ed., Section 4.2),
+         * with an a posteriori error estimate. The constants are our own, chosen with a prototype
+         * (docs/deriv/PHASE3_API.md, docs/deriv/PHASE4_API.md, docs/deriv/PHASE5_API.md): ratio 2, two levels of
+         * stall, the rounding floor, the untrusted-result test; the same for every order and base.
          *
          * Level i is the base rule D_i at h_i = h_start / 2^i, h_start the tableau's first step. The central rule's
-         * error expansion has even powers of h only, so column j of the tableau removes the h^(2j) term, with r = 4^j;
-         * the forward rule's has every power, so column j removes h^j, with r = 2^j. In Burden's difference form
+         * error expansion has even powers of h only, so column j of the tableau removes the h^(2j) term, with r = 4^j
+         * (Burden, p. 186, the general formula). The forward rule's has every power, so column j removes h^j, with
+         * r = 2^j: Burden prints the first such column (p. 184), and the further columns follow by the same step. In
+         * Burden's difference form
          *
          *     A[i][j] = A[i][j-1] + (A[i][j-1] - A[i-1][j-1]) / (r - 1),
          *
@@ -1989,8 +1991,8 @@ namespace nxx::deriv {
          * extrapolate_row(), scan_row(), end_tableau() and start_tableau() for its steps. After the refusal before fn
          * and the one evaluation of fn(x), ridders() builds the state and calls advance() until it returns a trusted
          * result or the budget is spent. The idea is that of the Elm architecture as Lager uses it
-         * (https://sinusoid.es/lager/), a model changed only by an update applied to an action, written here by hand
-         * and updated in place; quadrature's Romberg method has the same form.
+         * (https://sinusoid.es/lager/architecture.html), a model changed only by an update applied to an action,
+         * written here by hand and updated in place; quadrature's Romberg method has the same form.
          *
          * @tparam S The base stencil, `Central<2>` or `Forward<1>`.
          * @tparam N The derivative order.
