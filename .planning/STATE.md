@@ -6,10 +6,10 @@ current_phase: "10.2"
 current_phase_name: deriv internals in the design guide's form
 status: executing
 stopped_at: Completed 10.2-07-PLAN.md
-last_updated: "2026-12-21T13:34:34.704Z"
+last_updated: "2026-12-21T15:19:10.028Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 10.2 execution started
-state_head: 6c17c00661b48e3f9c96291549e4186d614432ae
+state_head: bd63176613e38e9b503b593dbddc7dd9e5c931dd
 progress:
   total_phases: 6
   completed_phases: 2
@@ -95,6 +95,7 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.2]: 10.2-05: Step 4 (the walkthrough's Ridders part) approved by the user, 2026-12-19
 - [Phase 10.2]: Plan 10.2-06 (the close): five toolchains and lint passed at 967e716 and 72cd8e7; pushed f45d4e1..e925841 and e925841..2f9d68e by refspec, CI runs 50528780541 and 50536155327 success; Codex (gpt-6.1-sol, read-only) found no header fault and two test findings; the user adopted C1 and C2(a) (reply adopt-and-push, taken as the recommendation), both in tests/test_deriv_properties.cpp only (e136240, 72cd8e7); pole draws now held to the per-draw cap, a change of the Q2 answer — User reply at Task 4, 2026-12-19
 - [Phase 10.2]: WR-01's symmetry mutation leaves draws with fn identically 0 alone (old ratio() already returns infinity there); the gap is shown on 1,968 of 2,000 draws
+- [Phase 10.2]: 10.2-07: the user accepted (2026-12-21, reply accept) that the executor went on past the plan's stop condition: the 32 draws that failed the old file's NaN mutation have fn = 0 everywhere, so the old ratio() already returns infinity there; the scratch mutation skips them
 
 ### Pending Todos
 
