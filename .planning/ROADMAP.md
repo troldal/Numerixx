@@ -126,7 +126,7 @@ floors for central Ridders; returned locals not `const` (A12); designated initia
   1. No public declaration changes; every change under `include/` proposed to and approved by the user
   2. Every existing test passes unchanged, the bit-for-bit Ridders results included
   3. All five toolchains, CI; the Codex review and its adopted findings
-**Plans:** 7/9 plans executed, in sequence; 01 to 06 each ended at the user's checkpoint, 07 to 09 close the UAT's gaps
+**Plans:** 8/9 plans executed, in sequence; 01 to 06 each ended at the user's checkpoint, 07 to 09 close the UAT's gaps
 
 Plans:
 **Wave 1**
@@ -154,7 +154,7 @@ Plans:
       to G-10.2-11)
 
 **Wave 8** *(gap closure, from the UAT's code review and source check; blocked on Wave 7 completion)*
-- [ ] 10.2-08-PLAN.md: `end_tableau`'s reference scope, and the citations and claims of `deriv.hpp`'s Ridders
+- [x] 10.2-08-PLAN.md: `end_tableau`'s reference scope, and the citations and claims of `deriv.hpp`'s Ridders
       comments, `docs/deriv/design.md` and the walkthrough (G-10.2-3 to G-10.2-6, G-10.2-8)
 
 **Wave 9** *(gap closure; blocked on Wave 8 completion)*
@@ -197,7 +197,7 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 |-------|-----------|----------------|--------|-----------|
 | 10. The roots chapter of the manual | v2.0 | 4/4 | Complete    | 2026-12-18 |
 | 10.1. API conformance with the C++ design guide | v2.0 | 10/10 | Complete    | 2026-12-17 |
-| 10.2. deriv internals in the design guide's form | v2.0 | 7/9 | In Progress | - |
+| 10.2. deriv internals in the design guide's form | v2.0 | 8/9 | In Progress | - |
 | 11. The quadrature chapter of the manual | v2.0 | 0/0 | Not started | - |
 | 12. From the deriv book to the general book | v2.0 | 0/0 | Not started | - |
 | 13. Release 2.0 | v2.0 | 0/0 | Not started | - |
