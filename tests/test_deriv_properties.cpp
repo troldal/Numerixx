@@ -275,6 +275,12 @@ namespace {
     constexpr bool finite_result(dv::Estimate<T> const &r)
     { return r.abs_error.has_value() && nxx::math::isfinite(r.value) && nxx::math::isfinite(*r.abs_error); }
 
+    // A result for the message of a draw that finite_result rejects: its value and its estimate, or "none" where it
+    // has no estimate, so that the message shows which part is not finite (IN-02 of the re-review).
+    template<typename T>
+    std::string text(dv::Estimate<T> const &r)
+    { return text(r.value) + " +- " + (r.abs_error ? text(*r.abs_error) : std::string("none")); }
+
     // The test of finite_result, on estimates built by hand, never by Numerixx; the same cases run at run time in the
     // test case "finite_result rejects a value or an estimate that is not finite".
     constexpr double quiet_nan = std::numeric_limits<double>::quiet_NaN();
@@ -596,8 +602,7 @@ namespace {
         if (!finite_result(*at_x) || !finite_result(*at_minus_x)) {
             ++tally.failed;
             FAIL_CHECK("draw ", draw, ": Ridders N = ", N, " in ", type, ", x = ", text(x), ", fn = ", text(f),
-                ": at x ", text(at_x->value), ", at -x ", text(at_minus_x->value),
-                ": a value or an estimate is not finite");
+                ": at x ", text(*at_x), ", at -x ", text(*at_minus_x), ": a value or an estimate is not finite");
             return;
         }
         T const expected = T(T(mirror_sign<N>(f)) * at_x->value);
@@ -778,7 +783,7 @@ namespace {
             if (!finite_result(*sum) || !finite_result(*df) || !finite_result(*dg)) {
                 ++tally.failed;
                 FAIL_CHECK("draw ", draw, ": ", name(M{}), " N = ", N, " in ", type, ", x = ", text(x), ", fn = ",
-                    text(c), ": D(fn) ", text(sum->value), ", D(f) ", text(df->value), ", D(g) ", text(dg->value),
+                    text(c), ": D(fn) ", text(*sum), ", D(f) ", text(*df), ", D(g) ", text(*dg),
                     ": a value or an estimate is not finite");
                 return;
             }
@@ -858,9 +863,10 @@ namespace {
             }
         }
         // The exact count (IN-03 of the code review): each of the 68 stencil rules once per draw, and each judged
-        // extrapolation once per draw of the first draws.ridders, as a check or as a draw its filter rejected. It
-        // fails where a method or an order is dropped from the iteration or by left_out_of_linearity, and where a
-        // path returns before the count.
+        // extrapolation once per draw of the first draws.ridders, as a check or as a draw its filter rejected. The
+        // expected count follows the same iteration and left_out_of_linearity, so a method or an order dropped there
+        // is caught by the anchors of judged_in_linearity at compile time; this check fails where a path returns
+        // before the count, or where this case's own iteration skips a method or an order (IN-01 of the re-review).
         constexpr int judged = judged_in_linearity<T>();
         INFO("linearity in ", type, ": ", tally.checked, " checks and ", rejected, " rejected draws, expected 68 x ",
             draws.stencils, " + ", judged, " x ", draws.ridders, " in all");
@@ -1090,6 +1096,9 @@ namespace {
     {
         double const twice_reach = 32 * initial_reach<M, N>(sixteenths<double>(kx));
         int const lowest = static_cast<int>(std::ceil(twice_reach)); // rounded up
+        // The draw's range [lowest, 64] must not be empty: integer() does not check it, and a larger default step
+        // would need a larger upper limit (WR-01 of the re-review).
+        REQUIRE_MESSAGE(lowest <= 64, "pole_distance: twice the initial reach, ", lowest, "/16, exceeds 4");
         return integer(bits, lowest < 1 ? 1 : lowest, 64);
     }
 
@@ -1154,8 +1163,10 @@ namespace {
             }
         };
         for_each_extrapolation(rate);
-        // The exact count (IN-03 of the code review): each judged method and order once per draw. It fails where a
-        // method or an order is dropped from the iteration or by left_out, and where a path returns before the count.
+        // The exact count (IN-03 of the code review): each judged method and order once per draw. The expected count
+        // follows the same iteration and left_out, so a method or an order dropped there is caught by the anchors of
+        // judged_in_coverage at compile time; this check fails where a path returns before the count, or where this
+        // case's own iteration skips a method or an order (IN-01 of the re-review).
         constexpr int judged = judged_in_coverage<T>();
         INFO("coverage in ", type, ": ", tally.checked, " checks, expected ", judged, " x ", draws);
         CHECK(tally.checked == judged * draws);

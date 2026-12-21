@@ -1916,9 +1916,9 @@ namespace nxx::deriv {
          *
          * In the order of the method: the check of the step; the level; the new row; the scan; then the tableau's end
          * where the scan ends it or the budget is spent, or else the next step. A level that is not finite, or an
-         * entry that would exceed max, discards the tableau without the trust test and starts a new one below the
-         * failing step. At the resolution of x no smaller step exists: the budget is set to 0, which ends the run, and
-         * the tableau ends with its trust test.
+         * entry, or the difference of its parents, that would exceed max, discards the tableau without the trust test
+         * and starts a new one below the failing step. At the resolution of x no smaller step exists: the budget is set
+         * to 0, which ends the run, and the tableau ends with its trust test.
          *
          * @tparam S The base stencil, `Central<2>` or `Forward<1>`.
          * @tparam N The derivative order.
@@ -1945,8 +1945,9 @@ namespace nxx::deriv {
             std::expected<Level<T>, error> const level =
                 check == step_check::passes ? detail::ridders_level<S, N>(fn, x, f0, s.h)
                                             : std::expected<Level<T>, error>(std::unexpect, error::non_finite);
-            // fn is not finite within reach of x (or an entry would exceed max): every earlier level's interval
-            // contained the bad point, so the whole tableau goes, and a new one starts below the failing step.
+            // fn is not finite within reach of x (or an entry, or the difference of its parents, would exceed max):
+            // every earlier level's interval contained the bad point, so the whole tableau goes, and a new one starts
+            // below the failing step.
             if (!level || !detail::extrapolate_row<S>(s, *level)) {
                 detail::start_tableau(s);
                 return std::nullopt;
