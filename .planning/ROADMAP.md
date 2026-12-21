@@ -126,7 +126,7 @@ floors for central Ridders; returned locals not `const` (A12); designated initia
   1. No public declaration changes; every change under `include/` proposed to and approved by the user
   2. Every existing test passes unchanged, the bit-for-bit Ridders results included
   3. All five toolchains, CI; the Codex review and its adopted findings
-**Plans:** 6/6 plans executed, in sequence, each ending at a checkpoint with the user
+**Plans:** 6/9 plans executed, in sequence; 01 to 06 each ended at the user's checkpoint, 07 to 09 close the UAT's gaps
 
 Plans:
 **Wave 1**
@@ -147,6 +147,19 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [x] 10.2-06-PLAN.md: the close: five toolchains, the push, CI, the Codex review, adopted fixes, the backlog
+
+**Wave 7** *(gap closure, from the UAT's code review)*
+- [ ] 10.2-07-PLAN.md: the property tests' four fixes: a result that is not finite fails the symmetry and linearity
+      checks, the pole distance from `default_step`, exact counts of checks, an unused include (G-10.2-7, G-10.2-9
+      to G-10.2-11)
+
+**Wave 8** *(gap closure, from the UAT's code review and source check; blocked on Wave 7 completion)*
+- [ ] 10.2-08-PLAN.md: `end_tableau`'s reference scope, and the citations and claims of `deriv.hpp`'s Ridders
+      comments, `docs/deriv/design.md` and the walkthrough (G-10.2-3 to G-10.2-6, G-10.2-8)
+
+**Wave 9** *(gap closure; blocked on Wave 8 completion)*
+- [ ] 10.2-09-PLAN.md: the close of the fixes: five toolchains, the push, CI, and the Codex review of the fixes
+      (or the user's recorded decision to leave it out)
 
 ### Phase 11: The quadrature chapter of the manual
 **Goal**: The `nxx::quadrature` chapter through the same workflow
