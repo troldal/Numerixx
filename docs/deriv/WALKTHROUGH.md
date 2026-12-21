@@ -2,7 +2,7 @@
 
 Status: describes `deriv.hpp` as of 5f84e14 and `math.hpp` as of cdf3214 (refreshed 2026-12-12). Later changes:
 `git log 5f84e14..HEAD -- include/numerixx/deriv.hpp include/numerixx/math.hpp`. Section 9, and the passages of
-Parts I and II on Ridders' engine, are written against `deriv.hpp` as of ba43fd4 (Phase 10.2), and their line
+Parts I and II on Ridders' engine, are written against `deriv.hpp` as of 8f995f0 (Phase 10.2), and their line
 numbers are those of that header.
 
 ## How to read this document
@@ -323,7 +323,7 @@ rejects the lambda in a constant evaluation.
   x, if a value of `fn` is not finite, or if a sum or the final quotient would overflow.
 - *Gives.* The value alone, without an error estimate.
 
-**`ridders<S, N>(fn, x, h)`** (2015), which returns `std::expected<Estimate<T>, Failure<T>>`.
+**`ridders<S, N>(fn, x, h)`** (2016), which returns `std::expected<Estimate<T>, Failure<T>>`.
 - *Purpose.* It runs Ridders' extrapolation from the initial step h, with the base S, which is `Central<2>` or
   `Forward<1>`.
 - *Does.* Before it calls `fn`, it asks `allows_two_levels` whether the steps from h on leave two consecutive levels,
@@ -659,7 +659,7 @@ Qualifying the name prevents that.
 | 631-836   | overflow-safe arithmetic                                                    | 6       |
 | 838-1143  | building blocks: differences, rounding floors, weighted sums                | 7       |
 | 1145-1219 | `stencil_derivative`: the fixed-step methods                                | 8       |
-| 1433-2044 | Ridders: constants, `Level`, `check_step`, the state, `advance`, `ridders`   | 9       |
+| 1433-2045 | Ridders: constants, `Level`, `check_step`, the state, `advance`, `ridders`   | 9       |
 | 1577-1640 | `Mirrored`, `derivative_with_step`                                          | 10, 2   |
 | 1644-1705 | `default_step`, `derivative_default`                                        | 5, 2    |
 | 1707-1824 | the four public `derivative` overloads                                      | 2       |
@@ -2294,7 +2294,7 @@ values. The rounding of the points adds about `S / 2 * eps * |x f'| / h^N`, the 
 
 ---
 
-## 9. Ridders' extrapolation (lines 1433-2044)
+## 9. Ridders' extrapolation (lines 1433-2045)
 
 This is the most complex part of the file. A short summary of the tableau the code builds comes first, then the
 pieces, then the main function from top to bottom with its state, its action and the action's helpers, then three
@@ -2537,7 +2537,7 @@ newest level reaches a useful entry it has grown about 3.5 times, while the cent
 15, 63, ...) and let it grow only about 1.4 times. The central tableau therefore gives every entry the floor of the
 newest level, and it computes no propagated floor at all.
 
-### `ridders<S, N>(fn, x, h)` (2015-2044), from top to bottom
+### `ridders<S, N>(fn, x, h)` (2016-2045), from top to bottom
 
 `ridders` runs one tableau after another, each one level after another, until a tableau ends with a result that passes
 the trust test, or until the levels run out. The code is written as a state and one action. Everything that changes from
@@ -2551,7 +2551,7 @@ Lager uses it, in which only an update applied to an action changes the model. T
 dependency, and the action updates the state in place through a reference instead of returning a new state, so that the
 two rows of 32 levels are not copied at every level. quadrature's Romberg method has the same form.
 
-**The code** (deriv.hpp, lines 2015-2044):
+**The code** (deriv.hpp, lines 2016-2045):
 
 ```cpp
 template<typename S, int N, real T, typename F>
@@ -2589,7 +2589,7 @@ constexpr std::expected<Estimate<T>, Failure<T>> ridders(F &fn, T const &x, T co
 The parts of the function follow in its order: the top, the state, the loop and the action, then the check of a step
 and the four helpers in the order of the method, and last the two returns after the loop.
 
-#### The top: the refusal before fn, and fn(x) (2018-2030)
+#### The top: the refusal before fn, and fn(x) (2019-2031)
 
 The lambda `failure` builds the `Failure<T>` for every way out that has no estimate to offer, so its `best` is empty.
 Of the table of the base, `ridders` needs one fact, `needs_f0`: whether the table has the node 0, which
@@ -2672,7 +2672,7 @@ as 32 levels of value 0 and floor 0, and no level reads an entry before a level 
 level `i` reads `previous[0..i-1]`, which level `i - 1` wrote, and writes `row[0..i]`, and a new tableau starts again
 at `i = 0`. So the rows are never reset.
 
-#### The loop, and why it ends (2035-2038)
+#### The loop, and why it ends (2036-2039)
 
 ```cpp
     // Each pass spends one level of the budget (ridders_levels, 32) or, at the resolution of x, sets it to 0,
@@ -2689,9 +2689,9 @@ and nothing raises it, so the loop runs at most 32 passes.
 `std::optional` converts to `true` when it holds a value. `*std::move(r)` then moves the `Estimate` out of the
 optional instead of copying it.
 
-#### `advance<S, N>(fn, x, f0, s)` (1933-1961): one level
+#### `advance<S, N>(fn, x, f0, s)` (1933-1962): one level
 
-**The code** (deriv.hpp, lines 1933-1961):
+**The code** (deriv.hpp, lines 1933-1962):
 
 ```cpp
 template<typename S, int N, real T, typename F>
@@ -2709,8 +2709,9 @@ constexpr std::optional<Estimate<T>> advance(F &fn, T const &x, T const &f0, Rid
     std::expected<Level<T>, error> const level =
         check == step_check::passes ? detail::ridders_level<S, N>(fn, x, f0, s.h)
                                     : std::expected<Level<T>, error>(std::unexpect, error::non_finite);
-    // fn is not finite within reach of x (or an entry would exceed max): every earlier level's interval
-    // contained the bad point, so the whole tableau goes, and a new one starts below the failing step.
+    // fn is not finite within reach of x (or an entry, or the difference of its parents, would exceed max):
+    // every earlier level's interval contained the bad point, so the whole tableau goes, and a new one starts
+    // below the failing step.
     if (!level || !detail::extrapolate_row<S>(s, *level)) {
         detail::start_tableau(s);
         return std::nullopt;
@@ -3042,7 +3043,7 @@ accuracy, and restarts that overlap one or two levels did worse on every measure
 The rows are not reset, since a level reads only entries that its own tableau has written (the state, above).
 `diagonal` is written by the levels of the new tableau before its end reads it, and `untrusted` is kept.
 
-#### The two last returns (2039-2043)
+#### The two last returns (2040-2044)
 
 ```cpp
     // No result passed the trust test. If a tableau gave one, the caller gets it with the failure, and decides.

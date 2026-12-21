@@ -1687,6 +1687,37 @@ header of ba43fd4, with its line numbers.
 `docs/references.bib` gets no entry for Burden et al. here: by the answer to Q7 (2026-12-18), deriv's citations
 stay in prose, with edition, section and page, until a phase changes an algorithm.
 
+## The re-review of the gap plans
+
+The code review ran again after Plan 10.2-10 (`10.2-REVIEW.md`, which replaces the review of 2026-12-19; git keeps
+that one), by Claude (`gsd-code-reviewer`) on 2026-12-21 at depth standard, on `git diff 30b9c18 HEAD -- include
+tests`: `deriv.hpp`, `tests/test_deriv_properties.cpp` and `tests/user_types.hpp`. It found every change of Plans 07,
+08 and 10 correct, and reported one warning and three notes. Each was checked against the code before it was
+recorded. The user's reply (2026-12-21): "adopt all", IN-03's comments under `include/` included. Fixed in 8f995f0;
+the line numbers below are of e4ebc4f.
+
+- **WR-01** (warning). `pole_distance` (1089-1094) takes its lower bound from `default_step`, but the draw's upper
+  limit is the literal 64, and `integer()` (92-93) does not check that the range is not empty: a bound above 65
+  takes the remainder by a negative count cast to `std::uint64_t`, and a bound of 65 divides by 0. Today the bound
+  is at most 48. **The fix:** a `REQUIRE_MESSAGE` that the bound is at most 64. A scratch copy with twice the reach
+  doubled (`.scratch/phase10.2-gaps/r3/wr01_mut.cpp`) fails the coverage case with "pole_distance: twice the initial
+  reach, 96/16, exceeds 4".
+- **IN-01**. The comments of the exact counts (860-863, 1157-1158) said that the run-time check fails where a method
+  is dropped from the iteration or by the predicates; the expected count follows the same iteration and predicates,
+  so only the anchors (335-346) catch that. **The fix:** the comments say so, and what the run-time checks catch: a
+  path that returns before the count, or a change of the case's own iteration.
+- **IN-02**. The messages of the two checks that `finite_result` decides (598-600, 780-782) printed the values only.
+  **The fix:** an overload `text(dv::Estimate<T>)` that prints the value and the estimate, or "none", used by both
+  messages. A scratch copy whose symmetry check always fails (`in02_mut.cpp`) prints "at x -2.11680174 +-
+  4.38690186e-05".
+- **IN-03**. `advance()`'s description (1918-1920) and the comment above its tableau check (1948) named only an
+  entry that would exceed max, the wording G-10.2-6 corrected in `extrapolate_row`. **The fix:** both name the
+  difference of the parents too. Comments only; the comment gains a line, so the walkthrough's ranges from 1948 on
+  move by one (`advance` 1933-1962, `ridders` 2016-2045), and its listing of `advance` quotes the new comment.
+
+`sh .planning/scripts/check-toolchains.sh` on the tree of 8f995f0: all ten lines pass, 74 of 74 tests and no lint
+finding on each of the five toolchains.
+
 ## Deferred
 
 What the phase leaves out, each with where it goes:

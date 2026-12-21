@@ -6,15 +6,15 @@ current_phase: "10.2"
 current_phase_name: deriv internals in the design guide's form
 status: verifying
 stopped_at: Completed 10.2-09-PLAN.md; C3 and C4 of the second Codex review await the user's decision
-last_updated: "2026-12-21T19:42:55.936Z"
+last_updated: "2026-12-21T20:39:04.941Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 10.2 execution started
-state_head: d3616ef4dc2cb3c2abbd5c4b7185d97c44f063fc
+state_head: 437c300fad98c5dd6d783c6dc035f11f933b36ef
 progress:
   total_phases: 6
   completed_phases: 2
-  total_plans: 23
-  completed_plans: 23
+  total_plans: 25
+  completed_plans: 24
   percent: 33
 ---
 
@@ -99,6 +99,7 @@ Logged in `.planning/decisions/` by date (D-numbers); the key ones in PROJECT.md
 - [Phase 10.2]: G-10.2-4 (Plan 10.2-08, Task 1, 2026-12-21): the user's reply "drop": detail::ridders' comment no longer cites Sidi (2003); P1, P2, P4, P5 and P6 went into deriv.hpp as written
 - [Phase 10.2]: Plan 10.2-09, Task 2: the user's reply (2026-12-21) is "push-and-review": 3d2dd8b pushed by refspec (CI run 50844825500 success), then the read-only Codex review of 5d891cb..3d2dd8b; its findings C3 and C4 wait for the user's decision
 - [Phase 10.2]: The second Codex review (2026-12-21): the user's reply "C3: adopt. C4: b". C3: anchors of 12 for judged_in_coverage and judged_in_linearity in long double, bin50, bin50_et and dec50 (Plan 10.2-10, tests only). C4: I.5 of the walkthrough goes to deferred item 6 of Phase 10.1, named there — C3 lets a predicate drop methods in the four other types without failing a case; C4 predates the range and item 6 already covers a pass over the walkthrough
+- [Phase 10.2]: The re-review of the gap plans (10.2-REVIEW.md, 2026-12-21): the user's reply "adopt all". WR-01 (a REQUIRE on pole_distance's range), IN-01 (the comments of the exact counts), IN-02 (the messages print the estimates) and IN-03 (two comments of deriv.hpp name the parents' difference) are fixed in Plan 10.2-11 — Three are test changes that need the five toolchains anyway; IN-03 is a comment under include/, approved with them
 
 ### Pending Todos
 
