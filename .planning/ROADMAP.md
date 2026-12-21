@@ -126,7 +126,7 @@ floors for central Ridders; returned locals not `const` (A12); designated initia
   1. No public declaration changes; every change under `include/` proposed to and approved by the user
   2. Every existing test passes unchanged, the bit-for-bit Ridders results included
   3. All five toolchains, CI; the Codex review and its adopted findings
-**Plans:** 6/9 plans executed, in sequence; 01 to 06 each ended at the user's checkpoint, 07 to 09 close the UAT's gaps
+**Plans:** 7/9 plans executed, in sequence; 01 to 06 each ended at the user's checkpoint, 07 to 09 close the UAT's gaps
 
 Plans:
 **Wave 1**
@@ -149,7 +149,7 @@ Plans:
 - [x] 10.2-06-PLAN.md: the close: five toolchains, the push, CI, the Codex review, adopted fixes, the backlog
 
 **Wave 7** *(gap closure, from the UAT's code review)*
-- [ ] 10.2-07-PLAN.md: the property tests' four fixes: a result that is not finite fails the symmetry and linearity
+- [x] 10.2-07-PLAN.md: the property tests' four fixes: a result that is not finite fails the symmetry and linearity
       checks, the pole distance from `default_step`, exact counts of checks, an unused include (G-10.2-7, G-10.2-9
       to G-10.2-11)
 
@@ -197,7 +197,7 @@ left in it (the scope of the old Milestone 5, Phase 1, in the archived plan)
 |-------|-----------|----------------|--------|-----------|
 | 10. The roots chapter of the manual | v2.0 | 4/4 | Complete    | 2026-12-18 |
 | 10.1. API conformance with the C++ design guide | v2.0 | 10/10 | Complete    | 2026-12-17 |
-| 10.2. deriv internals in the design guide's form | v2.0 | 6/6 | In Progress | - |
+| 10.2. deriv internals in the design guide's form | v2.0 | 7/9 | In Progress | - |
 | 11. The quadrature chapter of the manual | v2.0 | 0/0 | Not started | - |
 | 12. From the deriv book to the general book | v2.0 | 0/0 | Not started | - |
 | 13. Release 2.0 | v2.0 | 0/0 | Not started | - |
