@@ -1508,6 +1508,77 @@ in `tests/test_deriv_properties.cpp`, a file new in this phase; nothing under `i
 - The boundary: the header's diff lies in the include list and `detail`; the other headers are unchanged; no new
   floating literal, `auto` on an arithmetic expression, unqualified internal call, throw, catch or platform facility.
 
+**The review of the fixes after the close.** The user's reply at Plan 10.2-09, Task 2, on 2026-12-21:
+"push-and-review". 3d2dd8b was pushed by refspec ("2f9d68e..3d2dd8b", not forced), and its CI run, 50844825500,
+concluded success before the review ran.
+
+By Codex (gpt-6.1-sol, reasoning effort high, CLI 0.174.0, read-only) on 2026-12-21, in Plan 10.2-09, on the range
+5d891cb..3d2dd8b: the fixes of the code review and the source check (The code review and the source check, below),
+as pushed. Against this document, `docs/design.md`, `docs/deriv/design.md` and the rules of `CLAUDE.md`, with the
+six files the range changes outside `.planning/` (`include/numerixx/deriv.hpp`, `tests/test_deriv_properties.cpp`,
+`tests/user_types.hpp`, `docs/deriv/design.md`, `docs/deriv/WALKTHROUGH.md` and this document) and the six points
+the plan names (the nested block of `end_tableau`, the finiteness checks, `pole_distance`, the exact pins of the
+linearity and coverage cases, the changed comments of `extrapolate_row` and `ridders`, and the walkthrough's Ridders
+part). The command, from the project root: `codex exec -s read-only --ephemeral --color never -o <file> "<prompt>"
+< /dev/null`. Its output and the prompt are in `.scratch/phase10.2-gaps/` (`codex_review.md`, `codex_prompt.txt`;
+git-ignored), and the reproductions in its folder `r2/`. Codex was told not to read `.scratch/`, `build/`,
+`.planning/reports/`, `.planning/research/` or the phase's review reports, summaries, UAT, validation and
+verification files. It ran no build: both findings are derived from the source.
+
+It reported two findings, one of a test and one of the walkthrough, and no numerical defect of the header. Each
+finding was reproduced with GCC 16 under the tests' flags before anything was decided. The fixes are proposals for
+the user: the record changes nothing under `include/` or `tests/`. The line numbers are of 3d2dd8b.
+
+- **C3** (Codex's rank 1, medium; a gap of a test). **The claim:** IN-03's pins fix the counts of the coverage and
+  linearity cases by hand only in float and double (`tests/test_deriv_properties.cpp`:333-336). In long double and
+  the three 50-digit types the expected count and the iteration both follow `left_out` and
+  `left_out_of_linearity`, so a predicate that also leaves out methods in one of those types changes both sides of
+  each pin, and the cases still pass. **Reproduced:** `r2/c3_mut.cpp`, a copy of the file of 3d2dd8b whose
+  `left_out` (295) also leaves out N = 4 in long double, compiles (the four `static_assert`s hold) and passes the
+  linearity and coverage cases, 101 of 101 assertions, while its report has no line for Ridders, ForwardRidders or
+  BackwardRidders N = 4 in long double; the unchanged copy `r2/c3_base.cpp` passes 104 of 104, with those six lines.
+  **Proposed fix** (`tests/test_deriv_properties.cpp` only): beside the four `static_assert`s at 333-336, anchors
+  of 12 for `judged_in_coverage` and `judged_in_linearity` in long double, `bin50`, `bin50_et` and `dec50`, which is
+  Q8's table ("in every other type nothing is left out, 12", the comment at 329-332). `r2/c3f_mut.cpp`, the
+  mutation with those anchors, fails to compile, "the comparison reduces to '(9 == 12)'" for both counts;
+  `r2/c3f_base.cpp`, the unchanged file with them, compiles.
+- **C4** (Codex's rank 2, low; an error of the walkthrough that predates the range). **The claim:**
+  `docs/deriv/WALKTHROUGH.md`, I.5 (150-158), says that every failure is `error::non_finite`, and that Ridders'
+  method fails only where fn(x) is not finite or no tableau reaches two finite levels. Since Phase 10.1
+  (9e09b3f, e8c5f2a) a refused argument is `invalid_argument`, before fn is called (`deriv.hpp` 1124, 1373, 1390,
+  1414, 2026, 2096), and a run whose tableaux give only untrusted results is `not_converged` with its `best` (2040).
+  The walkthrough says so itself at 343-345 and 544, and the sentences of I.5 are the same at 5d891cb, so the range
+  did not bring them; but the record above says that the passages of Parts I and II on Ridders' engine quote the
+  header of ba43fd4, and I.5's last sentence is such a passage. **Reproduced:** `r2/c4.cpp`, built against the
+  header of 3d2dd8b, prints "invalid_argument=true non_finite=false" for `derivative<Ridders>` of the identity at
+  x = 1 with the step 2^-60 (Codex's case: both neighbours round to 1), and "not_converged=true non_finite=false
+  best=true" for the Heaviside step at its jump (the case of `tests/test_ridders.cpp`:132); the `static_assert`s of
+  `invalid_argument` at `tests/test_ridders.cpp`:199-218 and of `not_converged` at 334 hold on all five toolchains
+  (Plan 10.2-09, Task 1). **Proposed fix**, for the user to choose:
+  (a) I.5 rewritten now, documents only: the three reasons, `invalid_argument` for what is refused before fn is
+  called, `non_finite` for what the computation produced, and `not_converged` with its `best` for Ridders' method;
+  or (b) I.5 left to deferred item 6 (the rest of the walkthrough, Deferred), with this finding named there.
+
+**Found correct**, by Codex, at 3d2dd8b:
+- `end_tableau`: the block keeps every numerical statement, branch condition, restart operation and call of fn;
+  every read through `best` comes before the block's end, and `start_tableau` resets `s.best` after it, so no use of
+  the reference is left.
+- The finiteness checks: both results of the symmetry check and the three of the linearity check are tested before
+  any ratio is formed; a missing estimate, a NaN and either infinity fail; a zero estimate and a finite estimate at
+  the largest value stay accepted, as a correct Ridders result can give them.
+- `pole_distance`: with d the default step's divisor, 32 K h0 = 2 K max(kx, 16) / d, the old bound exactly; for
+  every kx from 4 to 48 the arithmetic is exact, the lower bound is at most 48 and the interval stays valid; the
+  mapping from the random bits, and so every draw, is unchanged.
+- The pins: a correct run counts each eligible draw once, as checked or as rejected; a method or an order dropped
+  from the iteration is caught by the hand-written anchors, and a missed increment by the run-time identities. C3 is
+  the one limit.
+- The header's comments: the column factors match the recurrence, and the `@return` of `extrapolate_row` names both
+  overflows, of a parents' difference and of the final entry.
+- Section 9 of the walkthrough: the listings and the header ranges it cites match 3d2dd8b, and its account of the
+  scan, the floors, the trust test, the restarts and the end of a run agrees with the code.
+- `tests/user_types.hpp` uses no type-traits facility; the header's changes bring no arithmetic expression, throw,
+  catch, `noexcept`, unqualified call or platform facility.
+
 ## The code review and the source check
 
 Two checks followed the close. The code review (`10.2-REVIEW.md`, in the phase's folder under
