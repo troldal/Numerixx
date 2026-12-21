@@ -1,6 +1,8 @@
 # Phase 10.2 API proposal: deriv internals in the design guide's form
 
-Status: closed 2026-12-19, the last commit of code 72cd8e7 (Plan 10.2-06; The close). Approved by the user on
+Status: closed 2026-12-19, the last commit of code 72cd8e7 (Plan 10.2-06; The close). The fixes of the code
+review and the source check were added on 2026-12-21 by Plans 10.2-07 to 10.2-09, the last commit of code ba43fd4
+(After the close: the code review and the source check; The code review and the source check). Approved by the user on
 2026-12-18, Q1 to Q10 as recommended (draft 2), each answer recorded under its question (Questions for the user).
 Draft 1's review round (numerics, simplicity) is folded in: findings N1 to N11 and S1 to S10, each adopted or
 answered (Decisions from the reviews). Every line number below is of `include/numerixx/deriv.hpp` at commit 4a12dc0
@@ -816,7 +818,15 @@ list (Public API).
       Step 3 at 1db5832: "COMPARED 560976", no case differs. `lint_full` on clang-cl at ba43fd4: no finding, exit
       status 0. The walkthrough's three checks against ba43fd4: ten ranges, six line numbers and six listings agree
       with the header. The user's reply on Sidi: "drop" (2026-12-21, G-10.2-4).
-- [ ] The five toolchains with the static analysis on the last commit (Plan 10.2-09)
+- [x] The five toolchains with the static analysis on the last commit (Plan 10.2-09)
+      Evidence: Plan 10.2-09, Task 1, 2026-12-21, at 4c8add9 (the last commit of code is ba43fd4; the commits after
+      it change documents only). `sh .planning/scripts/check-toolchains.sh` printed, with exit status 0:
+      `gcc: pass (100% tests passed out of 74)`, `gcc-lint: pass`, `clang: pass (100% tests passed out of 74)`,
+      `clang-lint: pass`, `emscripten: pass (100% tests passed out of 74)`, `emscripten-lint: pass`,
+      `cl: pass (100% tests passed out of 74)`, `cl-lint: pass`, `clang-cl: pass (100% tests passed out of 74)`,
+      `clang-cl-lint: pass` (`lint_full` on clang-cl, `lint_cppcheck` on the other four). The docs build
+      (`numerixx_docs`, gcc) on the same commit, with the Doxygen XML regenerated from the changed header: "build
+      succeeded.", no Doxygen or Sphinx warning.
 
 The push and its CI run are recorded in `10.2-09-SUMMARY.md`, since a commit cannot hold the run of its own push.
 
