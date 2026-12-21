@@ -41,6 +41,7 @@
 #include <format>
 #include <iomanip>
 #include <limits>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <string>
@@ -263,6 +264,28 @@ namespace {
         if (!(estimates > T(0))) return std::numeric_limits<double>::infinity();
         return static_cast<double>(T(d / estimates));
     }
+
+    // Whether a result of a Ridders method has a finite value and a finite estimate. The checks that judge a draw by
+    // the estimates (Ridders symmetry at f''' and f'''', and linearity) fail a draw for which this is false, as a
+    // failed call does: with a NaN every comparison of record() is false, and the linearity check's beyond becomes 0,
+    // so the draw would count as a pass (WR-01 of the code review, the gap that C1 of the independent review closed in
+    // check_coverage; docs/deriv/PHASE10.2_API.md). The library returns non_finite for such a value; this catches a
+    // change of that contract. A Ridders method always gives an estimate, so a result without one is not accepted.
+    template<typename T>
+    constexpr bool finite_result(dv::Estimate<T> const &r)
+    { return r.abs_error.has_value() && nxx::math::isfinite(r.value) && nxx::math::isfinite(*r.abs_error); }
+
+    // The test of finite_result, on estimates built by hand, never by Numerixx; the same cases run at run time in the
+    // test case "finite_result rejects a value or an estimate that is not finite".
+    constexpr double quiet_nan = std::numeric_limits<double>::quiet_NaN();
+    constexpr double infinity = std::numeric_limits<double>::infinity();
+    static_assert(finite_result(dv::Estimate<double>{ .value = 1.0, .abs_error = 0.5 }));
+    static_assert(!finite_result(dv::Estimate<double>{ .value = quiet_nan, .abs_error = 0.5 }));
+    static_assert(!finite_result(dv::Estimate<double>{ .value = infinity, .abs_error = 0.5 }));
+    static_assert(!finite_result(dv::Estimate<double>{ .value = -infinity, .abs_error = 0.5 }));
+    static_assert(!finite_result(dv::Estimate<double>{ .value = 1.0, .abs_error = quiet_nan }));
+    static_assert(!finite_result(dv::Estimate<double>{ .value = 1.0, .abs_error = infinity }));
+    static_assert(!finite_result(dv::Estimate<double>{ .value = 1.0, .abs_error = std::nullopt }));
 
     // The Ridders methods' one-sided rules in float above f'' are left out of symmetry, linearity and coverage
     // (docs/deriv/PHASE10.2_API.md, the table of Q8: ForwardRidders f''' worst ratio 27 in float, PHASE5_API.md:174;
@@ -526,6 +549,13 @@ namespace {
                 outcome(at_minus_x));
             return;
         }
+        if (!finite_result(*at_x) || !finite_result(*at_minus_x)) {
+            ++tally.failed;
+            FAIL_CHECK("draw ", draw, ": Ridders N = ", N, " in ", type, ", x = ", text(x), ", fn = ", text(f),
+                ": at x ", text(at_x->value), ", at -x ", text(at_minus_x->value),
+                ": a value or an estimate is not finite");
+            return;
+        }
         T const expected = T(T(mirror_sign<N>(f)) * at_x->value);
         if constexpr (N <= 2) {
             if (at_minus_x->value == expected) return;
@@ -699,6 +729,13 @@ namespace {
                 FAIL_CHECK("draw ", draw, ": ", name(M{}), " N = ", N, " in ", type, ", x = ", text(x), ", fn = ",
                     text(c), ": a call failed, D(fn) ", outcome(sum), ", D(f) ",
                     outcome(df), ", D(g) ", outcome(dg));
+                return;
+            }
+            if (!finite_result(*sum) || !finite_result(*df) || !finite_result(*dg)) {
+                ++tally.failed;
+                FAIL_CHECK("draw ", draw, ": ", name(M{}), " N = ", N, " in ", type, ", x = ", text(x), ", fn = ",
+                    text(c), ": D(fn) ", text(sum->value), ", D(f) ", text(df->value), ", D(g) ", text(dg->value),
+                    ": a value or an estimate is not finite");
                 return;
             }
             T const af = T(T(c.a) * df->value);
@@ -1094,6 +1131,18 @@ namespace {
     static_assert(dv::derivative(two_squares_less_cube, 1.0, { .step = 0.5 })->value == 2 * 2.0 - 3.25);
 
 } // namespace
+
+// The cases of finite_result's static_asserts, at run time.
+TEST_CASE("deriv: property: finite_result rejects a value or an estimate that is not finite")
+{
+    CHECK(finite_result(dv::Estimate<double>{ .value = 1.0, .abs_error = 0.5 }));
+    CHECK_FALSE(finite_result(dv::Estimate<double>{ .value = quiet_nan, .abs_error = 0.5 }));
+    CHECK_FALSE(finite_result(dv::Estimate<double>{ .value = infinity, .abs_error = 0.5 }));
+    CHECK_FALSE(finite_result(dv::Estimate<double>{ .value = -infinity, .abs_error = 0.5 }));
+    CHECK_FALSE(finite_result(dv::Estimate<double>{ .value = 1.0, .abs_error = quiet_nan }));
+    CHECK_FALSE(finite_result(dv::Estimate<double>{ .value = 1.0, .abs_error = infinity }));
+    CHECK_FALSE(finite_result(dv::Estimate<double>{ .value = 1.0, .abs_error = std::nullopt }));
+}
 
 TEST_CASE("deriv: property: a stencil is exact on polynomials of its degree")
 {
