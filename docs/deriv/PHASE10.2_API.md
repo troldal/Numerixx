@@ -792,6 +792,25 @@ list (Public API).
       Evidence: the user's reply "adopt-and-push" at Plan 10.2-06, Task 4 (2026-12-19), taken as the recommended
       "C1, C2(a)" (The independent review).
 
+**After the close: the code review and the source check.** (The code review and the source check, below)
+- [x] The fixes of the test code: WR-01, IN-02, IN-03 and IN-04 (Plan 10.2-07)
+      Evidence: 5581008 (WR-01) and a53b312 (IN-02, IN-03, IN-04), both in `tests/`, nothing under `include/`
+      (`git diff --quiet 5d891cb -- include` exits 0). The scratch runs, GCC 16 under the tests' flags, in
+      `.scratch/phase10.2-gaps/` (git-ignored): with a NaN value in double, the old file's symmetry case passes (14
+      of 14 assertions) and its linearity case passes (82 of 82); the fixed file's symmetry case fails 1,969
+      assertions (1,968 draws "is not finite", and the count of failed draws) and its linearity case 10,593 (10,592
+      draws, and the count). With BackwardRidders dropped from `for_each_extrapolation` the file does not compile
+      (four "static assertion failed"); with a return before the count at draw 0, the coverage case fails its pin in
+      all six types (6 of 22 assertions; in double 11,988 checks of 12,000) and the linearity case too (6 of 82; in
+      double 79,988 of 80,000). The 147 calibration lines of the property cases are the same before and after the
+      plan (`cmp` of the two extractions), so no draw changed. The gates at a53b312: the GCC test gate
+      (`sh .planning/scripts/test.sh`), "100% tests passed out of 74"; MSVC cl, build and full suite, "100% tests passed out of 74", no warning; and
+      `lint_full` on clang-cl, no finding, exit status 0.
+- [ ] The header and the documents: IN-01 and the source check's four findings (Plan 10.2-08)
+- [ ] The five toolchains with the static analysis on the last commit (Plan 10.2-09)
+
+The push and its CI run are recorded in `10.2-09-SUMMARY.md`, since a commit cannot hold the run of its own push.
+
 ## Tests
 
 Every new test below names its file, its types, the source of its reference value (a closed form or an independent
@@ -1469,6 +1488,60 @@ in `tests/test_deriv_properties.cpp`, a file new in this phase; nothing under `i
 - Section 9 of `docs/deriv/WALKTHROUGH.md` (2297-3050): the quoted code and line references match the header.
 - The boundary: the header's diff lies in the include list and `detail`; the other headers are unchanged; no new
   floating literal, `auto` on an arithmetic expression, unqualified internal call, throw, catch or platform facility.
+
+## The code review and the source check
+
+Two checks followed the close. The code review (`10.2-REVIEW.md`, in the phase's folder under
+`.planning/phases/`), by Claude (`gsd-code-reviewer`) on 2026-12-19 at depth standard, read `git diff 4a12dc0 HEAD --
+include tests`, ten files, after C1 and C2 were fixed; it found no change in the behaviour of `deriv.hpp`, and
+reported one warning (WR-01) and four notes (IN-01 to IN-04). The source check of the phase's cited claims found
+four findings; its report, `.planning/research/10.2-source-check.md`, is git-ignored because it quotes the sources,
+so nothing of it is quoted here. The UAT (`10.2-UAT.md`) lists the nine findings as the gaps G-10.2-3 to
+G-10.2-11. The user adopted all of them on 2026-12-19, IN-01's change under `include/` included
+(`10.2-REVIEW-DISPOSITION.md`). The four findings of the test code are fixed in Plan 10.2-07; the line numbers in
+them are of 5d891cb, whose `tests/` and `include/` are those of 72cd8e7.
+
+- **WR-01** (G-10.2-7; a warning, a gap of a test). **The claim:** the gap that C1 closed in the coverage check
+  was still open in the two other checks that judge a draw by the estimates. In `check_ridders_symmetry` at f'''
+  and f'''' a NaN value makes `ratio()` return NaN, and `record()` fails nothing, since `ratio > cap` is false. In
+  `check_extrapolation_linearity` a NaN value makes `difference > rounding` false, so `beyond` is 0 and the draw
+  counts as a pass. The library itself returns `error::non_finite` for such a value, so the gap is in the test's
+  power to notice a regression of that contract. **Shown** on the checks' own code, with no double of the library
+  built: a scratch copy of the test file replaces, in double, the value of Ridders' result at -x (f''' and f'''')
+  and the value of the linearity check's result of fn by a quiet NaN after the calls. On the file of 5d891cb the
+  symmetry case and the linearity case both pass. In the first form of the copy, which replaced every such value,
+  the symmetry case failed 32 draws, those whose fn is 0 everywhere: there both estimates are 0, and `ratio()`
+  returns infinity before it forms a quotient. The copy that the record uses leaves those draws alone, so the gap is
+  shown on the other 1,968 of the 2,000 draws. **The fix:** the predicate `finite_result`, true where a result has
+  an estimate and its value and estimate are finite, tested by `static_assert` and at run time on seven estimates
+  built by hand from `std::numeric_limits<double>`; and in both checks, after the failed-call check, a draw where
+  it is false for one of the results fails with the draw, the method and order, the type, x, fn, the values and
+  the words "a value or an estimate is not finite". The same copy of the fixed file fails 1,968 symmetry draws and
+  10,592 linearity draws, each with that message. **Adopted, fixed in 5581008.**
+- **IN-02** (G-10.2-9; a note). **The claim:** `pole_distance` wrote the default step's divisors as literals (4 for
+  Ridders above f', else 32), while `initial_reach`, which the linearity filter uses, reads `dv::default_step`. A
+  change of the default step would silently break the claim that a pole lies at least twice the initial reach from
+  x. **The fix:** the lower bound is 32 times `initial_reach<M, N>(sixteenths<double>(kx))`, rounded up, which is
+  exact in double, since x is dyadic and the default step is max(|x|, 1) over a power of two. Both forms give
+  2 K s16 / divisor rounded up for every kx from 4 to 48, and the 147 calibration lines of the property cases are
+  the same before and after the change, so no pole draw moved. **Adopted, fixed in a53b312.**
+- **IN-03** (G-10.2-10; a note). **The claim:** the linearity and coverage cases checked only `tally.checked > 0`.
+  The stencil calls alone satisfy it, so a change of `left_out` or `left_out_of_linearity` that drops methods, or a
+  path that returns before the count, would pass. **The fix:** `judged_in_coverage<T>()` and
+  `judged_in_linearity<T>()` count the twelve extrapolations that the predicates do not leave out, through
+  `for_each_extrapolation` (now constexpr, with `for_each_order`), and `static_assert`s fix the counts to Q8's
+  table: 8 and 7 in float, 12 in double. Coverage pins its count at `judged_in_coverage<T>()` times the draws;
+  linearity pins its checks plus the rejected draws at 68 times the stencil draws plus `judged_in_linearity<T>()`
+  times the Ridders draws. **Shown:** with BackwardRidders dropped from the iteration the file does not compile
+  (four "static assertion failed"), and with a return before the count at draw 0 both cases fail their pin in all
+  six types. **Adopted, fixed in a53b312.**
+- **IN-04** (G-10.2-11; a note). **The claim:** `tests/user_types.hpp` included the type-traits header, which no
+  line of it uses; the include came with the blocks moved from `tests/test_callables.cpp`, and the traits are now
+  used in `tests/test_deriv_callables.cpp`, which includes the header itself. **The fix:** the include is removed;
+  the file now includes `math.hpp`, `<compare>` and `<limits>`, and both of its includers still build.
+  **Adopted, fixed in a53b312.**
+
+Plan 10.2-08 adds IN-01 and the source check's four findings to this section.
 
 ## Deferred
 
