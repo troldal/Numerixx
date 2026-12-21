@@ -2,7 +2,7 @@
 
 Status: describes `deriv.hpp` as of 5f84e14 and `math.hpp` as of cdf3214 (refreshed 2026-12-12). Later changes:
 `git log 5f84e14..HEAD -- include/numerixx/deriv.hpp include/numerixx/math.hpp`. Section 9, and the passages of
-Parts I and II on Ridders' engine, are written against `deriv.hpp` as of 097adc6 (Phase 10.2), and their line
+Parts I and II on Ridders' engine, are written against `deriv.hpp` as of ba43fd4 (Phase 10.2), and their line
 numbers are those of that header.
 
 ## How to read this document
@@ -323,7 +323,7 @@ rejects the lambda in a constant evaluation.
   x, if a value of `fn` is not finite, or if a sum or the final quotient would overflow.
 - *Gives.* The value alone, without an error estimate.
 
-**`ridders<S, N>(fn, x, h)`** (2009), which returns `std::expected<Estimate<T>, Failure<T>>`.
+**`ridders<S, N>(fn, x, h)`** (2015), which returns `std::expected<Estimate<T>, Failure<T>>`.
 - *Purpose.* It runs Ridders' extrapolation from the initial step h, with the base S, which is `Central<2>` or
   `Forward<1>`.
 - *Does.* Before it calls `fn`, it asks `allows_two_levels` whether the steps from h on leave two consecutive levels,
@@ -367,7 +367,7 @@ returns a `step_check` (1612).
   the count of levels in a row without improvement, `stall`, and the last result that failed the trust test,
   `untrusted`. x and fn(x) do not change during the run, so they are arguments of the action and not members.
 
-**`advance<S, N>(fn, x, f0, s)`** (1929), which returns `std::optional<Estimate<T>>`.
+**`advance<S, N>(fn, x, f0, s)`** (1933), which returns `std::optional<Estimate<T>>`.
 - *Purpose.* It is the action: it tries one level at the step `s.h` and updates the state in place.
 - *Does.* It checks the step with `check_step`, spends one level of the budget, computes the level with
   `ridders_level`, forms the new row with `extrapolate_row` (1777), and scans the row with `scan_row` (1820). When
@@ -659,7 +659,7 @@ Qualifying the name prevents that.
 | 631-836   | overflow-safe arithmetic                                                    | 6       |
 | 838-1143  | building blocks: differences, rounding floors, weighted sums                | 7       |
 | 1145-1219 | `stencil_derivative`: the fixed-step methods                                | 8       |
-| 1433-2038 | Ridders: constants, `Level`, `check_step`, the state, `advance`, `ridders`   | 9       |
+| 1433-2044 | Ridders: constants, `Level`, `check_step`, the state, `advance`, `ridders`   | 9       |
 | 1577-1640 | `Mirrored`, `derivative_with_step`                                          | 10, 2   |
 | 1644-1705 | `default_step`, `derivative_default`                                        | 5, 2    |
 | 1707-1824 | the four public `derivative` overloads                                      | 2       |
@@ -2294,7 +2294,7 @@ values. The rounding of the points adds about `S / 2 * eps * |x f'| / h^N`, the 
 
 ---
 
-## 9. Ridders' extrapolation (lines 1433-2038)
+## 9. Ridders' extrapolation (lines 1433-2044)
 
 This is the most complex part of the file. A short summary of the tableau the code builds comes first, then the
 pieces, then the main function from top to bottom with its state, its action and the action's helpers, then three
@@ -2537,7 +2537,7 @@ newest level reaches a useful entry it has grown about 3.5 times, while the cent
 15, 63, ...) and let it grow only about 1.4 times. The central tableau therefore gives every entry the floor of the
 newest level, and it computes no propagated floor at all.
 
-### `ridders<S, N>(fn, x, h)` (2009-2038), from top to bottom
+### `ridders<S, N>(fn, x, h)` (2015-2044), from top to bottom
 
 `ridders` runs one tableau after another, each one level after another, until a tableau ends with a result that passes
 the trust test, or until the levels run out. The code is written as a state and one action. Everything that changes from
@@ -2551,7 +2551,7 @@ Lager uses it, in which only an update applied to an action changes the model. T
 dependency, and the action updates the state in place through a reference instead of returning a new state, so that the
 two rows of 32 levels are not copied at every level. quadrature's Romberg method has the same form.
 
-**The code** (deriv.hpp, lines 2009-2038):
+**The code** (deriv.hpp, lines 2015-2044):
 
 ```cpp
 template<typename S, int N, real T, typename F>
@@ -2589,7 +2589,7 @@ constexpr std::expected<Estimate<T>, Failure<T>> ridders(F &fn, T const &x, T co
 The parts of the function follow in its order: the top, the state, the loop and the action, then the check of a step
 and the four helpers in the order of the method, and last the two returns after the loop.
 
-#### The top: the refusal before fn, and fn(x) (2012-2024)
+#### The top: the refusal before fn, and fn(x) (2018-2030)
 
 The lambda `failure` builds the `Failure<T>` for every way out that has no estimate to offer, so its `best` is empty.
 Of the table of the base, `ridders` needs one fact, `needs_f0`: whether the table has the node 0, which
@@ -2672,7 +2672,7 @@ as 32 levels of value 0 and floor 0, and no level reads an entry before a level 
 level `i` reads `previous[0..i-1]`, which level `i - 1` wrote, and writes `row[0..i]`, and a new tableau starts again
 at `i = 0`. So the rows are never reset.
 
-#### The loop, and why it ends (2029-2032)
+#### The loop, and why it ends (2035-2038)
 
 ```cpp
     // Each pass spends one level of the budget (ridders_levels, 32) or, at the resolution of x, sets it to 0,
@@ -2689,9 +2689,9 @@ and nothing raises it, so the loop runs at most 32 passes.
 `std::optional` converts to `true` when it holds a value. `*std::move(r)` then moves the `Estimate` out of the
 optional instead of copying it.
 
-#### `advance<S, N>(fn, x, f0, s)` (1929-1957): one level
+#### `advance<S, N>(fn, x, f0, s)` (1933-1961): one level
 
-**The code** (deriv.hpp, lines 1929-1957):
+**The code** (deriv.hpp, lines 1933-1961):
 
 ```cpp
 template<typename S, int N, real T, typename F>
@@ -2851,7 +2851,7 @@ loop could never form a tableau. Usually the first two steps pass, and the walk 
 template<typename S, real T>
 constexpr bool extrapolate_row(RiddersState<T> &s, Level<T> const &level)
 {
-    // Column j removes the h^(2j) term centrally (r = 4^j) and the h^j term one-sided (r = 2^j).
+    // Column j removes the h^(2j) term centrally (r = 4^j) and the h^j term one-sided (r = 2^j); see ridders().
     constexpr bool central = std::same_as<S, Central<2>>;
     constexpr int ratio = central ? 4 : 2;
     s.row[0] = level;
@@ -2877,7 +2877,8 @@ The function writes the new row `A[i][0..i]` of the state. `row[0]` is the level
 further entry is the tableau formula of "What the code implements", in Burden's difference form, with the factor
 `r = ratio^j`, which is `4^j` centrally and `2^j` for the forward base. Both the difference and the sum are checked
 with `sum_fits` before they are formed, because finite entries of opposite sign can differ by more than `max`, and
-the function returns `false` where an entry would exceed it, so that the action discards the tableau.
+the function returns `false` where the difference or the entry would exceed `max`, so that the action discards the
+tableau.
 
 This is the one place that sets the floor of an entry, and `if constexpr` chooses how. Centrally every entry takes
 the floor of the newest level, as chosen with the prototype in Phase 3. For the forward base the floor of each entry
@@ -2941,9 +2942,9 @@ estimate, more levels only add rounding, and the scan returns `true` to end the 
 the prototype, a Runge-function case then stopped early, with an error of 3.7e-5. The first level of a tableau has no
 extrapolated entry, so it can improve nothing, and the scan does not count it (`s.i > 0`).
 
-#### `end_tableau(s)` (1888-1908): the diagonal check and the trust test
+#### `end_tableau(s)` (1888-1912): the diagonal check and the trust test
 
-**The code** (deriv.hpp, lines 1888-1908):
+**The code** (deriv.hpp, lines 1888-1912):
 
 ```cpp
 template<real T>
@@ -2955,19 +2956,27 @@ constexpr std::optional<Estimate<T>> end_tableau(RiddersState<T> &s)
         assert(s.budget == 0);
         return std::nullopt;
     }
-    Candidate<T> const &best = *s.best;
-    T const disagreement = detail::distance(best.value, s.diagonal);
-    T const abs_error = best.estimate < disagreement ? disagreement : best.estimate;
-    Estimate<T> result{ .value = best.value, .abs_error = abs_error };
-    if (bool const untrusted =
-            abs_error >= T(math::abs(best.value) / T(4)) && T(abs_error / T(64)) > best.floor;
-        !untrusted)
-        return result;
-    s.untrusted = result;
+    // The reference into s.best lives in this block only: start_tableau(), below, resets s.best, and a use of
+    // the reference after that would be undefined behaviour.
+    {
+        Candidate<T> const &best = *s.best;
+        T const disagreement = detail::distance(best.value, s.diagonal);
+        T const abs_error = best.estimate < disagreement ? disagreement : best.estimate;
+        Estimate<T> result{ .value = best.value, .abs_error = abs_error };
+        if (bool const untrusted =
+                abs_error >= T(math::abs(best.value) / T(4)) && T(abs_error / T(64)) > best.floor;
+            !untrusted)
+            return result;
+        s.untrusted = result;
+    }
     detail::start_tableau(s);
     return std::nullopt;
 }
 ```
+
+The statements that read `best` stand in a block of their own because `best` is a reference into `s.best`, which
+`start_tableau` resets, so the block closes the reference's scope before that call, and no later line can read
+through a reference to an object that is gone.
 
 A tableau without a best entry gives nothing. That happens only with the budget at 0, because a tableau has a best
 entry from its second level on, and the action ends a tableau after its first level only at the resolution of `x` or
@@ -3033,7 +3042,7 @@ accuracy, and restarts that overlap one or two levels did worse on every measure
 The rows are not reset, since a level reads only entries that its own tableau has written (the state, above).
 `diagonal` is written by the levels of the new tableau before its end reads it, and `untrusted` is kept.
 
-#### The two last returns (2033-2037)
+#### The two last returns (2039-2043)
 
 ```cpp
     // No result passed the trust test. If a tableau gave one, the caller gets it with the failure, and decides.

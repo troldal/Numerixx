@@ -44,14 +44,13 @@ members, its one action and the action's helpers, the floors, and why the result
 ### The idea and its source (D-02)
 
 A state and one named action that updates it: the idea of the Elm architecture as Lager uses it
-(https://sinusoid.es/lager/), where a model is changed only by an update function applied to an action. The idea is
-taken and the library is not: Lager needs Zug and is built for application state (stores, event loops, effects),
-and D10 allows only a small header-only library without dependencies. Unlike Lager's pure `update(model, action) ->
-model`, the state here is updated in place through a reference (E5): it holds two rows of 32 `Level<T>`, and a copy
-per level would cost 64 copies of T, each an allocation-free but long multiprecision copy. It is the form of
-quadrature's `RombergState` (quadrature.hpp:1222-1265) with `romberg_advance` (1413-1419), internal to `ridders()`
-and not a public protocol: no type or function of it is named outside `detail`.
-
+(https://sinusoid.es/lager/architecture.html), where a model is changed only by an update function applied to an
+action. The idea is taken and the library is not: Lager needs Zug and is built for application state (stores, event
+loops, effects), and D10 allows only a small header-only library without dependencies. Unlike Lager's pure
+`update(model, action) -> model`, the state here is updated in place through a reference (E5): it holds two rows of
+32 `Level<T>`, and a copy per level would cost 64 copies of T, each an allocation-free but long multiprecision copy.
+It is the form of quadrature's `RombergState` (quadrature.hpp:1222-1265) with `romberg_advance` (1413-1419), internal
+to `ridders()` and not a public protocol: no type or function of it is named outside `detail`.
 ### The state (D-01, D-03)
 
 Two new `detail` types, placed after `allows_two_levels` (1634-1647) and before `ridders`. The names are working
@@ -806,7 +805,17 @@ list (Public API).
       plan (`cmp` of the two extractions), so no draw changed. The gates at a53b312: the GCC test gate
       (`sh .planning/scripts/test.sh`), "100% tests passed out of 74"; MSVC cl, build and full suite, "100% tests passed out of 74", no warning; and
       `lint_full` on clang-cl, no finding, exit status 0.
-- [ ] The header and the documents: IN-01 and the source check's four findings (Plan 10.2-08)
+- [x] The header and the documents: IN-01 and the source check's four findings (Plan 10.2-08)
+      Evidence: 1db5832 (IN-01, the block in `end_tableau`) and ba43fd4 (the comments of `extrapolate_row` and
+      `ridders`), both `include/numerixx/deriv.hpp` only, then this document, `docs/deriv/design.md` and the
+      walkthrough. Whitespace apart, the header's diff against 5d891cb holds only comment lines and the block's two
+      braces, its six hunks start between lines 1763 and 2008, and `math.hpp`, `roots.hpp` and `quadrature.hpp` are
+      unchanged. GCC 16 after each commit: `ridders:*` 10 test cases and 141 assertions, `onesided:*` 9 and 158, the
+      same as before the plan; `deriv:*,orders:*,ridders:*,onesided:*,roots:*` 131 and 2,582, "Status: SUCCESS!".
+      MSVC cl at 1db5832: build and full suite, "100% tests passed out of 74", no warning. The differential run of
+      Step 3 at 1db5832: "COMPARED 560976", no case differs. `lint_full` on clang-cl at ba43fd4: no finding, exit
+      status 0. The walkthrough's three checks against ba43fd4: ten ranges, six line numbers and six listings agree
+      with the header. The user's reply on Sidi: "drop" (2026-12-21, G-10.2-4).
 - [ ] The five toolchains with the static analysis on the last commit (Plan 10.2-09)
 
 The push and its CI run are recorded in `10.2-09-SUMMARY.md`, since a commit cannot hold the run of its own push.
@@ -1540,8 +1549,55 @@ them are of 5d891cb, whose `tests/` and `include/` are those of 72cd8e7.
   used in `tests/test_deriv_callables.cpp`, which includes the header itself. **The fix:** the include is removed;
   the file now includes `math.hpp`, `<compare>` and `<limits>`, and both of its includers still build.
   **Adopted, fixed in a53b312.**
+- **IN-01** (G-10.2-8; a note, the one change of code under `include/`, approved by the user). **The claim:**
+  `detail::end_tableau` bound the reference `best` into `s.best` and then called `start_tableau`, which resets
+  `s.best`; no line read the reference after the call, but nothing kept a later line from doing so, and such a use
+  would be undefined behaviour. **The fix:** the statements from the declaration of `best` to `s.untrusted =
+  result;` stand in a nested block, with a comment above it that says why, and `start_tableau(s)` and the last
+  return follow the block's closing brace. No statement was added, removed, reordered or reworded. **The evidence
+  that no result changed:** whitespace apart, the header's diff against 5d891cb holds only comment lines and the two
+  braces; `ridders:*` (10 test cases, 141 assertions) and `onesided:*` (9, 158) pass on GCC with the same counts as
+  before, as does the suite on MSVC cl; the differential run of Step 3 compared 560,976 cases with the header before
+  the phase and found none that differs. **Adopted, fixed in 1db5832.**
+- **G-10.2-3** (the source check; the column factors). **The finding:** the comment of `detail::ridders` cited
+  Burden et al. for the factor r = 2^j at every column of the one-sided tableau. The book (*Numerical Analysis*,
+  10th ed., Section 4.2) gives the general formula for an expansion in even powers on p. 186, and for an expansion
+  in every power of h it prints only the first extrapolation, on p. 184; the further columns follow by the same
+  step, which is the project's own reasoning. **The fix:** the comment at the top of `extrapolate_row`'s loop now
+  points to `ridders()`, and the comment of `ridders` cites p. 186 for the central factor and p. 184 for the first
+  one-sided column, with the further columns as following by the same step; `docs/deriv/design.md` (the bullet on
+  the column factor) says the same. **Adopted, fixed in ba43fd4 (the header) and in the documents of Plan 10.2-08.**
+- **G-10.2-4** (the source check; the citation of Sidi). **The finding:** the comment of `detail::ridders` cited
+  Sidi, *Practical Extrapolation Methods* (2003), with no chapter, section or page, and the book is not in the
+  library, so the citation could not be checked. **The user's reply** at Plan 10.2-08, Task 1 (2026-12-21):
+  "drop". **The fix:** the first sentence of the comment of `ridders` cites Ridders (1982) and Richardson
+  extrapolation (Burden et al., *Numerical Analysis*, 10th ed., Section 4.2), with an a posteriori error estimate,
+  and no longer names Sidi; the estimate is named without a textbook, since the source check did not look for it
+  in Burden. Sidi's citations in the records of earlier phases (`docs/deriv/PHASE3_API.md`,
+  `docs/deriv/DERIV_TECHNIQUES.md`), the book's own citation and the public comment of `Ridders` (deferred item 9)
+  are left as they are. **Adopted, fixed in ba43fd4.**
+- **G-10.2-5** (the source check; the Lager link). **The finding:** the header, `docs/deriv/design.md` and this
+  document linked Lager's landing page, while the description of the model, the action and the update is on
+  Lager's Architecture page; and in `design.md` a colon after the link made the words that followed read as quoted
+  from the page. **The fix:** each of the three links is https://sinusoid.es/lager/architecture.html; `design.md`
+  states the idea in the project's own words first and then says that Lager's Architecture page describes the
+  model, the action and the update. The link of "The idea and its source (D-02)", above, was corrected with this
+  finding. **Adopted, fixed in ba43fd4 (the header) and in the documents of Plan 10.2-08.**
+- **G-10.2-6** (the source check; when a tableau is discarded). **The finding:** `extrapolate_row`'s `@return`
+  said that it returns false where an entry would exceed max, and `design.md` called the difference form safe from
+  overflow below max; the code also returns false where the difference of two parents would exceed max, which
+  finite parents of opposite sign can. **The fix:** the `@return` names both cases; the bullet on the tableau in
+  `design.md` cites Burden et al. (10th ed., Section 4.2, p. 186) for the form only, and the project's own evidence
+  (`docs/deriv/PHASE3_API.md`, Algorithm, Tableau) for its two properties: exact for equal parents, and no overflow
+  where the product form's `r a` overflowed, for parents of the same sign; for parents of opposite sign the
+  difference can exceed max, and the tableau is then discarded. The walkthrough's sentence on the function's
+  `false` says the same. **Adopted, fixed in ba43fd4 (the header) and in the documents of Plan 10.2-08.**
 
-Plan 10.2-08 adds IN-01 and the source check's four findings to this section.
+The walkthrough's Ridders part (section 9, and the passages of Parts I and II on Ridders' engine) now quotes the
+header of ba43fd4, with its line numbers.
+
+`docs/references.bib` gets no entry for Burden et al. here: by the answer to Q7 (2026-12-18), deriv's citations
+stay in prose, with edition, section and page, until a phase changes an algorithm.
 
 ## Deferred
 

@@ -216,8 +216,12 @@ In short (for every order N, `PHASE4_API.md`; the one-sided forms and the restar
   with f' from the values at x +- h, each saturated at every division (without the second part, f''' of exp(10x) on
   [1, 3] was covered in 96.3% of the prototype's cases, with it 99.0%). fn(x), part of the base for even N, is evaluated
   once and kept across restarts; if it is not finite, the result is `non_finite` after one evaluation.
-- Rules at `h_start / 2^i`, in a tableau in Burden's difference form (it cannot overflow below max and
-  is exact for equal parents), keeping only the previous row. The two rows hold `Level<T>`, each entry's value with its
+- Rules at `h_start / 2^i`, in a tableau in Burden's difference form (Burden et al., *Numerical Analysis*, 10th ed.,
+  Section 4.2, p. 186), keeping only the previous row. Two properties of the form are the project's own findings
+  (`docs/deriv/PHASE3_API.md`, Algorithm, Tableau): it is exact for equal parents, and for parents of the same sign it
+  does not overflow where the product form's `r a` did (float, j = 7, f' near 2^115). A difference of parents of
+  opposite sign can exceed max, so `extrapolate_row` checks the difference and the entry before it forms them, and
+  where one would exceed max the tableau is discarded. The two rows hold `Level<T>`, each entry's value with its
   floor; they are filled from `T(0)`, so T need not be default-constructible.
 - Each extrapolated entry's estimate is its change from its diagonal parent, floored at the rounding floor; the result
   is the best entry, with `abs_error = max(its estimate, |best - latest diagonal|)`.
@@ -265,7 +269,9 @@ One driver, `detail::ridders<S, N>`, serves all three methods, on the base stenc
 for `Ridders`, `Forward<1>` for the one-sided methods (user decision, from the study in `PHASE5_API.md`). The reach
 for the overflow check (`detail::reach`, shared with the stencils), whether fn(x) is needed, and the points that must
 differ follow from S's table. Two things are chosen by S:
-- The column factor: 4^j for the even central expansion, 2^j for the forward rule, whose error has every power of h.
+- The column factor: 4^j for the even central expansion (Burden et al., *Numerical Analysis*, 10th ed., Section 4.2,
+  p. 186, the general formula), 2^j for the forward rule, whose error has every power of h: p. 184 prints the first
+  such column, and the further columns follow by the same step.
 - The floor of an entry: centrally the newest level's, as tuned in Phase 3; one-sided it is carried through the
   tableau, `(r floor(i, j-1) + floor(i-1, j-1)) / (r - 1)`, saturating (`detail::propagated_floor`), exactly
   `sum |c_k| floor_k` since the coefficients alternate. Columns divided by 2^j - 1 amplify the newest level's rounding
@@ -289,9 +295,10 @@ answers Q1 and Q10):
   `static constexpr` locals of `check_step`: MSVC cl evaluates a function's `constexpr` locals again on each call in
   constant evaluation, and the walk's up to 32 calls then exceeded its step limit (the user's choice, 2026-12-18;
   `docs/deriv/PHASE10.2_API.md`, The action and its helpers). The idea is
-  that of the Elm architecture as Lager uses it (https://sinusoid.es/lager/: a model changed only by an update
-  applied to an action), written by hand, with no dependency, and updated in place through a reference;
-  quadrature's Romberg method has the same form. The five flags that steered the old nested loops, the nested loops
+  that of the Elm architecture as Lager uses it, a model changed only by an update applied to an action, here written
+  by hand, with no dependency, and updated in place through a reference; Lager's Architecture page
+  (https://sinusoid.es/lager/architecture.html) describes its model, action and update. quadrature's Romberg method
+  has the same form. The five flags that steered the old nested loops, the nested loops
   themselves and the suppression of the cognitive-complexity check went.
 - **One place sets an entry's floor**: `extrapolate_row`, by `if constexpr` on the base, the newest level's floor
   centrally and `propagated_floor` one-sided; the scan reads the row's own floor for both bases. Central Ridders no
