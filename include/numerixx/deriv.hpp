@@ -1894,15 +1894,19 @@ namespace nxx::deriv {
                 assert(s.budget == 0);
                 return std::nullopt;
             }
-            Candidate<T> const &best = *s.best;
-            T const disagreement = detail::distance(best.value, s.diagonal);
-            T const abs_error = best.estimate < disagreement ? disagreement : best.estimate;
-            Estimate<T> result{ .value = best.value, .abs_error = abs_error };
-            if (bool const untrusted =
-                    abs_error >= T(math::abs(best.value) / T(4)) && T(abs_error / T(64)) > best.floor;
-                !untrusted)
-                return result;
-            s.untrusted = result;
+            // The reference into s.best lives in this block only: start_tableau(), below, resets s.best, and a use of
+            // the reference after that would be undefined behaviour.
+            {
+                Candidate<T> const &best = *s.best;
+                T const disagreement = detail::distance(best.value, s.diagonal);
+                T const abs_error = best.estimate < disagreement ? disagreement : best.estimate;
+                Estimate<T> result{ .value = best.value, .abs_error = abs_error };
+                if (bool const untrusted =
+                        abs_error >= T(math::abs(best.value) / T(4)) && T(abs_error / T(64)) > best.floor;
+                    !untrusted)
+                    return result;
+                s.untrusted = result;
+            }
             detail::start_tableau(s);
             return std::nullopt;
         }
