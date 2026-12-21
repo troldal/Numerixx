@@ -110,6 +110,11 @@ Found while executing a plan, outside its scope, and not fixed there.
      pass (the code ranges at its lines 1047, 1345, 1370, 1755 and 2179 among them), `derivative_default`, the
      positional step and `std::expected<Estimate<T>, error>` there (I.5, I.7's answer 6, section 10), and
      `docs/deriv/DERIV_TUTORIAL.md`.
+   - **Phase 10.2's second Codex review (C4), 2026-12-21:** I.5 (lines 150-158) says every failure is
+     `error::non_finite`, and that Ridders' method fails only where fn(x) is not finite or no tableau reaches two
+     finite levels. Since Phase 10.1 a refused argument is `invalid_argument`, before fn is called, and a run whose
+     tableaux give only untrusted results is `not_converged` with its `best` (reproduced:
+     `docs/deriv/PHASE10.2_API.md`, C4). The user's decision (2026-12-21): I.5 is rewritten in this pass.
 7. **The book's chapters show the positional step until Phase 12** (Q6, as item 5): Step 4 changed the example
    sources only (89ade5d). Five lines of two quoted snippets are wrapped to stay within the listings' 60 characters
    (`02-taylor-steps.cpp`, the snippet `forward-vs-central`, now 8 lines for 4; `03-rounding-noise.cpp`, the snippet

@@ -329,11 +329,21 @@ namespace {
     // The counts of Q8's table, by hand: coverage leaves out ForwardRidders and BackwardRidders at f''' and f'''' in
     // float, so it judges 12 - 4 = 8 there; linearity also leaves out Ridders f'''' in float, 8 - 1 = 7; in every
     // other type nothing is left out, 12. These are the independent anchor of the pins: a count taken from the same
-    // iteration alone would follow a method or an order dropped from it.
+    // iteration alone would follow a method or an order dropped from it. Each of the six types of for_each_type has
+    // its anchor, since a predicate that left out a method in long double or a 50-digit type would otherwise change
+    // the expected count and the iteration alike, and the cases would still pass (the second Codex review, C3).
     static_assert(judged_in_coverage<float>() == 8);
     static_assert(judged_in_coverage<double>() == 12);
+    static_assert(judged_in_coverage<long double>() == 12);
+    static_assert(judged_in_coverage<bin50>() == 12);
+    static_assert(judged_in_coverage<bin50_et>() == 12);
+    static_assert(judged_in_coverage<dec50>() == 12);
     static_assert(judged_in_linearity<float>() == 7);
     static_assert(judged_in_linearity<double>() == 12);
+    static_assert(judged_in_linearity<long double>() == 12);
+    static_assert(judged_in_linearity<bin50>() == 12);
+    static_assert(judged_in_linearity<bin50_et>() == 12);
+    static_assert(judged_in_linearity<dec50>() == 12);
 
     // The per-draw cap k of Ridders' estimate, for coverage, symmetry and linearity alike (docs/deriv/PHASE10.2_API.md,
     // the table of Q8; the answers to Q2 and Q8, written after the user saw Step 1's calibration run on 2026-12-18):

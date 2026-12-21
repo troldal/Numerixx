@@ -1559,6 +1559,13 @@ the user: the record changes nothing under `include/` or `tests/`. The line numb
   called, `non_finite` for what the computation produced, and `not_converged` with its `best` for Ridders' method;
   or (b) I.5 left to deferred item 6 (the rest of the walkthrough, Deferred), with this finding named there.
 
+**The user's decision (2026-12-21):** "C3: adopt. C4: b". C3's fix went in as proposed (Plan 10.2-10): anchors of
+12 for both counts in long double, `bin50`, `bin50_et` and `dec50`, one `static_assert` each, beside the four of
+float and double. A fresh mutation of the fixed file, `left_out` also leaving out N = 4 in `dec50`
+(`.scratch/phase10.2-gaps/r3/mut.cpp`), fails to compile at both `dec50` anchors, and the fixed file compiles. C4
+goes to deferred item 6 (Deferred), and I.5 is unchanged. `sh .planning/scripts/check-toolchains.sh` on the tree
+of the fix's commit: all ten lines pass, 74 of 74 tests and no lint finding on each of the five toolchains.
+
 **Found correct**, by Codex, at 3d2dd8b:
 - `end_tableau`: the block keeps every numerical statement, branch condition, restart operation and call of fn;
   every read through `best` comes before the block's end, and `start_tableau` resets `s.best` after it, so no use of
@@ -1694,6 +1701,8 @@ What the phase leaves out, each with where it goes:
   10-guarantees.tex:314`): Phase 12, with the book's other updates.
 - **The rest of `docs/deriv/WALKTHROUGH.md` and `docs/deriv/DERIV_TUTORIAL.md`**: deferred item 6 of Phase 10.1,
   narrowed in Step 4 to what this phase leaves.
+  It includes C4 of the second Codex review: I.5 (150-158) says every failure is `non_finite`, where a refused
+  argument is `invalid_argument` and Ridders' untrusted results are `not_converged` with their `best`.
 - **The move of deriv's citations to `docs/references.bib`** (Q7): the next phase that changes an algorithm (Phase
   10.1, Q10).
 - **The sentence on MSVC cl** in `derivative`'s "Constant evaluation" paragraph, by Q6's answer: the next
